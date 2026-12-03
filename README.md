@@ -570,8 +570,8 @@ venv\Scripts\python -m ruff check app tests tools
 | 版本变化、审查修复、功能升级历史 | [docs/审查与升级记录.md](docs/审查与升级记录.md) |
 | 自己重新打安装包 | [pack/封装说明.md](pack/封装说明.md) |
 
-- 当前安装包：`pack/ITstudy-v6.1.1-Setup.exe`（205,318,518 字节），
-  SHA256 `7236ab572d17cd77df07bc1b014bd4c7bf5a37e19751e6907bcb9d208fe6dc6c`；
+- 当前安装包：`pack/ITstudy-v6.1.1-Setup.exe`（205,318,856 字节），
+  SHA256 `0e5e05c3747b34e3f0aa051a010080c144238c5b7e5d3b56c09e41e71dcd085c`；
   校验值文件：`pack/ITstudy-v6.1.1-Setup.exe.sha256`。
 - 详细升级历史、审查修复记录、测试结果：见
   [docs/审查与升级记录.md](docs/审查与升级记录.md)。
