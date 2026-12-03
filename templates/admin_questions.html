@@ -243,7 +243,7 @@
                         <td>{{ q.exam.name }}</td>
                         <td class="content-cell" style="cursor: pointer;" onclick="location.href='{{ url_for('questions.edit_question', question_id=q.id) }}'" title="点击编辑此题">
                             <div class="content-wrapper">
-                                <div class="content-preview">{{ q.content|truncate(100) }}</div>
+                                <div class="content-preview">{{ q.content|striptags|truncate(100) }}</div>
                                 {% if q.content|length > 100 %}
                                 <button class="btn btn-sm btn-link p-0 content-toggle"
                                         onclick="event.stopPropagation(); toggleContent(this)"
@@ -298,7 +298,7 @@
                             {% elif q.question_type == 'link' %}
                             <i class="bi bi-link-45deg"></i>
                             {% else %}
-                            {{ q.answer|truncate(20) }}
+                            {{ q.answer|striptags|truncate(20) }}
                             {% endif %}
                         </td>
               <td>{{ q.score }}</td>

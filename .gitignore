@@ -62,3 +62,9 @@ htmlcov/
 tools/ketcher-app/node_modules/
 tools/ketcher-app/src/ocl-resources.json
 tools/ketcher-app/dist/
+
+# 内置高考数学题库素材（随安装包分发，不入库；tools/prepare_gaokao_bank.py 从
+# gaokaomath-main 复制生成。图形位于 static/builtin-gaokao，数据源 builtin-gaokao/）
+builtin-gaokao/
+static/builtin-gaokao/
+gaokaomath-main/

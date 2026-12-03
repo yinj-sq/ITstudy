@@ -1,0 +1,26 @@
+/* 题库/试卷富文本：表格与矢量题图的统一排版 */
+.tblwrap { overflow-x: auto; margin: 10px 0; }
+table.tbl { border-collapse: collapse; margin: 0 auto; max-width: 100%; font-size: .95em; }
+table.tbl td, table.tbl th {
+  border: 1px solid #ccd2dc; padding: 3px 8px;
+  text-align: center; vertical-align: middle; white-space: nowrap;
+}
+table.tbl th { background: #f2f4f8; font-weight: 600; }
+
+.figbox {
+  margin: 12px 0; padding: 12px; text-align: center;
+  background: #fbfcfd; border: 1px solid #eef0f4; border-radius: 9px;
+}
+.figbox svg, .figbox img { max-width: 100%; height: auto; max-height: 320px; }
+.figbox figcaption { margin-top: 8px; font-size: 11px; color: #8b93a1; }
+
+@media (max-width: 640px) {
+  .figbox { padding: 8px; }
+  .figbox svg, .figbox img { max-height: 240px; }
+  table.tbl td, table.tbl th { padding: 2px 5px; }
+}
+@media print {
+  .figbox { break-inside: avoid; border: 0; background: none; padding: 0; }
+  .figbox svg, .figbox img { max-height: 260px; }
+  table.tbl { break-inside: avoid; }
+}

@@ -8,9 +8,44 @@ from markupsafe import Markup
 _ALLOWED_TAGS = {
     'a', 'br', 'blockquote', 'code', 'div', 'em', 'i', 'img', 'li', 'ol',
     'p', 'pre', 'span', 'strong', 'b', 'table', 'tbody', 'td', 'th',
-    'thead', 'tr', 'u', 'ul', 'hr'
+    'thead', 'tr', 'u', 'ul', 'hr',
+    # 内置题库题目内嵌图形（site 成品 SVG），只放行无脚本的静态结构
+    'figure', 'figcaption', 'svg', 'g', 'path', 'rect', 'text', 'circle',
+    'ellipse', 'line', 'polyline', 'polygon', 'tspan',
 }
 _GLOBAL_ATTRS = {'class', 'id', 'title'}
+_SVG_TAG_ATTRS = {
+    'svg': {'xmlns', 'viewbox', 'width', 'height', 'preserveaspectratio',
+            'fill', 'stroke'},
+    'g': {'transform', 'fill', 'stroke', 'stroke-width', 'stroke-linecap',
+          'stroke-linejoin', 'stroke-miterlimit', 'stroke-dasharray',
+          'font-family', 'font-size', 'opacity'},
+    'path': {'d', 'transform', 'fill', 'stroke', 'stroke-width',
+             'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit',
+             'stroke-dasharray', 'fill-rule', 'clip-rule', 'opacity'},
+    'rect': {'x', 'y', 'width', 'height', 'rx', 'ry', 'transform', 'fill',
+             'stroke', 'stroke-width', 'opacity'},
+    'text': {'x', 'y', 'dx', 'dy', 'fill', 'stroke', 'stroke-width',
+             'font-family', 'font-size', 'font-style', 'font-weight',
+             'text-anchor', 'transform', 'opacity', 'dominant-baseline'},
+    'tspan': {'x', 'y', 'dx', 'dy', 'fill', 'stroke', 'font-family',
+              'font-size', 'font-style', 'font-weight', 'text-anchor'},
+    'circle': {'cx', 'cy', 'r', 'fill', 'stroke', 'stroke-width', 'opacity'},
+    'ellipse': {'cx', 'cy', 'rx', 'ry', 'fill', 'stroke', 'stroke-width',
+                'opacity'},
+    'line': {'x1', 'y1', 'x2', 'y2', 'fill', 'stroke', 'stroke-width',
+             'opacity'},
+    'polyline': {'points', 'fill', 'stroke', 'stroke-width', 'opacity'},
+    'polygon': {'points', 'fill', 'stroke', 'stroke-width', 'opacity'},
+}
+# HTMLParser 会把属性名转小写，SVG 的部分属性必须保持驼峰
+_SVG_ATTR_CASE = {
+    'viewbox': 'viewBox',
+    'preserveaspectratio': 'preserveAspectRatio',
+    'textlength': 'textLength',
+    'lengthadjust': 'lengthAdjust',
+    'dominantbaseline': 'dominantBaseline',
+}
 _TAG_ATTRS = {
     'a': {'href', 'target', 'rel'},
     'img': {'src', 'alt', 'width', 'height'},
@@ -51,7 +86,8 @@ class _RichTextSanitizer(HTMLParser):
         if tag not in _ALLOWED_TAGS:
             return
         clean_attrs = []
-        allowed_attrs = _GLOBAL_ATTRS | _TAG_ATTRS.get(tag, set())
+        allowed_attrs = (_GLOBAL_ATTRS | _TAG_ATTRS.get(tag, set())
+                         | _SVG_TAG_ATTRS.get(tag, set()))
         for name, value in attrs:
             name = (name or '').lower()
             value = '' if value is None else str(value)
@@ -61,6 +97,7 @@ class _RichTextSanitizer(HTMLParser):
                 continue
             if name == 'target' and value not in ('_blank', '_self'):
                 continue
+            name = _SVG_ATTR_CASE.get(name, name)
             clean_attrs.append(f'{name}="{escape(value, quote=True)}"')
         if tag == 'a':
             attr_names = {a.split('=', 1)[0] for a in clean_attrs}
@@ -91,12 +128,29 @@ class _RichTextSanitizer(HTMLParser):
         self.parts.append(f'&#{name};')
 
 
+_MD_IMAGE_RE = re.compile(r'!\[([^\]]*)\]\(([^)\s]+)\)')
+
+
+def _md_image_repl(match):
+    """把 Markdown 图片语法转为 <img>（仅安全 URL，其余保留原文）。"""
+    alt_text = match.group(1).strip() or '图片'
+    url = match.group(2).strip()
+    if not _is_safe_url(url, image=True):
+        return match.group(0)
+    return (f'<img src="{escape(url, quote=True)}" '
+            f'alt="{escape(alt_text, quote=True)}" class="img-fluid">')
+
+
 def sanitize_rich_text(text):
-    """清洗题目富文本，保留安全排版标签并移除脚本/事件属性。"""
+    """清洗题目富文本，保留安全排版标签并移除脚本/事件属性。
+
+    同时兼容历史 Markdown 图片语法（![alt](url)）——先转成 <img>
+    再统一走白名单清洗；不会把既有 HTML 标签当纯文本转义。
+    """
     if not text:
         return Markup('')
     parser = _RichTextSanitizer()
-    parser.feed(str(text))
+    parser.feed(_MD_IMAGE_RE.sub(_md_image_repl, str(text)))
     parser.close()
     # parser.parts 仅包含白名单标签和经过 html.escape 的文本/属性。
     return Markup(''.join(parser.parts))  # nosec B704

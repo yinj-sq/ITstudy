@@ -1,0 +1,115 @@
+{% extends 'base.html' %}
+{% block title %}{{ exam.name }} · 卷面{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ versioned_static('katex/katex.min.css') }}">
+{% set body_style = exam.paper_font_style or 'normal' %}
+{% set body_weight = '700' if body_style in ('bold', 'bolditalic') else '400' %}
+{% set body_italic = 'italic' if body_style in ('italic', 'bolditalic') else 'normal' %}
+{% set title_style = exam.paper_title_font_style or 'bold' %}
+{% set title_weight = '700' if title_style in ('bold', 'bolditalic') else '400' %}
+{% set title_italic = 'italic' if title_style in ('italic', 'bolditalic') else 'normal' %}
+{% set show_answers = exam.paper_show_answers if exam.paper_show_answers is not none else true %}
+{% set show_analysis = exam.paper_show_analysis if exam.paper_show_analysis is not none else true %}
+<style>
+  .paper-sheet { background: #fff; border: 1px solid #dee2e6; border-radius: 8px;
+    padding: 40px 44px; max-width: 900px; margin: 0 auto;
+    font-family: "{{ exam.paper_font or '宋体' }}", "SimSun", serif;
+    font-size: {{ exam.paper_font_size or '12pt' }};
+    font-weight: {{ body_weight }}; font-style: {{ body_italic }};
+    text-align: {{ exam.paper_align or 'left' }}; line-height: 1.9; }
+  .paper-sheet .paper-title {
+    text-align: {{ exam.paper_title_align or 'center' }};
+    font-size: {{ exam.paper_title_font_size or '20pt' }};
+    font-weight: {{ title_weight }}; font-style: {{ title_italic }};
+    margin-bottom: 18px;
+    font-family: "{{ exam.paper_title_font or exam.paper_font or '宋体' }}", serif; }
+  .paper-sheet .paper-header { text-align: center; color: #444; border-bottom: 1px solid #999;
+    padding-bottom: 8px; margin-bottom: 16px; }
+  .paper-sheet .paper-footer { text-align: center; color: #555; border-top: 1px solid #999;
+    padding-top: 8px; margin-top: 20px; }
+  .paper-sheet .q-num { font-weight: 700; }
+  .paper-sheet .q-body { text-align: inherit; }
+  .paper-sheet details summary { cursor: pointer; color: #0d6efd; font-size: .85em; }
+  .paper-sheet img { max-width: 60%; }
+  @media print {
+    body > *:not(#paperArea) { display: none !important; }
+    .no-print { display: none !important; }
+    .paper-sheet { border: none; padding: 0; max-width: none; border-radius: 0; }
+    .paper-sheet img { max-width: 70%; }
+    .paper-sheet details summary { color: #333; }
+    .paper-sheet details[open] summary { display: none; }
+  }
+</style>
+{% endblock %}
+{% block content %}
+<div id="paperArea" class="container py-4">
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3 no-print">
+    <h3 class="mb-0"><i class="fas fa-file-lines text-primary me-2"></i>{{ exam.name }}</h3>
+    <div class="d-flex gap-2">
+      <div class="dropdown">
+        <button class="btn btn-outline-primary rounded-pill dropdown-toggle" data-bs-toggle="dropdown">
+          <i class="fas fa-download me-1"></i>导出
+        </button>
+        <ul class="dropdown-menu">
+          <li><a class="dropdown-item" href="{{ url_for('builtin_bank.teacher_builtin_bank_export', exam_id=exam.id, fmt='html') }}"><i class="fab fa-html5 me-2"></i>导出 HTML</a></li>
+          <li><a class="dropdown-item" href="{{ url_for('builtin_bank.teacher_builtin_bank_export', exam_id=exam.id, fmt='md') }}"><i class="fab fa-markdown me-2"></i>导出 Markdown</a></li>
+          <li><hr class="dropdown-divider"></li>
+          <li><a class="dropdown-item" href="#" onclick="window.print();return false;"><i class="fas fa-file-pdf me-2"></i>导出 PDF（打印另存）</a></li>
+        </ul>
+      </div>
+      <a href="{{ url_for('builtin_bank.teacher_builtin_bank') }}" class="btn btn-outline-secondary rounded-pill">
+        <i class="fas fa-arrow-left me-1"></i>返回
+      </a>
+      <button class="btn btn-primary rounded-pill" onclick="window.print()">
+        <i class="fas fa-print me-1"></i>打印试卷
+      </button>
+    </div>
+  </div>
+
+  <div class="paper-sheet">
+    {% if exam.paper_header %}<div class="paper-header">{{ exam.paper_header }}</div>{% endif %}
+    <div class="paper-title">{{ exam.name }}</div>
+    <div class="small text-muted mb-3" style="text-align:center">共 {{ questions|length }} 题 · 满分 {{ questions|map(attribute='0')|sum(attribute='score') }}</div>
+
+    {% for q, seq in questions %}
+    <div class="q-item mb-3">
+      <div class="d-flex justify-content-between">
+        <div class="q-num">第 {{ seq }} 题</div>
+        <div class="text-muted small">{{ {'single': '单选题', 'multiple': '多选题', 'judge': '判断题', 'fill': '填空题', 'short_answer': '简答题'}.get(q.question_type, q.question_type) }}（{{ q.score }} 分）</div>
+      </div>
+      <div class="q-body" data-katex>{{ q.content|sanitize_rich_text }}</div>
+      {% if q.options %}
+      <div class="q-body mt-1" data-katex>
+        {% for opt in q.sorted_options.split('|') %}
+        <div class="d-flex gap-2"><span>{{ opt|sanitize_rich_text }}</span></div>
+        {% endfor %}
+      </div>
+      {% endif %}
+      {% if (show_answers and q.answer) or (show_analysis and q.analysis) %}
+      <details>
+        <summary>查看答案与解析</summary>
+        <div class="mt-1 p-2 bg-light rounded" data-katex>
+          {% if show_answers and q.answer %}<div><strong>答案：</strong>{{ q.answer|sanitize_rich_text }}</div>{% endif %}
+          {% if show_analysis and q.analysis %}<div class="mt-1">{{ q.analysis|sanitize_rich_text }}</div>{% endif %}
+        </div>
+      </details>
+      {% endif %}
+    </div>
+    {% else %}
+    <div class="text-center text-muted py-5">还没有题目，回高考数学题库勾选题目后「加入所选」。</div>
+    {% endfor %}
+
+    {% if exam.paper_footer %}<div class="paper-footer">{{ exam.paper_footer }}</div>{% endif %}
+  </div>
+</div>
+<script src="{{ versioned_static('katex/katex.min.js') }}"></script>
+<script src="{{ versioned_static('katex/contrib/auto-render.min.js') }}"></script>
+<script>
+document.querySelectorAll('[data-katex]').forEach(function (el) {
+  try { renderMathInElement(el, {delimiters: [
+    {left: '$$', right: '$$', display: true},
+    {left: '$', right: '$', display: false},
+  ], throwOnError: false}); } catch (e) {}
+});
+</script>
+{% endblock %}

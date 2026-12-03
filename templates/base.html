@@ -9,6 +9,7 @@
     <!-- 优先使用本地Bootstrap样式 -->
     <link rel="stylesheet" href="{{ versioned_static('bootstrap/css/bootstrap.min.css') }}" crossorigin="anonymous">
     <link rel="stylesheet" href="{{ versioned_static('css/main.min.css') }}">
+    <link rel="stylesheet" href="{{ versioned_static('css/rich_content.css') }}">
     <style>
         body { background: #f8f9fa; }
         .navbar-brand { font-weight: bold; letter-spacing: 2px; }
@@ -78,6 +79,7 @@
             <ul class="dropdown-menu">
               <li><a class="dropdown-item" href="/admin/exams"><i class="fas fa-file-alt me-2"></i>试卷管理</a></li>
               <li><a class="dropdown-item" href="/admin/questions"><i class="fas fa-database me-2"></i>题库管理</a></li>
+              <li><a class="dropdown-item" href="/admin/builtin-bank"><i class="fas fa-graduation-cap me-2"></i>高考数学</a></li>
               <li><a class="dropdown-item" href="/admin/tools/import-python-fill"><i class="fas fa-file-import me-2"></i>批量导入Python填空题</a></li>
               <li><a class="dropdown-item" href="/admin/grading"><i class="fas fa-check-double me-2"></i>批改中心</a></li>
               <li class="dropdown-divider"></li>
@@ -167,6 +169,7 @@
             <ul class="dropdown-menu">
               <li><a class="dropdown-item" href="/teacher/resource-library"><i class="fas fa-folder-open me-2"></i>资源管理</a></li>
               <li><a class="dropdown-item" href="/teacher/resources"><i class="fas fa-tasks me-2"></i>活动管理</a></li>
+              <li><a class="dropdown-item" href="/teacher/builtin-bank"><i class="fas fa-graduation-cap me-2"></i>高考数学</a></li>
               <li><a class="dropdown-item" href="/admin/homework"><i class="fas fa-clipboard-check me-2"></i>作业管理</a></li>
               <li><a class="dropdown-item" href="/admin/grading"><i class="fas fa-check-double me-2"></i>批改中心</a></li>
             </ul>

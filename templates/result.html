@@ -83,7 +83,7 @@
                         <img src="{{ question.image_url }}" alt="题目图片" class="img-fluid" style="max-height: 300px;">
                     </div>
                     {% endif %}
-                    <div class="question-text" style="white-space: pre-wrap; word-break: break-word;">{{ question.content|convert_md_images|sanitize_rich_text }}</div>
+                    <div class="question-text" style="white-space: pre-wrap; word-break: break-word;">{{ question.content|sanitize_rich_text }}</div>
                 </div>
 
                 <!-- 显示答案和解析 -->
@@ -119,9 +119,9 @@
                                 {% endif %}
 
                                 {% if has_prefix %}
-                                    {{ option|trim }}
+                                    {{ option|sanitize_rich_text }}
                                 {% else %}
-                                    {{ option_value }}. {{ option_text }}
+                                    {{ option_value }}. {{ option_text|sanitize_rich_text }}
                                 {% endif %}
 
                                 {% if is_correct %}
@@ -189,9 +189,9 @@
                                 {% endif %}
 
                                 {% if has_prefix %}
-                                    {{ option|trim }}
+                                    {{ option|sanitize_rich_text }}
                                 {% else %}
-                                    {{ option_value }}. {{ option_text }}
+                                    {{ option_value }}. {{ option_text|sanitize_rich_text }}
                                 {% endif %}
 
                                 {% if is_correct %}
@@ -257,7 +257,7 @@
                 </div>
                 <div class="mb-3">
                     <label class="form-label">正确答案：</label>
-                    <input type="text" class="form-control bg-light" disabled value="{{ question.answer }}">
+                    <input type="text" class="form-control bg-light" disabled value="{{ question.answer|striptags|trim }}">
                 </div>
 
                 {% elif question.question_type == 'short_answer' %}
@@ -273,7 +273,7 @@
                 {% elif question.question_type == 'python_fill' %}
                 <!-- Python填空题 -->
                 <div class="python-content mb-3" id="python_content_{{ question.id }}">
-                    {{ question.content|convert_md_images|sanitize_rich_text }}
+                    {{ question.content|sanitize_rich_text }}
                 </div>
                 
                 <div class="python-answers mt-3">
@@ -344,13 +344,13 @@
                 {% if question.background %}
                 <div class="bg-light p-3 mb-3 rounded">
                     <h6 class="mb-2">背景概述:</h6>
-                    <div>{{ question.background|convert_md_images|sanitize_rich_text }}</div>
+                    <div>{{ question.background|sanitize_rich_text }}</div>
                 </div>
                 {% endif %}
                 <div class="sub-questions mt-3">
                     {% for sub_q in question.sub_questions %}
                     <div class="sub-question mb-4 p-3 border rounded">
-                        <h6 class="mb-2" style="white-space: pre-wrap; word-break: break-word;">{{ loop.index }}. {{ sub_q.content|convert_md_images|sanitize_rich_text }}</h6>
+                        <h6 class="mb-2" style="white-space: pre-wrap; word-break: break-word;">{{ loop.index }}. {{ sub_q.content|sanitize_rich_text }}</h6>
                         {% if sub_q.image_url %}
                         <div class="mb-2">
                             <img src="{{ sub_q.image_url }}" alt="题目图片" class="img-fluid rounded" style="max-height:250px">
@@ -396,9 +396,9 @@
                                         {% endif %}
 
                                         {% if has_prefix %}
-                                            {{ option|trim }}
+                                            {{ option|sanitize_rich_text }}
                                         {% else %}
-                                            {{ option_value }}. {{ option_text }}
+                                            {{ option_value }}. {{ option_text|sanitize_rich_text }}
                                         {% endif %}
 
                                         {% if is_correct %}
@@ -462,9 +462,9 @@
                                         {% endif %}
 
                                         {% if has_prefix %}
-                                            {{ option|trim }}
+                                            {{ option|sanitize_rich_text }}
                                         {% else %}
-                                            {{ option_value }}. {{ option_text }}
+                                            {{ option_value }}. {{ option_text|sanitize_rich_text }}
                                         {% endif %}
 
                                         {% if is_correct %}
@@ -528,7 +528,7 @@
                         </div>
                         <div class="mb-3">
                             <label class="form-label">正确答案：</label>
-                            <input type="text" class="form-control bg-light" disabled value="{{ sub_q.answer }}">
+                            <input type="text" class="form-control bg-light" disabled value="{{ sub_q.answer|striptags|trim }}">
                         </div>
 
                         {% elif sub_q.question_type == 'short_answer' %}
@@ -561,4 +561,18 @@
         </div>
     </div>
 </div>
+{% if has_builtin_questions %}
+<link rel="stylesheet" href="{{ versioned_static('katex/katex.min.css') }}">
+<script src="{{ versioned_static('katex/katex.min.js') }}"></script>
+<script src="{{ versioned_static('katex/contrib/auto-render.min.js') }}"></script>
+<script>
+document.querySelectorAll('.question-text, .form-check-label, .option-text').forEach(function (el) {
+  if (el.textContent.indexOf('$') === -1) return;
+  try { renderMathInElement(el, {delimiters: [
+    {left: '$$', right: '$$', display: true},
+    {left: '$', right: '$', display: false},
+  ], throwOnError: false}); } catch (e) {}
+});
+</script>
+{% endif %}
 {% endblock %} 

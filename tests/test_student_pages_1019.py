@@ -19,7 +19,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 def test_result_page_renders_comprehensive_background():
     src = (ROOT / 'templates' / 'result.html').read_text(encoding='utf-8')
     assert '{% if question.background %}' in src
-    assert 'background|convert_md_images|sanitize_rich_text' in src
+    assert 'background|sanitize_rich_text' in src
 
 
 def test_homework_submission_attachments_have_preview_and_download():

@@ -433,6 +433,24 @@ class Exam(db.Model):
     is_collected = db.Column(db.Boolean, default=False, index=True)
     allow_view_results = db.Column(db.Boolean, default=True)
     duration = db.Column(db.Integer, nullable=True)  # 考试时长（分钟），NULL/0表示不限时
+    # 教师创建的内置题库试卷（仅创建教师可管理；管理员不受限）
+    teacher_id = db.Column(db.Integer, db.ForeignKey('teacher.id'),
+                           nullable=True, index=True)
+    # 试卷样式（内置题库组卷/打印）：字体/字号/字形/页眉页脚/对齐
+    paper_font = db.Column(db.String(40), default='宋体')
+    paper_font_size = db.Column(db.String(20), default='12pt')
+    paper_font_style = db.Column(db.String(20), default='normal')
+    paper_header = db.Column(db.String(200), default='')
+    paper_footer = db.Column(db.String(200), default='')
+    paper_align = db.Column(db.String(20), default='left')
+    # 标题独立样式（未设置时回退正文字体）
+    paper_title_font = db.Column(db.String(40), default='')
+    paper_title_font_size = db.Column(db.String(20), default='20pt')
+    paper_title_font_style = db.Column(db.String(20), default='bold')
+    paper_title_align = db.Column(db.String(20), default='center')
+    # 卷面/导出是否携带答案与解析
+    paper_show_answers = db.Column(db.Boolean, default=True)
+    paper_show_analysis = db.Column(db.Boolean, default=True)
 
     # 组卷关联（viewonly：增删/排序一律显式操作 ExamQuestion，避免双写歧义）。
     # order_by position —— 卷内题目序（组卷接口维护）
@@ -503,6 +521,12 @@ class Question(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.now)
     image_url = db.Column(db.Text)
     footer_content = db.Column(db.Text)
+    # 内置高考题库复制副本：is_builtin 为溯源标记（副本可正常删除，不影响
+    # 内置题库本体 gaokao_question）；gaokao_source_id 用于同源副本复用
+    is_builtin = db.Column(db.Boolean, default=False, index=True)
+    gaokao_source_id = db.Column(db.Integer, nullable=True, index=True)
+    # 答案解析（内置题库复制时写入；管理端/教师预览展示，判分不涉及）
+    analysis = db.Column(db.Text)
 
     # 来源卷关系（溯源用；不再 backref questions——卷内题目关系见 Exam.questions）
     exam = db.relationship('Exam')
@@ -1516,6 +1540,117 @@ class AIImage(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.now, index=True)
 
 
+# ═══════════════════════════════════════════════════════════════
+#  内置高考数学题库（只读本体，随安装包分发，管理员授权学科后教师可用）
+# ═══════════════════════════════════════════════════════════════
+
+
+class GaokaoPaper(db.Model):
+    """高考数学试卷（一份 PDF = 一份试卷）"""
+    __tablename__ = 'gaokao_paper'
+
+    id = db.Column(db.Integer, primary_key=True)
+    code = db.Column(db.String(80), unique=True, nullable=False, index=True)
+    exam_type = db.Column(db.String(20), nullable=False)   # 春季高考 / 普通高考
+    year = db.Column(db.Integer, nullable=False, index=True)
+    region = db.Column(db.String(60))
+    paper_name = db.Column(db.String(200), nullable=False)
+    track = db.Column(db.String(20))                        # 文/理/不分
+
+
+class GaokaoQuestion(db.Model):
+    """内置高考数学题（本体只读；教师组卷时复制到 Question 表）"""
+    __tablename__ = 'gaokao_question'
+
+    id = db.Column(db.Integer, primary_key=True)
+    paper_id = db.Column(db.Integer, db.ForeignKey('gaokao_paper.id',
+                                                   ondelete='CASCADE'),
+                         nullable=False, index=True)
+    seq = db.Column(db.Integer, nullable=False, index=True)
+    section = db.Column(db.String(50))
+    qtype = db.Column(db.String(30), nullable=False, index=True)
+    stem_text = db.Column(db.Text)
+    stem_html = db.Column(db.Text)
+    option_count = db.Column(db.Integer, default=0)
+    score = db.Column(db.Float, default=5.0)
+    difficulty = db.Column(db.Float)
+    source_no = db.Column(db.String(20))
+    source_label = db.Column(db.String(200))
+    answer_text = db.Column(db.Text)
+    solution_text = db.Column(db.Text)
+
+    paper = db.relationship('GaokaoPaper')
+
+
+class GaokaoOption(db.Model):
+    """内置题选项（选择题专用）"""
+    __tablename__ = 'gaokao_option'
+
+    id = db.Column(db.Integer, primary_key=True)
+    question_id = db.Column(db.Integer, db.ForeignKey(
+        'gaokao_question.id', ondelete='CASCADE'), nullable=False, index=True)
+    label = db.Column(db.String(4), nullable=False)
+    content = db.Column(db.Text, nullable=False)
+    is_correct = db.Column(db.Boolean, nullable=True)
+
+
+class GaokaoKp(db.Model):
+    """内置题库知识点（层级编码）"""
+    __tablename__ = 'gaokao_kp'
+
+    id = db.Column(db.Integer, primary_key=True)
+    code = db.Column(db.String(60), unique=True, nullable=False, index=True)
+    name = db.Column(db.String(100), nullable=False)
+    parent_id = db.Column(db.Integer, db.ForeignKey(
+        'gaokao_kp.id', ondelete='CASCADE'), nullable=True)
+    level = db.Column(db.Integer, nullable=False)
+    path = db.Column(db.String(200), nullable=False)
+
+
+class GaokaoQuestionKp(db.Model):
+    """内置题-知识点关联（多考点按权重）"""
+    __tablename__ = 'gaokao_q_kp'
+
+    question_id = db.Column(db.Integer, db.ForeignKey(
+        'gaokao_question.id', ondelete='CASCADE'), primary_key=True)
+    kp_id = db.Column(db.Integer, db.ForeignKey(
+        'gaokao_kp.id', ondelete='CASCADE'), primary_key=True)
+    weight = db.Column(db.Float, default=1.0)
+    is_primary = db.Column(db.Boolean, default=False)
+
+
+class GaokaoFigure(db.Model):
+    """内置题图形（文件外置于 static/builtin-gaokao/assets）"""
+    __tablename__ = 'gaokao_figure'
+
+    id = db.Column(db.Integer, primary_key=True)
+    kind = db.Column(db.String(20), nullable=False)
+    png_rel = db.Column(db.String(300))
+    svg_rel = db.Column(db.String(300))
+    width_pt = db.Column(db.Float)
+    height_pt = db.Column(db.Float)
+
+
+class GaokaoQuestionFigure(db.Model):
+    """内置题-图关联（多对多 + 顺序）"""
+    __tablename__ = 'gaokao_q_figure'
+
+    question_id = db.Column(db.Integer, db.ForeignKey(
+        'gaokao_question.id', ondelete='CASCADE'), primary_key=True)
+    figure_id = db.Column(db.Integer, db.ForeignKey(
+        'gaokao_figure.id', ondelete='CASCADE'), primary_key=True)
+    role = db.Column(db.String(20), default='stem')
+    order_index = db.Column(db.Integer, default=0)
+
+
+class BuiltinBankSubject(db.Model):
+    """内置高考题库的授权学科（教师任教学科命中即可用）"""
+    __tablename__ = 'builtin_bank_subject'
+
+    subject_id = db.Column(db.Integer, db.ForeignKey('subject.id'),
+                           primary_key=True, index=True)
+
+
 def migrate_ai_credentials():
     """把数据库中旧版明文 API Key 原地迁移为带版本的密文。"""
     migrated = 0
@@ -1533,7 +1668,7 @@ def migrate_ai_credentials():
 # 新增表结构变更时：1) 把下方常量递升一版（如 'v5'→'v6'，新迁移逻辑
 # 追加在函数末尾标记写入前，全部语句保持幂等）；2) 存量库自动重跑全量
 # 检测补新列。
-_DB_MIGRATION_VERSION = 'v19'
+_DB_MIGRATION_VERSION = 'v21'
 
 
 def _purge_copper_lab_resources():
@@ -2256,6 +2391,35 @@ def migrate_db():
 
         # ── v19：账号登录会话/页面轨迹表由 db.create_all() 创建 ──
         # account_session / account_page_view 为新增表，无存量列迁移。
+
+        # ── v20：内置高考数学题库 ──
+        # gaokao_* / builtin_bank_subject 为新表，由 db.create_all() 建；
+        # 存量列迁移：教师创建的试卷、内置题复制副本与解析字段、
+        # 试卷打印样式（字体/字号/页眉页脚/对齐）。
+        _add_cols('exam', {
+            'teacher_id': 'INTEGER',
+            'paper_font': "VARCHAR(40) DEFAULT '宋体'",
+            'paper_font_size': "VARCHAR(20) DEFAULT '12pt'",
+            'paper_header': "VARCHAR(200) DEFAULT ''",
+            'paper_footer': "VARCHAR(200) DEFAULT ''",
+            'paper_align': "VARCHAR(20) DEFAULT 'left'",
+        })
+        _add_cols('question', {
+            'is_builtin': 'BOOLEAN DEFAULT FALSE',
+            'gaokao_source_id': 'INTEGER',
+            'analysis': 'TEXT',
+        })
+
+        # ── v21：试卷标题独立样式、正文字形、答案解析携带开关 ──
+        _add_cols('exam', {
+            'paper_font_style': "VARCHAR(20) DEFAULT 'normal'",
+            'paper_title_font': "VARCHAR(40) DEFAULT ''",
+            'paper_title_font_size': "VARCHAR(20) DEFAULT '20pt'",
+            'paper_title_font_style': "VARCHAR(20) DEFAULT 'bold'",
+            'paper_title_align': "VARCHAR(20) DEFAULT 'center'",
+            'paper_show_answers': 'BOOLEAN DEFAULT TRUE',
+            'paper_show_analysis': 'BOOLEAN DEFAULT TRUE',
+        })
 
         db.session.commit()
         # 全量迁移完成：仅全部可选迁移也成功时写版本标记（下次启动跳过）；

@@ -1,0 +1,109 @@
+{# 内置高考题库检索与题目列表（管理员浏览 / 教师选题共用） #}
+{% macro search_form(endpoint) %}
+<form method="get" action="{{ endpoint }}" class="row g-2 align-items-end mb-3">
+  <div class="col-md-2">
+    <label class="form-label small">年份</label>
+    <select name="year" class="form-select form-select-sm">
+      <option value="">全部</option>
+      {% for y in years %}<option value="{{ y }}" {% if request.args.get('year') == y|string %}selected{% endif %}>{{ y }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="col-md-2">
+    <label class="form-label small">地区</label>
+    <select name="region" class="form-select form-select-sm">
+      <option value="">全部</option>
+      {% for r in regions %}<option value="{{ r }}" {% if request.args.get('region') == r %}selected{% endif %}>{{ r }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="col-md-2">
+    <label class="form-label small">题型</label>
+    <select name="qtype" class="form-select form-select-sm">
+      <option value="">全部</option>
+      {% for key, label in qtype_labels.items() %}
+      <option value="{{ key }}" {% if request.args.get('qtype') == key %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="col-md-2">
+    <label class="form-label small">知识点</label>
+    <select name="kp_id" class="form-select form-select-sm">
+      <option value="">全部</option>
+      {% for kp in kps %}
+      <option value="{{ kp.id }}" {% if request.args.get('kp_id') == kp.id|string %}selected{% endif %}>{{ kp.name }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="col-md-3">
+    <label class="form-label small">关键词</label>
+    <input type="text" name="q" class="form-control form-control-sm" value="{{ request.args.get('q', '') }}" placeholder="搜索题干…">
+  </div>
+  <div class="col-md-1">
+    <button class="btn btn-primary btn-sm w-100"><i class="fas fa-search"></i></button>
+  </div>
+</form>
+{% endmacro %}
+
+{% for item in items %}
+{% set q = item.q %}
+<div class="card shadow-sm mb-3 builtin-q" data-qid="{{ q.id }}">
+  <div class="card-body py-3">
+    <div class="d-flex justify-content-between align-items-start gap-2">
+      <div class="small text-muted">
+        {{ q.source_label or (q.paper.paper_name ~ ' 第' ~ (q.source_no or q.seq|string) ~ '题') }}
+        {% if q.difficulty is not none %}
+        <span class="badge bg-light text-dark border ms-1" title="难度系数（越大越容易）">难度 {{ '%.2f'|format(q.difficulty) }}</span>
+        {% endif %}
+        <span class="badge bg-light text-dark border">{{ qtype_labels.get(q.qtype, q.qtype) }}</span>
+        {% if q.score %}<span class="badge bg-light text-dark border">{{ q.score }} 分</span>{% endif %}
+      </div>
+      {% if selectable %}
+      <div class="form-check m-0">
+        <input class="form-check-input bank-select" type="checkbox" value="{{ q.id }}" id="sel{{ q.id }}">
+      </div>
+      {% endif %}
+    </div>
+    <div class="mt-2" data-katex>{{ (q.stem_html|sanitize_rich_text) if q.stem_html else q.stem_text }}</div>
+    {% if item.options %}
+    <div class="mt-2" data-katex>
+      {% for opt in item.options %}
+      <div class="d-flex gap-2"><span class="fw-bold">{{ opt.label }}.</span><span>{{ opt.content|sanitize_rich_text }}</span></div>
+      {% endfor %}
+    </div>
+    {% endif %}
+    <details class="mt-2">
+      <summary class="small text-primary" style="cursor:pointer">查看答案与解析</summary>
+      <div class="mt-2 p-2 bg-light rounded" data-katex>
+        {% if q.answer_text %}<div><strong>答案：</strong>{{ q.answer_text|sanitize_rich_text }}</div>{% endif %}
+        {% if q.solution_text %}<div class="mt-1"><strong>解析：</strong>{{ q.solution_text|sanitize_rich_text }}</div>{% endif %}
+      </div>
+    </details>
+  </div>
+</div>
+{% else %}
+<div class="text-center text-muted py-5">
+  <i class="fas fa-inbox fa-3x mb-3"></i>
+  <div>没有匹配的题目{% if import_state and import_state != 'done' %}（题库导入状态：{{ import_state }}）{% endif %}</div>
+</div>
+{% endfor %}
+
+{% if pagination.pages > 1 %}
+<nav class="mt-3">
+  <ul class="pagination justify-content-center">
+    <li class="page-item {% if not pagination.has_prev %}disabled{% endif %}">
+      <a class="page-link" href="#" onclick="bankGoPage({{ pagination.prev_num }});return false;" {% if not pagination.has_prev %}tabindex="-1"{% endif %}>上一页</a>
+    </li>
+    <li class="page-item disabled"><span class="page-link">第 {{ pagination.page }} / {{ pagination.pages }} 页（共 {{ pagination.total }} 题）</span></li>
+    <li class="page-item {% if not pagination.has_next %}disabled{% endif %}">
+      <a class="page-link" href="#" onclick="bankGoPage({{ pagination.next_num }});return false;" {% if not pagination.has_next %}tabindex="-1"{% endif %}>下一页</a>
+    </li>
+  </ul>
+</nav>
+{% endif %}
+<script>
+function bankGoPage(p) {
+  var u = new URL(location.href);
+  u.searchParams.set('page', p);
+  location.href = u.href;
+}
+</script>
+

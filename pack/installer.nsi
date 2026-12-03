@@ -408,6 +408,14 @@ Section "MainSection" SEC01
     File /r /x "uploads" /x "submissions" /x "homework" /x "chunks" /x "question_img" "..\static\*.*"
     SetOutPath "$INSTDIR\frontend"
     File /r "..\frontend\*.*"
+    ; 内置高考数学题库数据源：无条件打包——素材缺失时编译直接报错，
+    ; 提醒发布者先运行 tools/prepare_gaokao_bank.py（FileExists 编译时
+    ; 不支持通配符，此前 site\papers\*.html 被整批跳过未入包）。
+    SetOutPath "$INSTDIR\builtin-gaokao"
+    File "..\builtin-gaokao\gaokao.db.gz"
+    SetOutPath "$INSTDIR\builtin-gaokao\site\papers"
+    File /r "..\builtin-gaokao\site\papers\*.*"
+    SetOutPath "$INSTDIR\builtin-gaokao"
     SetOutPath "$INSTDIR\migrations"
     File /r /x "__pycache__" "..\migrations\*.*"
     SetOutPath "$INSTDIR\docs"

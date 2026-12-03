@@ -35,6 +35,8 @@ _SESSION_LOG_MAX_ID = 0        # 会话开始时 log 表最大 id（结束时只
 # ── 必须早于任何 app 导入：覆盖 config 取值链的两条环境变量 ──
 os.environ['DB_NAME'] = TEST_DB_NAME
 os.environ['CACHE_DIR'] = os.path.join(tempfile.gettempdir(), 'itstudy_test_cache')
+# 测试库不自动导入 16k 题的高考题库数据源（导入服务用样本 fixture 验证）
+os.environ['ITSTUDY_SKIP_GAOKAO_IMPORT'] = '1'
 
 from app.config import Config        # noqa: E402  —— 必须在设置环境变量之后导入
 

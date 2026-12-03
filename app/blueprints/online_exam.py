@@ -209,7 +209,10 @@ def online_exam(exam_id):
                            existing_result=existing_result,
                            student=student,
                            exam_start_time=exam_start_time,
-                           exam_total_score=exam_total_score)
+                           exam_total_score=exam_total_score,
+                           has_builtin_questions=any(
+                               getattr(q, 'is_builtin', False)
+                               for q in questions))
 
 
 @online_exam_bp.route('/exam/<int:exam_id>/status')
@@ -778,4 +781,7 @@ def show_result(result_id):
                            scores=scores,
                            python_files=python_files,
                            exam_total_score=exam_total_score,
-                           show_solutions=show_solutions)
+                           show_solutions=show_solutions,
+                           has_builtin_questions=any(
+                               getattr(q, 'is_builtin', False)
+                               for q in questions))

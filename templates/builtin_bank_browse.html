@@ -1,0 +1,28 @@
+{% extends 'base.html' %}
+{% block title %}高考数学题库浏览{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ versioned_static('katex/katex.min.css') }}">
+{% endblock %}
+{% block content %}
+<div class="container py-4">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h3 class="mb-0"><i class="fas fa-book-open text-primary me-2"></i>高考数学题库浏览</h3>
+    <a href="{{ url_for('builtin_bank.admin_builtin_bank') }}" class="btn btn-outline-secondary rounded-pill">
+      <i class="fas fa-arrow-left me-1"></i>返回概览
+    </a>
+  </div>
+  {% from '_builtin_bank_list.html' import search_form with context %}
+  {{ search_form(url_for('builtin_bank.admin_builtin_bank_browse')) }}
+  {% include '_builtin_bank_list.html' %}
+</div>
+<script src="{{ versioned_static('katex/katex.min.js') }}"></script>
+<script src="{{ versioned_static('katex/contrib/auto-render.min.js') }}"></script>
+<script>
+document.querySelectorAll('[data-katex]').forEach(function (el) {
+  try { renderMathInElement(el, {delimiters: [
+    {left: '$$', right: '$$', display: true},
+    {left: '$', right: '$', display: false},
+  ], throwOnError: false}); } catch (e) { /* 渲染失败保留原文 */ }
+});
+</script>
+{% endblock %}

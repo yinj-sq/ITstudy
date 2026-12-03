@@ -1,0 +1,302 @@
+{% extends 'base.html' %}
+{% block title %}高考数学题库{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ versioned_static('katex/katex.min.css') }}">
+<style>
+  .bank-toolbar { position: sticky; bottom: 12px; z-index: 1020; }
+  /* 样式面板内容较长：限定内容区高度并滚动，保证页脚按钮始终可见 */
+  #styleModal .modal-dialog { max-width: 760px; }
+  #styleModal .modal-content { max-height: calc(100vh - 2rem); display: flex;
+    flex-direction: column; overflow: hidden; }
+  #styleModal .modal-content > form { display: flex; flex-direction: column;
+    min-height: 0; max-height: 100%; flex: 1 1 auto; overflow: hidden; }
+  #styleModal .modal-body { overflow-y: auto; min-height: 0; flex: 1 1 auto; }
+  #styleModal .modal-header,
+  #styleModal .modal-footer { flex-shrink: 0; }
+  @media (max-width: 576px) {
+    #styleModal .modal-dialog { max-width: none; margin: .5rem; }
+    #styleModal .modal-content { max-height: calc(100vh - 1rem); }
+  }
+</style>
+{% endblock %}
+{% block content %}
+{% set selectable = True %}
+<div class="container py-4">
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <div>
+      <h2 class="mb-1"><i class="fas fa-graduation-cap text-primary me-2"></i>高考数学题库</h2>
+      <div class="small text-muted">
+        777 卷 / 1952–2026 · 勾选题目后可加入你的试卷（编辑模式可用）
+        {% if import_state != 'done' %}<span class="text-warning">· 题库状态：{{ import_state }}</span>{% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-3">
+    <div class="col-lg-9">
+      {% from '_builtin_bank_list.html' import search_form with context %}
+      {{ search_form(url_for('builtin_bank.teacher_builtin_bank')) }}
+      {% include '_builtin_bank_list.html' %}
+    </div>
+
+    <div class="col-lg-3">
+      <div class="card shadow-sm mb-3">
+        <div class="card-header bg-primary text-white py-2">
+          <strong><i class="fas fa-file-lines me-1"></i>我的试卷</strong>
+        </div>
+        <div class="card-body">
+          <form method="post" action="{{ url_for('builtin_bank.teacher_builtin_bank_create_exam') }}" class="d-flex gap-2 mb-3">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="text" name="title" class="form-control form-control-sm" placeholder="试卷名（可留空）">
+            <button class="btn btn-primary btn-sm text-nowrap"><i class="fas fa-plus me-1"></i>新建</button>
+          </form>
+          {% for exam in my_exams %}
+          <div class="border rounded p-2 mb-2">
+            <div class="d-flex justify-content-between align-items-start">
+              <div class="small">
+                <strong>{{ exam.name }}</strong><br>
+                <span class="text-muted">{{ exam_question_counts.get(exam.id, 0) }} 题</span>
+                {% if exam.is_enabled %}<span class="badge bg-success ms-1">已启用</span>{% else %}<span class="badge bg-secondary ms-1">已停用</span>{% endif %}
+              </div>
+              <div class="d-flex flex-column gap-1">
+                <button class="btn btn-sm btn-outline-primary bank-compose" data-exam="{{ exam.id }}" data-name="{{ exam.name }}">加入所选</button>
+                <div class="d-flex gap-1">
+                  <a href="{{ url_for('builtin_bank.teacher_builtin_bank_view_exam', exam_id=exam.id) }}" class="btn btn-sm btn-outline-secondary" title="查看/打印卷面"><i class="fas fa-eye"></i></a>
+                  <button class="btn btn-sm btn-outline-info bank-style" title="试卷样式"
+                          data-exam="{{ exam.id }}" data-name="{{ exam.name }}"
+                          data-font="{{ exam.paper_font or '宋体' }}" data-size="{{ exam.paper_font_size or '12pt' }}"
+                          data-font-style="{{ exam.paper_font_style or 'normal' }}"
+                          data-title-font="{{ exam.paper_title_font or exam.paper_font or '宋体' }}"
+                          data-title-size="{{ exam.paper_title_font_size or '20pt' }}"
+                          data-title-style="{{ exam.paper_title_font_style or 'bold' }}"
+                          data-title-align="{{ exam.paper_title_align or 'center' }}"
+                          data-show-answers="{{ '0' if exam.paper_show_answers == false else '1' }}"
+                          data-show-analysis="{{ '0' if exam.paper_show_analysis == false else '1' }}"
+                          data-header="{{ exam.paper_header or '' }}" data-footer="{{ exam.paper_footer or '' }}"
+                          data-align="{{ exam.paper_align or 'left' }}"><i class="fas fa-text-height"></i></button>
+                  <form method="post" action="{{ url_for('builtin_bank.teacher_builtin_bank_toggle_exam', exam_id=exam.id) }}" class="d-inline">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <button class="btn btn-sm btn-outline-warning" title="启用/停用"><i class="fas fa-power-off"></i></button>
+                  </form>
+                  <form method="post" action="{{ url_for('builtin_bank.teacher_builtin_bank_delete_exam', exam_id=exam.id) }}"
+                        class="d-inline" onsubmit="return confirm('删除该试卷？学生成绩不受影响。');">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <button class="btn btn-sm btn-outline-danger" title="删除"><i class="fas fa-trash"></i></button>
+                  </form>
+                </div>
+              </div>
+            </div>
+          </div>
+          {% else %}
+          <div class="small text-muted">还没有试卷。勾选题目后点「新建」，再点「加入所选」即可组卷。</div>
+          {% endfor %}
+          <div class="small text-muted mt-2">
+            试卷启用后对所有学生可见（与管理员试卷同一考试入口）；有成绩后组卷锁定。
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="bank-toolbar text-center" id="bankToolbar" hidden>
+  <span class="badge bg-dark me-2" id="bankCount">已选 0 题</span>
+  <button class="btn btn-danger btn-sm rounded-pill" onclick="bankClear()"><i class="fas fa-times me-1"></i>清空</button>
+</div>
+
+<!-- 试卷样式弹窗 -->
+<div class="modal fade" id="styleModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <form method="post" id="styleForm" action="">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <div class="modal-header bg-info text-white">
+          <h5 class="modal-title"><i class="fas fa-text-height me-1"></i>试卷样式</h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="关闭"></button>
+        </div>
+        <div class="modal-body">
+          <div class="mb-3">
+            <label class="form-label">试卷标题</label>
+            <input type="text" class="form-control" name="title" id="styleTitle" required maxlength="100">
+          </div>
+          <h6 class="text-primary border-bottom pb-1">标题样式</h6>
+          <div class="row g-2 mb-3">
+            <div class="col-6">
+              <label class="form-label">标题字体</label>
+              <select class="form-select" name="paper_title_font" id="styleTitleFont">
+                <option value="宋体">宋体</option>
+                <option value="黑体">黑体</option>
+                <option value="楷体">楷体</option>
+                <option value="仿宋">仿宋</option>
+                <option value="微软雅黑">微软雅黑</option>
+              </select>
+            </div>
+            <div class="col-6">
+              <label class="form-label">标题字号</label>
+              <select class="form-select" name="paper_title_font_size" id="styleTitleSize">
+                <option value="14pt">14pt</option>
+                <option value="16pt">16pt</option>
+                <option value="18pt">18pt</option>
+                <option value="20pt">20pt</option>
+                <option value="22pt">22pt</option>
+                <option value="24pt">24pt</option>
+                <option value="28pt">28pt</option>
+                <option value="32pt">32pt</option>
+              </select>
+            </div>
+            <div class="col-6">
+              <label class="form-label">标题字形</label>
+              <select class="form-select" name="paper_title_font_style" id="styleTitleStyle">
+                <option value="normal">常规</option>
+                <option value="bold">加粗</option>
+                <option value="italic">倾斜</option>
+                <option value="bolditalic">加粗倾斜</option>
+              </select>
+            </div>
+            <div class="col-6">
+              <label class="form-label">标题对齐</label>
+              <select class="form-select" name="paper_title_align" id="styleTitleAlign">
+                <option value="left">左对齐</option>
+                <option value="center">居中</option>
+                <option value="right">右对齐</option>
+              </select>
+            </div>
+          </div>
+          <h6 class="text-primary border-bottom pb-1">正文样式</h6>
+          <div class="row g-2 mb-3">
+            <div class="col-6">
+              <label class="form-label">字体</label>
+              <select class="form-select" name="paper_font" id="styleFont">
+                <option value="宋体">宋体</option>
+                <option value="黑体">黑体</option>
+                <option value="楷体">楷体</option>
+                <option value="仿宋">仿宋</option>
+                <option value="微软雅黑">微软雅黑</option>
+              </select>
+            </div>
+            <div class="col-6">
+              <label class="form-label">字号</label>
+              <select class="form-select" name="paper_font_size" id="styleSize">
+                <option value="10.5pt">五号（10.5pt）</option>
+                <option value="12pt">小四（12pt）</option>
+                <option value="14pt">四号（14pt）</option>
+                <option value="16pt">三号（16pt）</option>
+              </select>
+            </div>
+            <div class="col-6">
+              <label class="form-label">字形</label>
+              <select class="form-select" name="paper_font_style" id="styleFontStyle">
+                <option value="normal">常规</option>
+                <option value="bold">加粗</option>
+                <option value="italic">倾斜</option>
+                <option value="bolditalic">加粗倾斜</option>
+              </select>
+            </div>
+            <div class="col-6">
+              <label class="form-label">对齐方式</label>
+              <select class="form-select" name="paper_align" id="styleAlign">
+                <option value="left">左对齐</option>
+                <option value="center">居中</option>
+                <option value="justify">两端对齐</option>
+              </select>
+            </div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">页眉</label>
+            <input type="text" class="form-control" name="paper_header" id="styleHeader" maxlength="200" placeholder="如：××中学 2026 学年第一学期期末考试">
+          </div>
+          <div class="mb-3">
+            <label class="form-label">页脚</label>
+            <input type="text" class="form-control" name="paper_footer" id="styleFooter" maxlength="200" placeholder="如：数学试卷 · 考试时间 120 分钟">
+            <div class="form-text">打印时页码可在浏览器打印对话框中启用。</div>
+          </div>
+          <h6 class="text-primary border-bottom pb-1">答案与解析</h6>
+          <div class="form-check form-switch mb-2">
+            <input type="hidden" name="paper_show_answers" value="0">
+            <input class="form-check-input" type="checkbox" role="switch"
+                   name="paper_show_answers" value="1" id="styleShowAnswers">
+            <label class="form-check-label" for="styleShowAnswers">卷面/导出携带答案</label>
+          </div>
+          <div class="form-check form-switch mb-2">
+            <input type="hidden" name="paper_show_analysis" value="0">
+            <input class="form-check-input" type="checkbox" role="switch"
+                   name="paper_show_analysis" value="1" id="styleShowAnalysis">
+            <label class="form-check-label" for="styleShowAnalysis">卷面/导出携带解析</label>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button>
+          <button type="submit" class="btn btn-primary"><i class="fas fa-save me-1"></i>保存样式</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script src="{{ versioned_static('katex/katex.min.js') }}"></script>
+<script src="{{ versioned_static('katex/contrib/auto-render.min.js') }}"></script>
+<script>
+function bankRender(el) {
+  try { renderMathInElement(el, {delimiters: [
+    {left: '$$', right: '$$', display: true},
+    {left: '$', right: '$', display: false},
+  ], throwOnError: false}); } catch (e) {}
+}
+document.querySelectorAll('[data-katex]').forEach(bankRender);
+
+function bankSelected() {
+  return Array.from(document.querySelectorAll('.bank-select:checked')).map(function (el) { return parseInt(el.value, 10); });
+}
+function bankRefreshToolbar() {
+  var n = bankSelected().length;
+  document.getElementById('bankToolbar').hidden = n === 0;
+  document.getElementById('bankCount').textContent = '已选 ' + n + ' 题';
+}
+document.addEventListener('change', function (e) {
+  if (e.target.classList && e.target.classList.contains('bank-select')) bankRefreshToolbar();
+});
+function bankClear() {
+  document.querySelectorAll('.bank-select:checked').forEach(function (el) { el.checked = false; });
+  bankRefreshToolbar();
+}
+document.querySelectorAll('.bank-compose').forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    var ids = bankSelected();
+    if (!ids.length) { alert('请先勾选题目'); return; }
+    var examId = btn.dataset.exam;
+    var name = btn.dataset.name;
+    if (!confirm('把选中的 ' + ids.length + ' 题加入试卷「' + name + '」？')) return;
+    var token = document.querySelector('meta[name="csrf-token"]').getAttribute('content') || '';
+    fetch('/teacher/builtin-bank/exams/' + examId + '/compose', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', 'X-CSRFToken': token},
+      body: JSON.stringify({question_ids: ids})
+    }).then(function (r) { return r.json().then(function (d) { return {ok: r.ok, d: d}; }); })
+      .then(function (res) {
+        if (res.ok && res.d.success) { alert(res.d.message); location.reload(); }
+        else { alert(res.d.message || '组卷失败'); }
+      }).catch(function () { alert('组卷请求失败，请重试'); });
+  });
+});
+
+document.querySelectorAll('.bank-style').forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    document.getElementById('styleForm').action = '/teacher/builtin-bank/exams/' + btn.dataset.exam + '/style';
+    document.getElementById('styleTitle').value = btn.dataset.name || '';
+    document.getElementById('styleFont').value = btn.dataset.font || '宋体';
+    document.getElementById('styleSize').value = btn.dataset.size || '12pt';
+    document.getElementById('styleFontStyle').value = btn.dataset.fontStyle || 'normal';
+    document.getElementById('styleTitleFont').value = btn.dataset.titleFont || '宋体';
+    document.getElementById('styleTitleSize').value = btn.dataset.titleSize || '20pt';
+    document.getElementById('styleTitleStyle').value = btn.dataset.titleStyle || 'bold';
+    document.getElementById('styleTitleAlign').value = btn.dataset.titleAlign || 'center';
+    document.getElementById('styleAlign').value = btn.dataset.align || 'left';
+    document.getElementById('styleHeader').value = btn.dataset.header || '';
+    document.getElementById('styleFooter').value = btn.dataset.footer || '';
+    document.getElementById('styleShowAnswers').checked = btn.dataset.showAnswers === '1';
+    document.getElementById('styleShowAnalysis').checked = btn.dataset.showAnalysis === '1';
+    new bootstrap.Modal(document.getElementById('styleModal')).show();
+  });
+});
+</script>
+{% endblock %}
