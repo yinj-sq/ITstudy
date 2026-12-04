@@ -1557,7 +1557,9 @@ def study():
             with _study_build_lock:
                 resource_data = cache.get(cache_key)
                 if resource_data is None:
-                    resources_list = Resource.query.all()
+                    # 分页依赖稳定顺序；PostgreSQL 无 ORDER BY 时返回顺序
+                    # 可能随执行计划变化（全量测试中曾导致同一分页用例偶发）
+                    resources_list = Resource.query.order_by(Resource.id).all()
                     if classroom_mode:
                         resources_list = [r for r in resources_list if r.show_in_classroom]
                     else:
@@ -2244,6 +2246,10 @@ def study_lesson(resource_id):
     res = db.session.get(Resource, resource_id)
     if not res:
         abort(404)
+    # 初识化学是带自有标题栏/导航的独立子站：直接跳到独立页面，
+    # 不再套平台的课堂页外壳（学生/教师看到的都是资源原貌）。
+    if res.builtin_key == 'chem_intro' and res.url:
+        return redirect(res.url)
     is_teacher = bool(session.get('is_admin') or session.get('is_teacher'))
     classroom_mode = request.args.get('mode') == 'classroom' and is_teacher
     # 未登录：与 /study 一致受课件公开开关约束

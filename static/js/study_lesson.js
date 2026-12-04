@@ -201,15 +201,28 @@
      同源 postMessage 或同源脚本注入；上传课件与外部页面则保持隔离。 */
   var LINK_SANDBOX = 'allow-scripts allow-forms allow-modals allow-downloads allow-popups';
   var TRUSTED_LINK_PREFIXES = [
-    '/chem-lab', '/sim-lab', '/hardware-sim',
+    '/chem-lab', '/chem-intro', '/content/lab3d', '/sim-lab', '/hardware-sim',
     '/study/geogebra/', '/study/preview', '/study/link', '/static/'
+  ];
+  /* 管理员内置的四套信息科技资源是受信内容，课堂内需同源运行
+     （流程图画板依赖 Pyodide/WebAssembly 与同源文档）。上传资源仍保持 opaque。 */
+  var TRUSTED_BUILTIN_UPLOADS = [
+    '/static/uploads/python基础/',
+    '/static/uploads/Python进阶之爬虫/',
+    '/static/uploads/Python进阶之大数据与人工智能/',
+    '/static/uploads/流程拓扑图画板V4.0/'
   ];
 
   function isTrustedLinkSource(src) {
     try {
       var url = new URL(src, window.location.href);
       if (url.origin !== window.location.origin) return false;
-      var path = url.pathname;
+      var path;
+      try { path = decodeURIComponent(url.pathname); }
+      catch (e) { path = url.pathname; }
+      if (TRUSTED_BUILTIN_UPLOADS.some(function (prefix) {
+            return path.indexOf(prefix) === 0;
+          })) return true;
       if (path.indexOf('/static/uploads/') === 0 ||
           path.indexOf('/study/courseware-view/') === 0 ||
           path.indexOf('/study/courseware/') === 0 ||

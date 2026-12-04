@@ -322,6 +322,7 @@ _PAGE_LABELS = {
     'surveys.student_survey': '调查问卷',
     'sim_lab.sim_lab': '仿真实验中心',
     'chem_lab.chem_lab_index': '化学仿真',
+    'chem_intro.chem_intro_site': '初识化学',
     'hardware_sim.hardware_sim': '硬件仿真',
     'teacher_home.teacher_dashboard': '教师教学台',
     'resources.admin_resources': '资源管理',

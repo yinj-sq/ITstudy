@@ -327,6 +327,12 @@ def enforce_teacher_readonly():
             path.startswith('/hardware-sim') or
             # 化学仿真工作台（含离线 Ketcher 编辑器帧，课堂大屏 iframe 共用）
             path.startswith('/chem-lab') or
+            # 初识化学子站（被授权教师在只读课堂中可用；3D 单页资源同前缀）
+            path.startswith('/chem-intro') or
+            path.startswith('/content/lab3d/') or
+            path.startswith('/assets/') or
+            path.startswith('/previews/') or
+            path.startswith('/geography/') or
             path.startswith('/sim-lab') or
             path.startswith('/static/') or
             path.startswith('/study/') or

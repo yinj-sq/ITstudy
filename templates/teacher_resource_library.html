@@ -74,6 +74,10 @@
               <a href="{{ r.url }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary rounded-pill" title="独立打开目录页">
                 <i class="fas fa-flask-vial me-1"></i>目录
               </a>
+              {% elif r.url and r.url.startswith('/chem-intro') %}
+              <a href="{{ r.url }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary rounded-pill" title="独立打开初识化学（资源自带标题栏，不套平台外壳）">
+                <i class="fas fa-flask-vial me-1"></i>打开
+              </a>
               {% else %}
               {% if r.url and (r.url.startswith('http://') or r.url.startswith('https://')) %}
               <a href="{{ r.url }}" target="_blank" rel="noopener" class="btn btn-sm btn-info rounded-pill" title="在新标签页打开外部站点（不受 iframe 限制）">

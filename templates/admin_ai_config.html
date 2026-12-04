@@ -221,14 +221,14 @@
             <br><small class="text-muted">学生无需配置，直接使用管理员在上方填写的 API 配置进行对话。适合统一管理的场景。</small>
           </div>
           <div class="form-check mb-3">
-            <input class="form-check-input" type="radio" name="configMode" id="modeStudent" value="student" {% if config.config_mode == 'student' %}checked{% endif %}>
-            <label class="form-check-label" for="modeStudent">
-              <strong><i class="fas fa-user-gear me-1"></i>学生端自行配置</strong>
+            <input class="form-check-input" type="radio" name="configMode" id="modeTeacher" value="teacher" {% if config.config_mode == 'teacher' or config.config_mode == 'student' %}checked{% endif %}>
+            <label class="form-check-label" for="modeTeacher">
+              <strong><i class="fas fa-chalkboard-teacher me-1"></i>教师控制学生端配置</strong>
             </label>
-            <br><small class="text-muted">学生需要自行填写 API URL、Key 和选择模型后方可使用。适合学生自带 API Key 的场景。</small>
+            <br><small class="text-muted">由学生当节上课教师在编辑模式中决定：学生跟随教师配置，或由学生自行填写 API。教师未设置时默认跟随教师/管理员配置。</small>
           </div>
           <div class="alert alert-info mb-0 small">
-            <i class="fas fa-info-circle me-1"></i>切换模式后，学生端将自动适配。选择"学生端自行配置"时，学生首次使用AI助手会弹出配置引导。
+            <i class="fas fa-info-circle me-1"></i>切换模式后学生端自动适配。旧版“学生端自行配置”已移至教师编辑模式的「学生端 AI 配置来源」。
           </div>
         </div>
       </div>

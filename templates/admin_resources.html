@@ -148,6 +148,8 @@
               </h5>
               {% if res.url and res.url.startswith('/chem-lab') %}
               <small class="text-muted"><i class="fas fa-flask me-1"></i>化学仿真（系统内置，无需上传文件）</small>
+              {% elif res.url and res.url.startswith('/chem-intro') %}
+              <small class="text-muted"><i class="fas fa-flask-vial me-1"></i>初识化学（系统内置离线子站，无需上传文件）</small>
               {% elif is_link %}
               <small class="text-muted">{{ res.url }}</small>
               {% else %}
@@ -155,10 +157,15 @@
               {% endif %}
             </div>
             <div class="d-flex flex-wrap gap-2">
-              {% if not is_link and not (res.url and res.url.startswith('/chem-lab')) %}
+              {% if not is_link and not (res.url and (res.url.startswith('/chem-lab') or res.url.startswith('/chem-intro'))) %}
               <button class="btn btn-outline-primary btn-sm rounded-pill toggle-files" data-target="files-{{ res.id }}">
                 <i class="fas fa-list me-1"></i>浏览文件
               </button>
+              {% endif %}
+              {% if res.url and res.url.startswith('/chem-intro') %}
+              <a href="{{ res.url }}" target="_blank" rel="noopener" class="btn btn-outline-secondary btn-sm rounded-pill">
+                <i class="fas fa-up-right-from-square me-1"></i>打开
+              </a>
               {% endif %}
               <a href="/admin/resources/edit/{{ res.id }}" class="btn btn-outline-primary btn-sm rounded-pill">
                 <i class="fas fa-edit me-1"></i>编辑
@@ -183,7 +190,7 @@
                 <i class="fas fa-undo me-1"></i>撤销注入
               </button>
               {% endif %}
-              {% if not is_link and not (res.url and res.url.startswith('/chem-lab')) %}
+              {% if not is_link and not (res.url and (res.url.startswith('/chem-lab') or res.url.startswith('/chem-intro'))) %}
               <a href="/admin/resources/download/{{ res.id }}" class="btn btn-outline-success btn-sm rounded-pill">
                 <i class="fas fa-download me-1"></i>下载全部
               </a>
@@ -194,7 +201,7 @@
             </div>
           </div>
           <!-- 文件列表（默认折叠） -->
-          {% if not is_link and not (res.url and res.url.startswith('/chem-lab')) %}
+          {% if not is_link and not (res.url and (res.url.startswith('/chem-lab') or res.url.startswith('/chem-intro'))) %}
           <div id="files-{{ res.id }}" class="border rounded p-2 bg-light" style="display:none;"
                data-files-url="{{ url_for('resources.admin_resource_files', res_id=res.id) }}">
             <small class="text-muted">点击“浏览文件”后加载…</small>

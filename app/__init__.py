@@ -513,6 +513,7 @@ def create_app():
     from app.blueprints.activities import activities_bp
     from app.blueprints.hardware_sim import hardware_sim_bp
     from app.blueprints.chem_lab import chem_lab_bp
+    from app.blueprints.chem_intro import chem_intro_bp
     from app.blueprints.sim_lab import sim_lab_bp
     from app.blueprints.teacher_home import teacher_home_bp
     from app.blueprints.surveys import surveys_bp
@@ -542,6 +543,7 @@ def create_app():
     app.register_blueprint(activities_bp)
     app.register_blueprint(hardware_sim_bp)
     app.register_blueprint(chem_lab_bp)
+    app.register_blueprint(chem_intro_bp)
     app.register_blueprint(sim_lab_bp)
     app.register_blueprint(teacher_home_bp)
     app.register_blueprint(surveys_bp)
@@ -661,6 +663,22 @@ def create_app():
             db.session.rollback()
             app.logger.warning('化学仿真资源种子创建失败（跳过，下次启动重试）',
                                exc_info=True)
+        # 内置资源种子（幂等）：初识化学子网站，默认需管理员按学科授权
+        try:
+            from app.blueprints.chem_intro import ensure_chem_intro_resource
+            ensure_chem_intro_resource()
+        except Exception:
+            db.session.rollback()
+            app.logger.warning('初识化学资源种子创建失败（跳过，下次启动重试）',
+                               exc_info=True)
+        # 内置资源种子（幂等）：目录 1/ 下的三套信息科技资源 + 采集注入
+        try:
+            from app.blueprints.builtin_it import ensure_builtin_it_resources
+            ensure_builtin_it_resources()
+        except Exception:
+            db.session.rollback()
+            app.logger.warning('信息科技内置资源种子创建失败（跳过，下次启动重试）',
+                               exc_info=True)
         # 内置高考数学题库：后台线程导入（幂等；完成后不再执行）
         try:
             from app.services import gaokao_import
@@ -719,6 +737,10 @@ def create_app():
         _is_chem_sketch = _p == '/chem-lab/sketch'
         _is_chem_static = _p.startswith('/static/chem-lab/')
         _is_chem_visual = _p.startswith('/chem-lab/visual-chem/')
+        _is_chem_intro = (_p == '/chem-intro' or _p.startswith('/chem-intro/')
+                          or _p.startswith('/content/lab3d/'))
+        # 流程拓扑图画板内置资源：Pyodide 本地 Python 引擎需要 wasm 编译
+        _is_flow_lab = _p.startswith('/static/uploads/流程拓扑图画板V4.0/')
         # 应用内帧（Flask 下发，含登录鉴权）：Nginx 直服 /static/ 时
         # Flask 的 CSP 不生效，经本路径保证 connect-src 收窄在所有拓扑生效
         _is_chem_frame = (
@@ -747,6 +769,9 @@ def create_app():
         if _is_hw_page or _is_hw_mmake or _is_hw_esp32:
             _permissions = ('geolocation=(self), microphone=(self), camera=(self), '
                             'serial=(self), payment=()')
+        if _is_chem_intro:
+            _permissions = ('geolocation=(), microphone=(), camera=(), payment=(), '
+                            'fullscreen=(self)')
         response.headers.setdefault('Permissions-Policy', _permissions)
         # 内容安全策略（纵深防御）：限制脚本/对象/基址/连接来源，防注入数据外泄。
         # 静态依赖以本地为首选，国内/官方 CDN 回退仍需对应 CSP 来源。
@@ -816,6 +841,28 @@ def create_app():
         elif _is_chem_page:
             # 宿主页只运行 3Dmol.js（WebGL），不放行 eval；
             # Ketcher/Molstar 同源 iframe 由各自 CSP 约束。
+            _csp = _csp.replace(
+                "connect-src 'self';",
+                "connect-src 'self' data: blob:;")
+        elif _is_flow_lab:
+            _csp = _csp.replace(
+                "script-src 'self' 'unsafe-inline'",
+                "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'")
+            _csp = _csp.replace(
+                "connect-src 'self';",
+                "connect-src 'self' data: blob:;")
+        elif _is_chem_intro:
+            # 初识化学为随包分发的离线子站：需要同源静态资源、3D 单页资源
+            # 和平台 AI 接口。这里用 'self' 而不是手写主机：反向代理常用
+            # Host 不带端口（如浏览器在 :8081、request.host_url 却是 :80），
+            # 手写源会错误拦截浏览器实际使用的 8081 端口。
+            _csp = _csp.replace(
+                "script-src 'self' 'unsafe-inline'",
+                "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'")
+            _csp = _csp.replace(
+                "img-src 'self' data: blob:;",
+                "img-src 'self' data: blob:; "
+                "media-src 'self' data: blob:;")
             _csp = _csp.replace(
                 "connect-src 'self';",
                 "connect-src 'self' data: blob:;")

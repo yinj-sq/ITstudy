@@ -75,6 +75,41 @@
   </div>
   {% endif %}
 
+  {% if not readonly_mode %}
+  <div class="card shadow-sm mb-3">
+    <div class="card-header"><strong><i class="fas fa-user-graduate me-1"></i>学生端 AI 配置来源</strong></div>
+    <div class="card-body">
+      {% if admin_config_mode != 'teacher' %}
+      <div class="alert alert-warning py-2 small">
+        当前管理员配置模式为「{{ '应用控制端配置' if admin_config_mode == 'admin' else '其他模式' }}」。
+        本设置仅在管理员选择「教师控制学生端配置」后生效。
+      </div>
+      {% else %}
+      <p class="small text-muted">管理员已将学生端交给当节上课教师决定。请选择本班学生使用哪种方式：</p>
+      {% endif %}
+      <div class="form-check mb-2">
+        <input class="form-check-input" type="radio" name="studentSource"
+               id="studentFollowTeacher" value="follow"
+               {% if not teacher_config.student_config_mode or teacher_config.student_config_mode == 'follow' %}checked{% endif %}>
+        <label class="form-check-label" for="studentFollowTeacher">
+          <strong>学生跟随教师配置</strong>
+          <span class="text-muted">（推荐）</span>
+        </label>
+        <div class="form-text">优先使用我的个人 AI 配置；未配置时使用共享教师或管理员配置。</div>
+      </div>
+      <div class="form-check">
+        <input class="form-check-input" type="radio" name="studentSource"
+               id="studentSelfConfig" value="self"
+               {% if teacher_config.student_config_mode == 'self' %}checked{% endif %}>
+        <label class="form-check-label" for="studentSelfConfig">
+          <strong>学生端自行配置</strong>
+        </label>
+        <div class="form-text">学生需自行填写 API 地址、Key 和模型后才能使用；适用于学生自带 API Key 的场景。</div>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
   <div class="card shadow-sm mb-3">
     <div class="card-header"><strong><i class="fas fa-toggle-on me-1"></i>只读模式 AI 来源</strong></div>
     <div class="card-body">
@@ -248,6 +283,8 @@ function saveConfig(){
     payload.api_key = document.getElementById('apiKey').value.trim();
     payload.model = document.getElementById('modelSelect').value;
     payload.provider = document.getElementById('providerSelect').value;
+    var studentSource = document.querySelector('input[name="studentSource"]:checked');
+    if (studentSource) payload.student_config_mode = studentSource.value;
   }
   msg.textContent='保存中...'; msg.className='small text-muted';
   fetch('/api/ai/teacher_config',{

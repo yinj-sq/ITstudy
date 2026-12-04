@@ -311,8 +311,35 @@ def _read_limited_json(resp, timeout, max_bytes=None):
         buf.extend(chunk)
         if len(buf) > max_bytes:
             raise ValueError('AI 响应超过大小限制')
-    encoding = getattr(resp, 'encoding', None) or 'utf-8'
+    # 上游常只写 application/json / text/event-stream 而不带 charset；
+    # requests 对 text/* 会误猜 ISO-8859-1，导致中文 JSON 变乱码。
+    # 有显式 charset 才采用，否则固定 UTF-8。
+    headers = getattr(resp, 'headers', None) or {}
+    ctype = (headers.get('Content-Type') or '').lower()
+    m = re.search(r'charset=([A-Za-z0-9._-]+)', ctype)
+    encoding = m.group(1) if m else 'utf-8'
     return _json.loads(bytes(buf).decode(encoding, errors='replace'))
+
+def _iter_ai_lines(resp):
+    """逐行读取上游 SSE，显式按 UTF-8 解码。
+
+    requests 对 ``text/event-stream``（无 charset）会按 ISO-8859-1 猜测，
+    中文流式内容会整段变成乱码；SSE 规范固定 UTF-8，这里优先 UTF-8，
+    仅在上游确实返回非 UTF-8 字节时回退到响应头声明的编码。
+    """
+    fallback = getattr(resp, 'encoding', None) or 'utf-8'
+    for raw in resp.iter_lines(decode_unicode=False):
+        if not raw:
+            continue
+        if isinstance(raw, str):
+            # 测试桩/自定义 transport 可能忽略 decode_unicode=False
+            yield raw
+            continue
+        try:
+            yield raw.decode('utf-8')
+        except UnicodeDecodeError:
+            yield raw.decode(fallback, errors='replace')
+
 
 def _valid_model_name(value):
     """模型名校验：字符集白名单（字母/数字/._:/+-）+ 长度 ≤200，
@@ -1180,7 +1207,7 @@ def ai_chat_stream():
             # 总时长上限：requests 的 timeout 只限单次读，上游每隔 <120s 吐一行
             # （如 SSE 保活注释）即可无限期占住线程与并发名额
             deadline = time.monotonic() + _STREAM_TOTAL_SECONDS
-            for line in resp.iter_lines(decode_unicode=True):
+            for line in _iter_ai_lines(resp):
                 if time.monotonic() > deadline:
                     stop_reason = 'timeout'
                     break
@@ -2002,6 +2029,63 @@ def _student_shared_teacher_config(student_id, config):
     return None
 
 
+def _teacher_student_config_mode(teacher_id):
+    """教师为学生选择的配置来源：follow / self。"""
+    tc = _teacher_ai_config(teacher_id)
+    mode = (getattr(tc, 'student_config_mode', '') or 'follow') if tc else 'follow'
+    return mode if mode in ('follow', 'self') else 'follow'
+
+
+def _student_current_teacher_id(student_id):
+    """学生当前“当节上课老师”：优先未下课的 TeachingSession，其次班级任课教师。
+
+    班级有多位任课教师且无上课记录时，优先取最近维护过 AI 配置的教师。
+    """
+    from app.models import (Student, TeacherAIConfig, TeachingSession,
+                            teacher_class)
+    student = db.session.get(Student, student_id) if student_id else None
+    if not student or not student.class_id:
+        return None
+    active = (TeachingSession.query.filter(
+        TeachingSession.class_id == student.class_id,
+        TeachingSession.end_time.is_(None),
+        TeachingSession.teacher_id.isnot(None),
+    ).order_by(TeachingSession.start_time.desc()).first())
+    if active and active.teacher_id:
+        return active.teacher_id
+    rows = db.session.execute(
+        teacher_class.select().where(
+            teacher_class.c.class_id == student.class_id)).fetchall()
+    ids = {row.teacher_id for row in rows if row.teacher_id}
+    if not ids:
+        return None
+    cfg = (TeacherAIConfig.query.filter(
+        TeacherAIConfig.teacher_id.in_(ids))
+        .order_by(TeacherAIConfig.updated_at.desc()).first())
+    return cfg.teacher_id if cfg else sorted(ids)[0]
+
+
+def _teacher_ai_config_payload(teacher_id, config):
+    """教师本人配置 → 学生可用配置；无完整配置/地址不安全返回 None。"""
+    tc = _teacher_ai_config(teacher_id)
+    if not tc or not (tc.api_key and tc.api_url and tc.model):
+        return None
+    if not _is_safe_outbound_url(tc.api_url):
+        return None
+    from app.models import Teacher
+    teacher = db.session.get(Teacher, teacher_id)
+    return {
+        'api_key': tc.api_key, 'api_url': tc.api_url,
+        'model': tc.model, 'provider': tc.provider or 'openai',
+        'max_tokens': config.max_tokens, 'temperature': config.temperature,
+        'needs_dns_pinning': True, 'config_mode': 'teacher_shared',
+        'owner_teacher_id': teacher_id,
+        'owner_teacher_name': (teacher.display_name or teacher.username
+                               if teacher else ''),
+        'vision_enabled': bool(config.vision_enabled),
+    }
+
+
 def _image_config():
     return AIImageConfig.query.first()
 
@@ -2275,9 +2359,21 @@ def _resolve_effective_config():
                 'vision_enabled': bool(config.vision_enabled),
             }, 200
 
-    # 学生自行配置模式只影响学生；教师只读/编辑回退均使用管理员配置
+    # 学生端配置来源：
+    # - admin：沿用旧行为（共享教师配置优先，否则管理员配置）
+    # - teacher：由学生当节上课老师决定 follow（跟随教师/共享/管理员）或
+    #   self（学生自行填写）；教师未维护时默认 follow
+    # - legacy student：保留旧版“学生端自行配置”行为
     if not is_teacher and student_id:
-        if (config.config_mode or 'admin') == 'student':
+        admin_mode = config.config_mode or 'admin'
+        controller_id = None
+        controller_mode = 'follow'
+        if admin_mode == 'teacher':
+            controller_id = _student_current_teacher_id(student_id)
+            controller_mode = _teacher_student_config_mode(controller_id)
+        self_config_mode = (admin_mode == 'student' or
+                            (admin_mode == 'teacher' and controller_mode == 'self'))
+        if self_config_mode:
             from app.models import StudentAIConfig
             sc = StudentAIConfig.query.filter_by(student_id=student_id).first()
             if sc and sc.api_key and sc.api_url and sc.model:
@@ -2290,6 +2386,11 @@ def _resolve_effective_config():
                     'needs_dns_pinning': True, 'config_mode': 'student',
                     'vision_enabled': bool(config.vision_enabled),
                 }, 200
+            return False, '请先配置AI对话API', 403
+        if admin_mode == 'teacher' and controller_id:
+            teacher_cfg = _teacher_ai_config_payload(controller_id, config)
+            if teacher_cfg:
+                return True, teacher_cfg, 200
         shared = _student_shared_teacher_config(student_id, config)
         if shared:
             return True, shared, 200
@@ -2392,7 +2493,7 @@ def save_ai_config():
             config.provider = data['provider']
         if 'enabled' in data:
             config.enabled = bool(data['enabled'])
-        if 'config_mode' in data and data['config_mode'] in ('admin', 'student'):
+        if 'config_mode' in data and data['config_mode'] in ('admin', 'teacher'):
             config.config_mode = data['config_mode']
         if 'page_context_default' in data:
             config.page_context_default = bool(data['page_context_default'])
@@ -2571,7 +2672,14 @@ def ai_status():
                 if config.teacher_page_context_default is not None
                 else config.page_context_default)
         else:
-            config_mode = config.config_mode or 'admin'
+            admin_mode = config.config_mode or 'admin'
+            controller_id = None
+            controller_mode = 'follow'
+            if admin_mode == 'teacher' and student_id:
+                controller_id = _student_current_teacher_id(student_id)
+                controller_mode = _teacher_student_config_mode(controller_id)
+            self_mode = (admin_mode == 'student' or
+                         (admin_mode == 'teacher' and controller_mode == 'self'))
             shared = (_student_shared_teacher_config(student_id, config)
                       if student_id else None)
             if shared:
@@ -2580,13 +2688,28 @@ def ai_status():
                 from app.models import StudentAIConfig
                 sc = StudentAIConfig.query.filter_by(student_id=student_id).first()
                 student_configured = bool(sc and sc.api_key and sc.api_url and sc.model)
-                if student_configured:
+                if self_mode:
+                    # 学生自行填写：即使未配置也显示入口并引导配置
                     enabled, config_mode = True, 'student'
-                elif shared:
-                    enabled, config_mode = True, 'teacher_shared'
                 else:
-                    enabled = bool(has_credentials)
-                    config_mode = 'admin' if has_credentials else 'student'
+                    controller_cfg = None
+                    if admin_mode == 'teacher' and controller_id:
+                        tc = _teacher_ai_config(controller_id)
+                        if (tc and tc.api_key and tc.api_url and tc.model
+                                and _is_safe_outbound_url(tc.api_url)):
+                            controller_cfg = tc
+                    if controller_cfg:
+                        from app.models import Teacher
+                        teacher = db.session.get(Teacher, controller_id)
+                        shared_teacher_name = (
+                            (teacher.display_name or teacher.username)
+                            if teacher else '')
+                        enabled, config_mode = True, 'teacher_shared'
+                    elif shared:
+                        enabled, config_mode = True, 'teacher_shared'
+                    else:
+                        enabled = bool(has_credentials)
+                        config_mode = 'admin' if has_credentials else 'student'
             elif shared:
                 enabled, config_mode = True, 'teacher_shared'
             elif has_credentials:
@@ -2817,7 +2940,10 @@ def teacher_ai_config_page():
         'model': tc.model or '' if tc else '',
         'provider': (tc.provider or 'openai') if tc else 'openai',
         'readonly_use_own': bool(tc and tc.readonly_use_own),
+        'student_config_mode': (tc.student_config_mode or 'follow') if tc else 'follow',
     }
+    admin_cfg = AIConfig.query.first()
+    admin_config_mode = (admin_cfg.config_mode or 'admin') if admin_cfg else 'admin'
     from app.models import Teacher
     teacher = db.session.get(Teacher, teacher_id)
     teacher_classes = [{'id': c.id, 'name': c.name}
@@ -2826,7 +2952,8 @@ def teacher_ai_config_page():
         'teacher_ai_config.html', teacher_config=teacher_config,
         vision_presets=VISION_MODEL_PRESETS, readonly_mode=readonly,
         teacher_classes=teacher_classes,
-        share_class_ids=_teacher_share_class_ids(teacher_id))
+        share_class_ids=_teacher_share_class_ids(teacher_id),
+        admin_config_mode=admin_config_mode)
 
 
 @ai_bp.route('/api/ai/teacher_config', methods=['GET', 'POST'])
@@ -2851,6 +2978,7 @@ def teacher_config_api():
             'model': tc.model or '' if tc else '',
             'provider': (tc.provider or 'openai') if tc else 'openai',
             'readonly_use_own': bool(tc and tc.readonly_use_own),
+            'student_config_mode': (tc.student_config_mode or 'follow') if tc else 'follow',
         }
 
     if request.method == 'GET':
@@ -2863,6 +2991,9 @@ def teacher_config_api():
             'share_class_ids': _teacher_share_class_ids(teacher_id),
             'classes': [{'id': c.id, 'name': c.name}
                         for c in (teacher.classes or [])] if teacher else [],
+            'admin_config_mode': (
+                (AIConfig.query.first().config_mode or 'admin')
+                if AIConfig.query.first() else 'admin'),
         })
 
     data = json_body_or_empty()
@@ -2928,6 +3059,14 @@ def teacher_config_api():
         db.session.add(tc)
     if 'readonly_use_own' in data:
         tc.readonly_use_own = bool(data['readonly_use_own'])
+    if 'student_config_mode' in data:
+        mode = data.get('student_config_mode')
+        if mode not in ('follow', 'self'):
+            return jsonify({'success': False, 'msg': '学生端配置来源参数无效'}), 400
+        if tc is None:
+            tc = TeacherAIConfig(teacher_id=teacher_id)
+            db.session.add(tc)
+        tc.student_config_mode = mode
 
     if persist:
         if tc is None:

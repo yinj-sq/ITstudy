@@ -1382,7 +1382,8 @@ class AIConfig(db.Model):
     # provider: 'openai' = OpenAI 兼容协议, 'anthropic' = Anthropic 原生 /v1/messages
     provider = db.Column(db.String(20), default='openai')
     enabled = db.Column(db.Boolean, default=False)
-    # config_mode: 'admin' = 应用控制端配置（学生无需配置）, 'student' = 学生端自行配置
+    # config_mode: 'admin'=应用控制端配置；'teacher'=由当节上课教师决定学生
+    # 跟随教师配置还是自行填写；旧值 'student' 仅作升级兼容读取
     config_mode = db.Column(db.String(20), default='admin')
     page_context_default = db.Column(db.Boolean, default=True)
     # 教师端 AI：编辑/只读两种教师登录模式共用管理员 API 配置；
@@ -1464,6 +1465,9 @@ class TeacherAIConfig(db.Model):
     provider = db.Column(db.String(20), default='openai')
     # 只读模式是否使用本配置（False/旧数据 = 跟随管理员配置）
     readonly_use_own = db.Column(db.Boolean, default=False)
+    # 管理员选择“教师控制学生端配置”时，本教师决定学生使用什么：
+    # follow=跟随教师/管理员配置；self=学生端自行填写 API 配置
+    student_config_mode = db.Column(db.String(20), default='follow')
     created_at = db.Column(db.DateTime, default=datetime.now)
     updated_at = db.Column(db.DateTime, default=datetime.now, onupdate=datetime.now)
 
@@ -1668,7 +1672,7 @@ def migrate_ai_credentials():
 # 新增表结构变更时：1) 把下方常量递升一版（如 'v5'→'v6'，新迁移逻辑
 # 追加在函数末尾标记写入前，全部语句保持幂等）；2) 存量库自动重跑全量
 # 检测补新列。
-_DB_MIGRATION_VERSION = 'v21'
+_DB_MIGRATION_VERSION = 'v22'
 
 
 def _purge_copper_lab_resources():
@@ -2278,9 +2282,9 @@ def migrate_db():
             if not SystemConfig.query.filter_by(key=key).first():
                 db.session.add(SystemConfig(key=key, value=value))
 
-        # 插入默认学科
-        if not Subject.query.filter_by(name='高中信息科技').first():
-            db.session.add(Subject(name='高中信息科技', sort_order=1))
+        # 插入默认学科（v22 起名称统一为“信息科技”；旧库由下方迁移原地改名）
+        if not Subject.query.filter_by(name='信息科技').first() and                 not Subject.query.filter_by(name='高中信息科技').first():
+            db.session.add(Subject(name='信息科技', sort_order=1))
 
         # ── v2：资源测验结果扩展字段（客户端自报等级/答对题数）──
         # 覆盖纯等级测验（无分数）与"答对题数/总题数"式测验的记录需求
@@ -2420,6 +2424,20 @@ def migrate_db():
             'paper_show_answers': 'BOOLEAN DEFAULT TRUE',
             'paper_show_analysis': 'BOOLEAN DEFAULT TRUE',
         })
+
+        # ── v22：教师控制学生端 AI 配置来源 + 默认学科改名 ──
+        _add_cols('teacher_ai_config', {
+            'student_config_mode': "VARCHAR(20) DEFAULT 'follow'",
+        })
+        try:
+            old_subject = Subject.query.filter_by(name='高中信息科技').first()
+            new_subject = Subject.query.filter_by(name='信息科技').first()
+            if old_subject is not None and new_subject is None:
+                old_subject.name = '信息科技'
+            elif old_subject is not None and new_subject is not None:
+                _log.warning('“高中信息科技”与“信息科技”学科同时存在，保留两者，请管理员手动合并')
+        except Exception:
+            _log.warning('默认学科名称迁移失败（下次启动重试）', exc_info=True)
 
         db.session.commit()
         # 全量迁移完成：仅全部可选迁移也成功时写版本标记（下次启动跳过）；

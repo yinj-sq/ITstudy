@@ -313,6 +313,11 @@
                   <i class="fas fa-flask-vial me-1"></i>打开化学仿真
                 </a>
                 {% endif %}
+              {% elif res.url and res.url.startswith('/chem-intro') %}
+              <a href="{{ res.url }}" target="_blank" rel="noopener"
+                 class="btn btn-primary btn-sm rounded-pill" title="独立打开初识化学（资源自带标题栏，不套平台外壳）">
+                <i class="fas fa-flask-vial me-1"></i>打开初识化学
+              </a>
               {% else %}
               {% if rd.is_external_link %}
               <a href="{{ res.url }}" target="_blank" rel="noopener"
@@ -327,6 +332,7 @@
               {% endif %}
               <small class="text-muted">
                 {% if res.url and res.url.startswith('/chem-lab') %}<i class="fas fa-flask me-1"></i>化学仿真
+                {% elif res.url and res.url.startswith('/chem-intro') %}<i class="fas fa-flask-vial me-1"></i>初识化学
                 {% elif rd.is_external_link %}外链试卷
                 {% elif rd.is_file_resource %}<i class="far fa-file me-1"></i><span class="res-file-count" data-file-count-for="{{ res.id }}">{% if rd.file_count is not none %}{{ rd.file_count }}个文件{% else %}文件{% endif %}</span>
                 {% else %}<i class="far fa-file me-1"></i>{{ files|length }}个文件{% endif %}
@@ -352,6 +358,15 @@
                 </a>
                 <span class="small text-muted">2D 结构绘制 · 在线检索 · 3D 分子查看 · 可视化化学模型</span>
                 {% endif %}
+              </div>
+            </div>
+          {% elif res.url and res.url.startswith('/chem-intro') %}
+            <div class="p-3 bg-light rounded-3">
+              <div class="d-flex flex-wrap gap-2 align-items-center">
+                <a href="{{ res.url }}" target="_blank" rel="noopener" class="btn btn-primary rounded-pill px-4">
+                  <i class="fas fa-flask-vial me-1"></i>打开初识化学
+                </a>
+                <span class="small text-muted">独立离线子站，使用资源自带的标题栏与导航，不套平台外壳。</span>
               </div>
             </div>
           {% elif rd.is_external_link %}

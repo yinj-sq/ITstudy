@@ -68,3 +68,9 @@ tools/ketcher-app/dist/
 builtin-gaokao/
 static/builtin-gaokao/
 gaokaomath-main/
+
+# 初识化学内置子网站素材（随安装包分发，不入库）
+Introduction-Chemistry/
+
+# 内置信息科技三套 Python 资源（随安装包分发，不入库）
+1/
