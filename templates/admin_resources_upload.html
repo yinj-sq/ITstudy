@@ -254,6 +254,8 @@ document.addEventListener('DOMContentLoaded',function(){
       var totalChunks = Math.max(1, Math.ceil(file.size / CHUNK_SIZE));
       var chunkIndex = 0;
       var recoveryAttempts = 0;
+      var errorAttempts = 0;
+      var mergeWaits = 0;
 
       function completeUpload(response) {
         if (typeof response.filename !== 'string' || !response.filename) {
@@ -261,6 +263,27 @@ document.addEventListener('DOMContentLoaded',function(){
           return;
         }
         resolve(response.filename);
+      }
+
+      // 大文件后台合并：轮询状态直到 merged，期间不重传分块
+      function waitForMerge() {
+        if (uploadCancelled) { reject(new Error('上传已取消')); return; }
+        if (mergeWaits++ >= 600) {
+          reject(new Error('服务器合并超时，请稍后重试'));
+          return;
+        }
+        setTimeout(queryStatus, 1200);
+      }
+
+      // 请求失败先查服务端状态：分块可能已收到、合并可能已完成；直接重传
+      // 会重复合并（旧版本因此生成「名称 (1)」重复文件）
+      function recoverFromError(message) {
+        if (uploadCancelled) { reject(new Error('上传已取消')); return; }
+        if (errorAttempts++ >= 2) {
+          reject(new Error(message));
+          return;
+        }
+        setTimeout(queryStatus, 800);
       }
 
       function uploadNextChunk() {
@@ -310,6 +333,11 @@ document.addEventListener('DOMContentLoaded',function(){
               completeUpload(response);
               return;
             }
+            if (response.merging) {
+              // 大文件后台合并：等待完成，不重传分块
+              waitForMerge();
+              return;
+            }
             chunkIndex++;
             if (chunkIndex >= totalChunks) {
               // 最后一块收到不代表文件已合并：续传期间旧块可能已失效。
@@ -322,6 +350,9 @@ document.addEventListener('DOMContentLoaded',function(){
             } else {
               setTimeout(uploadNextChunk, 50);
             }
+          } else if (xhr.status === 409) {
+            // 服务端正在合并（可能是上一次超时请求仍在执行）：等待即可
+            waitForMerge();
           } else {
             // 服务端 400/413 等错误也带 JSON msg（如具体文件名），
             // 不能只显示 "HTTP 400" 让用户不知道是哪个文件
@@ -331,11 +362,11 @@ document.addEventListener('DOMContentLoaded',function(){
         };
 
         xhr.onerror = function() {
-          reject(new Error('网络错误'));
+          recoverFromError('网络错误');
         };
 
         xhr.ontimeout = function() {
-          reject(new Error('请求超时'));
+          recoverFromError('请求超时');
         };
         xhr.onabort = function() { reject(new Error('上传已取消')); };
 
@@ -364,6 +395,10 @@ document.addEventListener('DOMContentLoaded',function(){
               completeUpload(resp);
               return;
             }
+            if (resp.merging) {
+              waitForMerge();
+              return;
+            }
             if (Array.isArray(resp.received)) {
               var receivedSet = {};
               resp.received.forEach(function(i) { receivedSet[i] = true; });
@@ -375,7 +410,9 @@ document.addEventListener('DOMContentLoaded',function(){
           uploadNextChunk();
         };
         statusXhr.onerror = statusXhr.ontimeout = function() {
-          if (recoveryAttempts) {
+          if (mergeWaits > 0) {
+            reject(new Error('无法确认文件合并状态，请稍后重试上传'));
+          } else if (recoveryAttempts) {
             reject(new Error('无法确认文件合并状态，请重试上传'));
           } else {
             chunkIndex = 0;
@@ -389,9 +426,10 @@ document.addEventListener('DOMContentLoaded',function(){
     });
   }
 
-  // 并发控制上传
+  // 并发控制上传（单文件失败不中止整批：全部结束后汇总失败清单）
   async function uploadWithConcurrency(files, title, subfolder, quizMode, onProgress, onFileProgress) {
     var results = [];
+    var failures = [];
     var currentIndex = 0;
     var totalFiles = files.length;
     var completedFiles = 0;
@@ -408,13 +446,14 @@ document.addEventListener('DOMContentLoaded',function(){
               }
             });
           results[fileIndex] = result;
+        } catch (error) {
+          console.error('文件上传失败:', file.name, error.message);
+          failures.push({path: uploadPathOf(file), message: error.message});
+        } finally {
           completedFiles++;
           if (onProgress) {
             onProgress(completedFiles, totalFiles);
           }
-        } catch (error) {
-          console.error('文件上传失败:', file.name, error.message);
-          throw new Error('文件 "' + uploadPathOf(file) + '" 上传失败: ' + error.message);
         }
       }
     }
@@ -426,8 +465,46 @@ document.addEventListener('DOMContentLoaded',function(){
     }
 
     await Promise.all(workers);
+    if (failures.length) {
+      var shown = failures.slice(0, 8).map(function(f){ return f.path; }).join('、');
+      if (failures.length > 8) shown += ' 等 ' + failures.length + ' 个文件';
+      var err = new Error('有 ' + failures.length + ' 个文件上传失败：' + shown);
+      err.partialResults = results.filter(Boolean);
+      err.failures = failures;
+      throw err;
+    }
     return results;
   }
+
+  // 表格交互用事件委托（只绑定一次）：8000+ 文件时逐行 addEventListener
+  // 会产生数万个监听器，页面明显卡顿甚至无响应。
+  fileTableBody.addEventListener('change', function(e){
+    var t = e.target;
+    if (!t || !t.classList || !t.closest) return;
+    var row = t.closest('tr');
+    if (!row) return;
+    if (t.classList.contains('homework-cb')) {
+      var showCb = row.querySelector('.show-cb');
+      var downCb = row.querySelector('.download-cb');
+      if (t.checked) {
+        showCb.checked = true; showCb.disabled = true;
+        downCb.checked = true; downCb.disabled = true;
+      } else {
+        var isHomepage = row.querySelector('.homepage-radio').checked;
+        showCb.checked = true;
+        showCb.disabled = isHomepage;
+        downCb.disabled = false;
+        downCb.checked = !row.querySelector('td').textContent.match(/\.(html?|php|asp|jsp)$/i);
+      }
+    } else if (t.classList.contains('homepage-radio')) {
+      var showCb2 = row.querySelector('.show-cb');
+      var downCb2 = row.querySelector('.download-cb');
+      var hwCb = row.querySelector('.homework-cb');
+      showCb2.checked = true; showCb2.disabled = true;
+      downCb2.disabled = false;
+      if (hwCb.checked) { hwCb.checked = false; }
+    }
+  });
 
   function renderFileTable(files){
     fileTableBody.innerHTML='';
@@ -444,43 +521,6 @@ document.addEventListener('DOMContentLoaded',function(){
         '<td class="text-center">'+(isWeb?'<input type="checkbox" class="inject-cb" data-file="'+escapeHtml(f)+'" title="注入答题采集脚本" checked>':'<span class="text-muted">—</span>')+'</td>'+
         '<td class="text-center"><input type="checkbox" class="delete-cb" data-file="'+escapeHtml(f)+'" title="勾选以删除"></td>';
       fileTableBody.appendChild(tr);
-    });
-    // homework toggle → auto check show/download and disable them
-    fileTableBody.querySelectorAll('.homework-cb').forEach(function(cb){
-      cb.addEventListener('change',function(){
-        var row=this.closest('tr');
-        var showCb=row.querySelector('.show-cb');
-        var downCb=row.querySelector('.download-cb');
-        if(this.checked){
-          showCb.checked=true;showCb.disabled=true;
-          downCb.checked=true;downCb.disabled=true;
-        }else{
-          var isHomepage=row.querySelector('.homepage-radio').checked;
-          showCb.checked=true;
-          showCb.disabled=isHomepage;
-          downCb.disabled=false;
-          downCb.checked=!row.querySelector('td').textContent.match(/\.(html?|php|asp|jsp)$/i);
-        }
-      });
-    });
-    // homepage radio → force show checked+disabled, download stays editable
-    fileTableBody.querySelectorAll('.homepage-radio').forEach(function(rd){
-      rd.addEventListener('change',function(){
-        var row=this.closest('tr');
-        var showCb=row.querySelector('.show-cb');
-        var downCb=row.querySelector('.download-cb');
-        var hwCb=row.querySelector('.homework-cb');
-        showCb.checked=true;showCb.disabled=true;
-        downCb.disabled=false;
-        if(hwCb.checked){hwCb.checked=false;}
-      });
-      // Also handle the initially-checked homepage radio
-      if(rd.checked){
-        var row=rd.closest('tr');
-        row.querySelector('.show-cb').checked=true;
-        row.querySelector('.show-cb').disabled=true;
-        row.querySelector('.download-cb').disabled=false;
-      }
     });
     // 重置表头全选复选框
     ['selectAllHomework','selectAllShow','selectAllDownload','selectAllInject','selectAllDelete'].forEach(function(id){
@@ -587,7 +627,24 @@ document.addEventListener('DOMContentLoaded',function(){
       currentXHR = null;
       cancelBtn.classList.add('d-none');
       progDiv.classList.add('d-none');
-      if (!uploadCancelled) {
+      if (uploadCancelled) return;
+      // 单文件失败不中止整批：已成功的文件照常渲染，允许先保存；
+      // 重新选择文件夹再上传时服务端会跳过已完成文件（完成标记）
+      if (error.partialResults && error.partialResults.length) {
+        uploadedFiles = error.partialResults;
+        uploadDir = title.replace(/[\/\\]/g, '_')
+          .replace(/ /g, '_').replace(/[^a-zA-Z0-9_一-鿯぀-ゟ゠-ヿ.-]/g, '');
+        var _baseName2 = uploadDir.split('.')[0].toUpperCase();
+        if (/^(CON|AUX|PRN|NUL|COM[1-9]|LPT[1-9])$/.test(_baseName2)) uploadDir = '_' + uploadDir;
+        uploadTitle = title;
+        document.getElementById('filesCount').textContent = uploadedFiles.length + ' 个文件';
+        renderFileTable(uploadedFiles);
+        settingsPanel.classList.remove('d-none');
+        upForm.querySelector('button[type="submit"]').disabled = false;
+        showErr('部分文件上传失败（已成功 ' + uploadedFiles.length + ' 个，可直接保存；' +
+                '重新选择同一文件夹再次上传可补齐，已完成的文件会自动跳过）：' +
+                error.message);
+      } else {
         showErr('上传失败: ' + error.message);
       }
     });

@@ -170,6 +170,103 @@ def test_frontend_resume_uses_server_path_and_uploads_empty_files():
     assert empty['calls'][1]['fields']['total_chunks'] == '1'
 
 
+def test_frontend_waits_for_background_merge_instead_of_reposting():
+    """大文件后台合并：收到 merging 后轮询状态，不得重传分块。"""
+    result = _run_upload_js([
+        _status(),
+        _received(merging=True),
+        _status(merging=True),
+        _status(merged=True, filename='章节/大文件.mp4'),
+    ], size=2)
+    assert result.get('value') == '章节/大文件.mp4', result
+    posts = [c for c in result['calls'] if c['method'] == 'POST']
+    assert len(posts) == 1, result
+    assert result['remaining'] == 0
+
+
+def test_frontend_treats_409_merge_conflict_as_waiting():
+    """合并中的 409 不应报错，应轮询直到 merged。"""
+    result = _run_upload_js([
+        _status(),
+        {'method': 'POST', 'status': 409,
+         'body': {'success': False, 'msg': '文件正在合并中，请稍后重试',
+                  'merging': True}},
+        _status(merged=True, filename='章节/第一页.html'),
+    ], size=2)
+    assert result.get('value') == '章节/第一页.html', result
+    posts = [c for c in result['calls'] if c['method'] == 'POST']
+    assert len(posts) == 1, result
+
+
+def test_reupload_same_file_overwrites_instead_of_duplicate(upload_client):
+    """合并成功后再次上传同名文件：覆盖原文件，不产生「名称 (1)」。"""
+    client, root = upload_client
+    for _ in range(2):
+        _chunk(client, index=0, total=2, data=b'<html>')
+        last = _chunk(client, index=1, total=2, data=b'</html>')
+        assert last.json['is_complete'] is True
+    folder = root / 'static/uploads/上传回归1110/章节_包/课程'
+    names = sorted(p.name for p in folder.iterdir())
+    assert names == ['第一页.html']
+    assert (folder / '第一页.html').read_bytes() == b'<html></html>'
+
+
+def test_reupload_changed_content_atomically_overwrites(upload_client):
+    """同名文件内容变化时覆盖为新内容（旧实现会留下 (1) 副本）。"""
+    client, root = upload_client
+    _chunk(client, index=0, total=2, data=b'old-')
+    _chunk(client, index=1, total=2, data=b'v1')
+    _chunk(client, index=0, total=2, data=b'new-', upload_id='upload-1110-v2')
+    last = _chunk(client, index=1, total=2, data=b'v2',
+                  upload_id='upload-1110-v2')
+    assert last.json['is_complete'] is True
+    folder = root / 'static/uploads/上传回归1110/章节_包/课程'
+    assert sorted(p.name for p in folder.iterdir()) == ['第一页.html']
+    assert (folder / '第一页.html').read_bytes() == b'new-v2'
+
+
+def test_status_does_not_skip_new_version_with_same_target(upload_client):
+    """目标同名文件已存在但上传任务不同（新版本）时，不得误判为已完成。"""
+    client, root = upload_client
+    _chunk(client, index=0, total=2, data=b'<html>')
+    _chunk(client, index=1, total=2, data=b'</html>')
+    base = {'filename': '课程/第一页.html', 'title': '上传回归1110',
+            'subfolder': '章节 包', 'total_chunks': 2}
+    same = client.get('/admin/resources/chunk_status', query_string={
+        **base, 'upload_id': 'upload-1110'}).json
+    assert same['merged'] is True
+    other = client.get('/admin/resources/chunk_status', query_string={
+        **base, 'upload_id': 'upload-1110-newer'}).json
+    assert other['merged'] is False
+
+
+def test_large_file_merges_in_background(upload_client, monkeypatch):
+    """超过同步阈值转后台合并：立即返回 merging，状态轮询到 merged。"""
+    import time as _time
+    from app.blueprints import resources
+    monkeypatch.setattr(resources, '_CHUNK_SYNC_MERGE_MAX_BYTES', 0)
+    client, root = upload_client
+    _chunk(client, index=0, total=2, data=b'<html>')
+    last = _chunk(client, index=1, total=2, data=b'</html>')
+    assert last.json['is_complete'] is False
+    assert last.json['merging'] is True
+    params = {'filename': '课程/第一页.html', 'title': '上传回归1110',
+              'upload_id': 'upload-1110', 'subfolder': '章节 包',
+              'total_chunks': 2}
+    deadline = _time.time() + 10
+    merged = False
+    while _time.time() < deadline:
+        status = client.get('/admin/resources/chunk_status',
+                            query_string=params).json
+        if status['merged']:
+            merged = True
+            break
+        _time.sleep(0.05)
+    assert merged
+    assert (root / 'static/uploads/上传回归1110/章节_包/课程/第一页.html'
+            ).read_bytes() == b'<html></html>'
+
+
 @pytest.fixture
 def course(app, tmp_path, monkeypatch):
     from app.blueprints import resources

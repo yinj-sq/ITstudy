@@ -8,6 +8,8 @@ import uuid
 import shutil
 import hashlib
 import threading
+import logging
+import filecmp
 import json as _json
 import tempfile
 import html as _html
@@ -3887,6 +3889,130 @@ def upload_resource_files():
         return jsonify({'success': False, 'msg': '上传失败'})
 
 
+# 大文件合并阈值：超过则转后台线程合并。同步合并在最后一块请求内完成，
+# 大文件在慢盘上可超过 Waitress channel_timeout(120s)，连接被断开后前端
+# 误判失败并重传；旧实现重传会因目标已存在而生成「名称 (1)」重复文件。
+_CHUNK_SYNC_MERGE_MAX_BYTES = 512 * 1024 * 1024
+_CHUNK_MERGE_LOG = logging.getLogger(__name__)
+
+
+def _chunk_done_meta_path(chunks_root, safe_upload_id, tmp_name):
+    """分块任务完成标记（与临时分块目录同级，合并后 tmp_dir 删除也不受影响）。"""
+    return os.path.join(chunks_root, safe_upload_id, tmp_name + '.done')
+
+
+def _write_chunk_done_meta(path, rel_path, size):
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, 'w', encoding='utf-8') as f:
+            _json.dump({'filename': rel_path, 'size': size,
+                        'created': time.time()}, f, ensure_ascii=False)
+    except OSError:
+        _CHUNK_MERGE_LOG.warning('写入分块完成标记失败: %s', path, exc_info=True)
+
+
+def _read_chunk_done_meta(path):
+    try:
+        with open(path, encoding='utf-8') as f:
+            meta = _json.load(f)
+    except (OSError, ValueError):
+        return None
+    return meta if isinstance(meta, dict) else None
+
+
+_CHUNK_CLEANUP_LAST = [0.0]
+_CHUNK_CLEANUP_LOCK = threading.Lock()
+
+
+def _cleanup_stale_chunk_tasks(chunks_root, max_age=24 * 3600,
+                               interval=3600):
+    """全局清理超时的分块任务目录与完成标记（每小时最多扫描一次）。
+
+    完成标记（.done）在合并成功后保留 24h 供客户端重试识别；若只在
+    同一 upload_id 的请求里清理，再未上传的文件会永久残留小目录。
+    """
+    now = time.time()
+    with _CHUNK_CLEANUP_LOCK:
+        if now - _CHUNK_CLEANUP_LAST[0] < interval:
+            return
+        _CHUNK_CLEANUP_LAST[0] = now
+    try:
+        for entry in os.listdir(chunks_root):
+            entry_path = os.path.join(chunks_root, entry)
+            if not os.path.isdir(entry_path):
+                continue
+            try:
+                if now - os.path.getmtime(entry_path) > max_age:
+                    shutil.rmtree(entry_path, ignore_errors=True)
+            except OSError:
+                continue
+    except OSError:
+        pass
+
+
+def _merge_chunks_to_file(tmp_dir, dest_path, total_chunks, merge_flag,
+                          part_path=None):
+    """把分块顺序合并到目标文件（先写 .part 再原子替换）。
+
+    目标已存在时：内容相同则保留原文件（重复重试幂等）；内容不同则覆盖
+    （同一资源目录同一相对路径视为同一文件），不再生成「名称 (1)」重复
+    文件——旧逻辑在「合并成功但前端超时重试」时会悄悄留下重复文件。
+    part_path 按上传任务区分（含 tmp_name），避免同一目标并发合并时
+    两路写同一个 .part 文件。
+    """
+    tmp_out = part_path or (dest_path + '.part')
+    with open(tmp_out, 'wb') as outf:
+        for i in range(total_chunks):
+            chunk_path = os.path.join(tmp_dir, str(i))
+            with open(chunk_path, 'rb') as inf:
+                # 流式复制：50GB 级文件合并时不整块驻留内存
+                shutil.copyfileobj(inf, outf, 1024 * 1024)
+            try:
+                os.utime(merge_flag, None)
+            except OSError:
+                pass
+    if os.path.exists(dest_path):
+        try:
+            same = (os.path.getsize(dest_path) == os.path.getsize(tmp_out)
+                    and filecmp.cmp(tmp_out, dest_path, shallow=False))
+        except OSError:
+            same = False
+        if same:
+            os.remove(tmp_out)
+            return
+    os.replace(tmp_out, dest_path)
+
+
+def _merge_chunks_worker(tmp_dir, dest_path, total_chunks, merge_flag,
+                         done_path, rel_path, safe_title, part_path=None):
+    """后台合并线程：不依赖 Flask 请求/应用上下文。"""
+    tmp_out = part_path or (dest_path + '.part')
+    try:
+        _merge_chunks_to_file(tmp_dir, dest_path, total_chunks, merge_flag,
+                              part_path=tmp_out)
+        _write_chunk_done_meta(done_path, rel_path, os.path.getsize(dest_path))
+        try:
+            os.remove(merge_flag)
+        except OSError:
+            pass
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+        try:
+            _invalidate_study_caches(safe_title)
+        except Exception:
+            _CHUNK_MERGE_LOG.warning('后台合并后失效缓存失败', exc_info=True)
+    except Exception:
+        _CHUNK_MERGE_LOG.warning('后台合并分块失败: %s', dest_path, exc_info=True)
+        try:
+            if os.path.exists(tmp_out):
+                os.remove(tmp_out)
+        except OSError:
+            pass
+        try:
+            os.remove(merge_flag)
+        except OSError:
+            pass
+
+
 def _stale_merging_flag(flag_path, max_age=600):
     """合并标记是否陈旧（进程崩溃残留）：按 mtime 判龄，超时视为可移除。"""
     try:
@@ -3903,8 +4029,9 @@ def chunk_status():
     返回已接收的分块索引；前端据此跳过已传块，网络中断后重新上传
     同一文件时从中断处继续，无需整文件重传。分块 TTL 24h（chunk_upload
     内顺带清理），超时后任务目录被清，返回空列表从头传即可。
-    若任务目录不存在但目标文件已存在（此前已合并完成），返回
-    merged=true，前端直接跳过该文件，避免重传产生"文件名 (1)"重复文件。
+    合并完成后会写完成标记（.done），同一上传任务重试时返回
+    merged=true，前端直接跳过该文件；merging=true 表示大文件正在后台
+    合并，前端应轮询等待而不是重传（重传会重复合并/占用连接）。
     """
     upload_id = request.args.get('upload_id', '')
     filename = request.args.get('filename', '')
@@ -3932,32 +4059,37 @@ def chunk_status():
             )
         except (ValueError, OSError):
             received = []
+    merging = (os.path.exists(os.path.join(tmp_dir, '.merging'))
+               and not _stale_merging_flag(os.path.join(tmp_dir, '.merging')))
 
-    # 目标文件是否已存在（仅当任务目录不存在时才有意义：合并完成后
-    # 服务端会删除任务目录）
+    # 完成标记优先：只有「同一上传任务（uploadId + 文件名哈希）确实合并过」
+    # 才返回 merged。旧实现用「目标文件存在」判断，任何同名旧文件都会被
+    # 误判为已完成而跳过上传（同名文件更新无效）。
     merged = False
     completed_filename = None
-    if not received and title and filename:
+    if title and filename:
         safe_title = _resource_dir_for_session(title)
-        if safe_title:
+        file_path = filename.replace('\\', '/').lstrip('/')
+        subfolder = request.args.get('subfolder', '').strip()
+        subfolder_clean = (secure_filename_with_unicode(subfolder)
+                           if subfolder else '')
+        if safe_title and file_path and '..' not in file_path.split('/'):
             resource_root = os.path.realpath(
                 os.path.join(_BASE, 'static', 'uploads', safe_title))
-            base_dir = resource_root
-            subfolder = request.args.get('subfolder', '').strip()
-            if subfolder:
-                subfolder_clean = secure_filename_with_unicode(subfolder)
-                base_dir = os.path.join(base_dir, subfolder_clean)
-            file_path = filename.replace('\\', '/').lstrip('/')
-            if '..' not in file_path.split('/'):
-                dest_path = os.path.realpath(os.path.join(base_dir, file_path))
-                if dest_path.startswith(resource_root + os.sep):
-                    merged = os.path.isfile(dest_path)
-                    if merged:
-                        completed_filename = os.path.relpath(
-                            dest_path, resource_root).replace('\\', '/')
+            expected_rel = (os.path.join(subfolder_clean, file_path)
+                            if subfolder_clean else file_path).replace('\\', '/')
+            meta = _read_chunk_done_meta(
+                _chunk_done_meta_path(chunks_root, safe_upload_id, tmp_name))
+            if (meta and meta.get('filename') == expected_rel):
+                dest_path = os.path.realpath(
+                    os.path.join(resource_root, expected_rel))
+                if (dest_path.startswith(resource_root + os.sep)
+                        and os.path.isfile(dest_path)):
+                    merged = True
+                    completed_filename = expected_rel
 
     return jsonify({'success': True, 'received': received, 'merged': merged,
-                    'filename': completed_filename})
+                    'merging': merging, 'filename': completed_filename})
 
 
 @resources_bp.route('/admin/resources/chunk_upload', methods=['POST'])
@@ -3993,6 +4125,11 @@ def chunk_upload():
         safe_upload_id = secure_filename_with_unicode(upload_id) or 'default'
         tmp_name = hashlib.sha256(filename.encode('utf-8', errors='ignore')).hexdigest()
         chunks_root = os.path.realpath(os.path.join(_BASE, 'static', 'chunks'))
+        # 全局超时任务清理（每小时最多一次）：回收完成标记与中断上传
+        try:
+            _cleanup_stale_chunk_tasks(chunks_root)
+        except OSError:
+            pass
         tmp_dir = os.path.realpath(os.path.join(chunks_root, safe_upload_id, tmp_name))
         if tmp_dir != chunks_root and not tmp_dir.startswith(chunks_root + os.sep):
             return jsonify({'success': False, 'msg': '非法上传路径'}), 400
@@ -4007,6 +4144,12 @@ def chunk_upload():
                     entry_path = os.path.join(task_dir, entry)
                     if os.path.isdir(entry_path) and now - os.path.getmtime(entry_path) > 24 * 3600:
                         shutil.rmtree(entry_path, ignore_errors=True)
+                    elif entry.endswith('.done') and now - os.path.getmtime(entry_path) > 24 * 3600:
+                        # 完成标记同样按 24h 清理，避免 chunks 目录无限累积
+                        try:
+                            os.remove(entry_path)
+                        except OSError:
+                            pass
         except OSError:
             pass
         # 合并进行中（.merging 标记存在）时拒绝新块写入：此前标记只在
@@ -4022,7 +4165,8 @@ def chunk_upload():
                     pass
             else:
                 return jsonify({'success': False,
-                                'msg': '文件正在合并中，请稍后重试'}), 409
+                                'msg': '文件正在合并中，请稍后重试',
+                                'merging': True}), 409
         chunk.save(os.path.join(tmp_dir, str(chunk_index)))
 
         # 支持乱序分块：任意一个请求补齐全部分块后立即合并。
@@ -4030,8 +4174,9 @@ def chunk_upload():
             # 确定目标目录（入口已校验标题可用）
             safe_title = _resource_dir_for_session(title)
             base_dir = os.path.join(_BASE, 'static', 'uploads', safe_title)
-            if subfolder:
-                subfolder_clean = secure_filename_with_unicode(subfolder)
+            subfolder_clean = (secure_filename_with_unicode(subfolder)
+                               if subfolder else '')
+            if subfolder_clean:
                 resource_dir = os.path.join(base_dir, subfolder_clean)
             else:
                 resource_dir = base_dir
@@ -4053,18 +4198,9 @@ def chunk_upload():
             if dest_path == resource_dir_real or not dest_path.startswith(resource_dir_real + os.sep):
                 return jsonify({'success': False, 'msg': '非法文件路径'}), 400
 
-            # 如果文件已存在，添加序号
-            if os.path.exists(dest_path):
-                base, ext = os.path.splitext(file_path)
-                counter = 1
-                while os.path.exists(dest_path):
-                    new_name = f'{base} ({counter}){ext}'
-                    dest_path = os.path.realpath(os.path.join(resource_dir, new_name))
-                    if dest_path == resource_dir_real or not dest_path.startswith(resource_dir_real + os.sep):
-                        return jsonify({'success': False, 'msg': '非法文件路径'}), 400
-                    counter += 1
-                file_path = os.path.relpath(dest_path, resource_dir_real).replace('\\', '/')
-
+            # 同名文件重传视为更新：合并时原子覆盖原文件，不再生成
+            # 「名称 (1)」重复文件。旧逻辑在客户端「合并已成功但请求超时」
+            # 后重试时会悄悄留下重复文件，资源列表出现两份同名文件。
             # 确保子目录存在
             os.makedirs(os.path.dirname(dest_path), exist_ok=True)
 
@@ -4091,6 +4227,12 @@ def chunk_upload():
                 return jsonify({'success': False,
                                 'msg': f'合并文件超过 {MAX_RESOURCE_FILE_MERGE_BYTES // (1024**3)}GB 限制'}), 413
 
+            rel_path = (os.path.join(subfolder_clean, file_path)
+                        if subfolder_clean else file_path).replace('\\', '/')
+            done_path = _chunk_done_meta_path(
+                chunks_root, safe_upload_id, tmp_name)
+            part_path = dest_path + '.part.' + tmp_name
+
             # 并发合并保护：两个请求可能同时通过 all_chunks_present 检查后互相覆盖。
             # 用 O_EXCL 原子创建合并标记：先到者获得合并权，后到者提示稍后重试。
             # 陈旧标记（进程崩溃残留）按 mtime 判龄 10 分钟移除，避免阻塞最长 24h。
@@ -4104,35 +4246,38 @@ def chunk_upload():
                 flag_fd = os.open(merge_flag, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
                 os.close(flag_fd)
             except OSError:
-                # 标记已存在（另一请求正在合并）：客户端稍后重试即可
-                return jsonify({'success': False, 'msg': '文件正在合并中，请稍后重试'}), 409
+                # 标记已存在（另一请求正在合并）：客户端轮询 chunk_status 等待
+                return jsonify({'success': False,
+                                'msg': '文件正在合并中，请稍后重试',
+                                'merging': True}), 409
 
-            # 合并到同目录临时文件后原子改名：直接写目标文件时，合并中途
-            # 异常（磁盘满/进程中断）会在最终路径留下截断的半成品，且因
-            # 「已存在→加序号」逻辑，重传会生成 `<name> (1)`，坏文件仍以原名
-            # 留在资源列表里可被下载。改为先写 `<dest>.part`、成功后
-            # os.replace 原子替换，异常时删除临时文件。
-            tmp_out = dest_path + '.part'
+            # 大文件后台合并：同步合并会让最后一个分块请求一直挂起，慢盘上
+            # 超过 Waitress channel_timeout(120s) 被断开，前端误判失败重传。
+            # 后台线程立即返回，前端轮询 chunk_status（merging→merged）。
+            if total_size > _CHUNK_SYNC_MERGE_MAX_BYTES:
+                threading.Thread(
+                    target=_merge_chunks_worker,
+                    args=(tmp_dir, dest_path, total_chunks, merge_flag,
+                          done_path, rel_path, safe_title, part_path),
+                    daemon=True).start()
+                return jsonify({
+                    'success': True,
+                    'msg': '文件较大，服务器正在合并…',
+                    'filename': rel_path,
+                    'is_complete': False,
+                    'merging': True,
+                })
+
+            # 合并到同目录临时文件后原子改名：合并中途异常（磁盘满/进程中断）
+            # 不会在最终路径留下截断的半成品。
             try:
-                with open(tmp_out, 'wb') as outf:
-                    for i in range(total_chunks):
-                        chunk_path = os.path.join(tmp_dir, str(i))
-                        with open(chunk_path, 'rb') as inf:
-                            # 流式复制：50GB 级文件合并时不整块驻留内存
-                            shutil.copyfileobj(inf, outf, 1024 * 1024)
-                        # 逐块刷新合并标记 mtime：50GB 在低速盘上合并可超
-                        # 10 分钟，不刷新会被并发请求按「崩溃残留」误判移除
-                        # 标记并再次合并同一目标 → 两路交错写坏文件
-                        try:
-                            os.utime(merge_flag, None)
-                        except OSError:
-                            pass
-                os.replace(tmp_out, dest_path)
+                _merge_chunks_to_file(tmp_dir, dest_path, total_chunks,
+                                      merge_flag, part_path=part_path)
             except Exception:
                 # 合并失败：清理临时文件与标记（保留临时分块），允许客户端重试
                 try:
-                    if os.path.exists(tmp_out):
-                        os.remove(tmp_out)
+                    if os.path.exists(part_path):
+                        os.remove(part_path)
                 except OSError:
                     pass
                 try:
@@ -4141,7 +4286,9 @@ def chunk_upload():
                     pass
                 raise
 
-            # 合并完成，删除标记后再清理临时目录
+            # 合并完成：写完成标记（供重试时识别已合并）、删除标记后清理临时目录
+            _write_chunk_done_meta(done_path, rel_path,
+                                   os.path.getsize(dest_path))
             try:
                 os.remove(merge_flag)
             except OSError:
@@ -4151,12 +4298,6 @@ def chunk_upload():
             # 失效缓存：合并完成的新文件立即出现在编辑页//study
             # （此前漏删，最长 5 分钟"上传成功却看不到文件"）
             _invalidate_study_caches(safe_title)
-
-            # 返回相对路径
-            if subfolder:
-                rel_path = os.path.join(subfolder_clean, file_path).replace('\\', '/')
-            else:
-                rel_path = file_path
 
             return jsonify({
                 'success': True,
