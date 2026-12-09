@@ -11,6 +11,7 @@
 import json
 import logging
 import os
+import re
 import shutil
 import uuid
 
@@ -23,6 +24,56 @@ _BASE = os.path.dirname(os.path.dirname(os.path.dirname(
 _log = logging.getLogger(__name__)
 
 IT_SUBJECT_NAME = '信息科技'
+
+# 与 tools/add_builtin_copyright.py 保持一致；已安装环境启动时按此文案
+# 更新 static/uploads 中三套 Python 资源的版权声明（含联系方式）。
+COPYRIGHT_TEXT = (
+    '© 2025-2026 YINJUN 版权所有 · 允许教学与个人学习使用 · '
+    '商业用途请联系权利人 YINJUN（188878477@qq.com）获得授权')
+_COPYRIGHT_BLOCK_RE = re.compile(
+    r'<!--\s*ITSTUDY_COPYRIGHT:begin\s*-->.*?'
+    r'<!--\s*ITSTUDY_COPYRIGHT:end\s*-->',
+    re.IGNORECASE | re.DOTALL)
+
+
+def _copyright_block():
+    style = ('margin:24px auto 16px;max-width:960px;padding:10px 16px;'
+             'border-top:1px solid rgba(148,163,184,.35);text-align:center;'
+             "font:12px/1.6 -apple-system,BlinkMacSystemFont,'Segoe UI',"
+             "'Microsoft YaHei',sans-serif;color:#64748b;")
+    return ('<!-- ITSTUDY_COPYRIGHT:begin -->\n'
+            f'<div id="itstudy-copyright" style="{style}">'
+            f'{COPYRIGHT_TEXT}</div>\n'
+            '<!-- ITSTUDY_COPYRIGHT:end -->')
+
+
+def _refresh_copyright(fp):
+    """升级环境同步版权文案：缺声明则补，旧文案则替换；内容未变不写盘。"""
+    try:
+        with open(fp, encoding='utf-8', errors='ignore') as f:
+            text = f.read()
+    except OSError:
+        return False
+    block = _copyright_block()
+    if COPYRIGHT_TEXT in text:
+        return False
+    if 'ITSTUDY_COPYRIGHT' in text:
+        new_text = _COPYRIGHT_BLOCK_RE.sub(lambda _m: block, text, count=1)
+    else:
+        idx = text.lower().rfind('</body>')
+        if idx < 0:
+            new_text = text.rstrip() + '\n' + block + '\n'
+        else:
+            new_text = text[:idx] + block + '\n' + text[idx:]
+    if new_text == text:
+        return False
+    try:
+        with open(fp, 'w', encoding='utf-8') as f:
+            f.write(new_text)
+        return True
+    except OSError:
+        _log.warning('更新版权声明失败: %s', fp, exc_info=True)
+        return False
 
 # key, 资源标题, 源目录名, 入口文件
 BUILTIN_IT_RESOURCES = (
@@ -205,6 +256,9 @@ def ensure_builtin_it_resources():
                     injected += 1
             except Exception:
                 _log.warning('内置资源采集注入失败: %s', fp, exc_info=True)
+            # 三套 Python 资源统一版权文案（含联系方式）；流程图画板不在此列
+            if key != 'it_flow_topology':
+                _refresh_copyright(fp)
         if injected and not row.injected:
             row.injected = True
             changed += 1

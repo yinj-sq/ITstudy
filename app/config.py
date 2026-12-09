@@ -10,7 +10,7 @@ from urllib.parse import quote_plus
 # ── 产品版本 ──
 APP_VERSION = '6.2.0'
 APP_COPYRIGHT = 'Copyright (C) 2025-2026 YINJUN'
-APP_LICENSE = '仅供个人学习使用，商用请联系权利人 YINJUN'
+APP_LICENSE = '仅供个人学习使用，商用请联系权利人 YINJUN（188878477@qq.com）'
 
 # Waitress 工作线程数：单进程并发能力（deploy.conf: waitress_threads）
 WAITRESS_THREADS_DEFAULT = 48

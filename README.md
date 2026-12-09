@@ -5,7 +5,7 @@
 > 管理员用浏览器建班级、管账号、看数据。**老师和学生都不用安装任何软件。**
 
 当前版本：`V6.2.0` ｜ 适用场景：学校机房、校园局域网、单机试用
-版权：Copyright (C) 2025-2026 YINJUN，仅供个人学习使用，不得商用。
+版权：Copyright (C) 2025-2026 YINJUN，仅供个人学习使用，不得商用；商用请联系 188878477@qq.com。
 
 ---
 
@@ -173,7 +173,7 @@ ITstudy 需要两样东西：
 
 | 需要什么 | 版本 | 干什么用 | 必须装吗 |
 |----------|------|----------|----------|
-| **Python** | 3.10 或更高 | 运行 ITstudy 本体 | 是（安装包会自动建虚拟环境） |
+| **Python** | 3.10–3.14（推荐 3.11） | 运行 ITstudy 本体 | 是（安装包会自动建虚拟环境）；离线 wheels 仅支持 3.11.x，暂不支持 3.15+ |
 | **PostgreSQL** | 12 或更高 | 存所有数据（学生、成绩、作业……） | 是 |
 
 > Node.js、NSIS 只在“自己重新打安装包”时才需要，普通安装可以完全不管。
@@ -512,6 +512,7 @@ psql -U postgres -d itstudy < backup.sql
 | 上传的文件打不开 | 上传目录被 Nginx 绕过；`/static/uploads/`、`/static/homework/`、`/static/submissions/`、`/static/chunks/` 必须代理回应用 |
 | 大文件传不上去 | Nginx `client_max_body_size`、应用单请求上限、功能单文件上限三层都要够；超大文件用分块上传 |
 | 文件夹上传中断或出现「名称 (1)」 | 已在 V6.2.0 修复：大文件后台合并、同名重传覆盖、单文件失败不再整批中止；请升级到最新安装包 |
+| 安装时报“Python 依赖安装失败” | 查看安装目录的 `logs\install-deps.log`（含 Python 版本与 pip 完整输出）；离线安装需 Python 3.11.x 且把 `wheels\` 放在安装包同目录；在线安装需能访问清华镜像 |
 | 端口 5000 被占用 | `netstat -ano | findstr :5000` 查占用程序，换端口或先停掉它 |
 | 依赖报缺包 | `pip install -r requirements.txt`；离线安装同时带 `-c constraints.txt` |
 | 日志报 `No module named 'psycopg'` | 升级到当前安装包，或在安装目录执行 `venv\Scripts\python.exe -m pip install "SQLAlchemy>=2.0,<2.1" "psycopg2-binary>=2.9,<3.0"` 后重启服务 |
@@ -610,9 +611,9 @@ venv\Scripts\python -m ruff check app tests tools
 | 版本变化、审查修复、功能升级历史 | [docs/审查与升级记录.md](docs/审查与升级记录.md) |
 | 自己重新打安装包 | [pack/封装说明.md](pack/封装说明.md) |
 
-- 当前安装包：`pack/ITstudy-v6.2.0-Setup.exe`（761,695,350 字节，约 726MB），
-  SHA256 `f1d663693faee246244092ba5bb65ff250cec7199c65e6768116d1bdcd44e649`；
+- 当前安装包：`pack/ITstudy-v6.2.0-Setup.exe`（761,706,499 字节，约 726MB），
+  SHA256 `65d6441e1624d5390796b2999200a40689b235f79d0601926676650705f88744`；
   校验值文件：`pack/ITstudy-v6.2.0-Setup.exe.sha256`。
 - 详细升级历史、审查修复记录、测试结果：见
   [docs/审查与升级记录.md](docs/审查与升级记录.md)。
-- Copyright (C) 2025-2026 YINJUN。仅供个人学习使用，不得商用。
+- Copyright (C) 2025-2026 YINJUN。仅供个人学习使用，不得商用；商用请联系 188878477@qq.com。

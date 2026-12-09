@@ -15,6 +15,7 @@
 """
 import argparse
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -23,7 +24,7 @@ MARKER = 'ITSTUDY_COPYRIGHT'
 
 COPYRIGHT_TEXT = (
     '© 2025-2026 YINJUN 版权所有 · 允许教学与个人学习使用 · '
-    '商业用途请联系权利人 YINJUN 获得授权'
+    '商业用途请联系权利人 YINJUN（188878477@qq.com）获得授权'
 )
 
 FLOW_STYLE = (
@@ -72,10 +73,17 @@ def _is_fixed(path):
     return path.name.lower() == 'index-offline.html'
 
 
+_BLOCK_RE = re.compile(
+    r'<!--\s*ITSTUDY_COPYRIGHT:begin\s*-->.*?'
+    r'<!--\s*ITSTUDY_COPYRIGHT:end\s*-->',
+    re.IGNORECASE | re.DOTALL)
+
+
 def _inject(text, fixed):
-    if MARKER in text:
-        return text
     block = _block(fixed)
+    if MARKER in text:
+        # 已注入过：用当前文案整块替换（联系方式等更新可随之生效）
+        return _BLOCK_RE.sub(lambda _m: block, text, count=1)
     idx = text.lower().rfind('</body>')
     if idx < 0:
         return text.rstrip() + '\n' + block + '\n'
@@ -86,7 +94,7 @@ def main():
     parser = argparse.ArgumentParser(description='为内置资源页面注入 YINJUN 版权声明')
     parser.add_argument('--check', action='store_true', help='只检查，不写入')
     args = parser.parse_args()
-    missing = []
+    outdated = []
     updated = 0
     for root in _targets():
         for path in _iter_html(root):
@@ -94,21 +102,23 @@ def main():
                 text = path.read_text(encoding='utf-8')
             except UnicodeDecodeError:
                 text = path.read_text(encoding='utf-8', errors='ignore')
-            if MARKER in text:
+            if MARKER in text and COPYRIGHT_TEXT in text:
                 continue
-            missing.append(path)
+            outdated.append(path)
             if not args.check:
-                path.write_text(_inject(text, _is_fixed(path)), encoding='utf-8')
-                updated += 1
+                new_text = _inject(text, _is_fixed(path))
+                if new_text != text:
+                    path.write_text(new_text, encoding='utf-8')
+                    updated += 1
     if args.check:
-        if missing:
-            print(f'缺少版权声明: {len(missing)} 个页面')
-            for p in missing[:10]:
+        if outdated:
+            print(f'版权声明缺失或文案过期: {len(outdated)} 个页面')
+            for p in outdated[:10]:
                 print('  ', p.relative_to(ROOT))
             return 1
-        print('版权声明检查通过（全部页面已包含）')
+        print('版权声明检查通过（全部页面已包含当前文案）')
         return 0
-    print(f'已为 {updated} 个页面注入版权声明')
+    print(f'已更新 {updated} 个页面的版权声明')
     return 0
 
 

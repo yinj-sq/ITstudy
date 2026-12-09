@@ -59,7 +59,7 @@ _BACK_LINK = (
 )
 _COPYRIGHT_TEXT = (
     '© 2025-2026 YINJUN 版权所有 · 允许教学与个人学习使用 · '
-    '商业用途请联系权利人 YINJUN 获得授权')
+    '商业用途请联系权利人 YINJUN（188878477@qq.com）获得授权')
 _COPYRIGHT_FLOW = (
     '<!-- ITSTUDY_COPYRIGHT:begin -->'
     '<div id="itstudy-copyright" style="margin:24px auto 16px;max-width:960px;'

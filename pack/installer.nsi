@@ -187,9 +187,13 @@ Function pgPrerequisites
                 StrCpy $PY_VER_OK "1"
             ${EndIf}
         ${Else}
-            ; 检查 ≥ 3.10
+            ; 在线安装：允许 3.10–3.14。3.15+ 的 CPython 太新，当前锁定依赖
+            ; （markupsafe 3.0.3、pydantic-core 2.46.5 等）尚无对应 wheel，
+            ; pip 解析必然失败，安装页直接提示并阻止继续。
             ${VersionCompare} "$PY_VER" "3.10" $R1
+            ${VersionCompare} "$PY_VER" "3.15" $R2
             ${If} $R1 >= 0
+            ${AndIf} $R2 == -1
                 StrCpy $PY_VER_OK "1"
             ${EndIf}
         ${EndIf}
@@ -256,7 +260,12 @@ Function pgPrerequisites
             ${If} $WHEELS_MODE == "1"
                 ${NSD_SetText} $CHK_WARN_LBL "⚠ 警告：Python 版本与本安装包不兼容！$\r$\n$\r$\n  检测到 Python $PY_VER。$\r$\n  本安装包内置离线依赖（wheels\），仅支持 Python 3.11.x。$\r$\n  请安装 Python 3.11.x（勾选 'Add Python to PATH'）后重试，$\r$\n  或改用不带 wheels 的在线安装包（Python 3.10+）。$\r$\n$\r$\n您可以继续安装，但依赖安装阶段将失败。"
             ${Else}
-                ${NSD_SetText} $CHK_WARN_LBL "⚠ 警告：Python 版本过低！$\r$\n$\r$\n  检测到 Python $PY_VER（需 3.10+）。$\r$\n  请升级到 Python 3.10 或更高版本。$\r$\n$\r$\n  • Python 3.10+ 下载：https://www.python.org/downloads/$\r$\n    （安装时请勾选 'Add Python to PATH'）$\r$\n$\r$\n您可以继续安装，但服务可能无法启动，请升级后重试。"
+                ${VersionCompare} "$PY_VER" "3.15" $R3
+                ${If} $R3 >= 0
+                    ${NSD_SetText} $CHK_WARN_LBL "⚠ 警告：Python 版本过高！$\r$\n$\r$\n  检测到 Python $PY_VER。$\r$\n  当前锁定依赖（markupsafe / pydantic-core 等）暂无 Python 3.15 的$\r$\n  预编译包，安装会失败。$\r$\n  请安装 Python 3.11（推荐）或 3.13 后重试。$\r$\n$\r$\n  • Python 下载：https://www.python.org/downloads/$\r$\n    （安装时请勾选 'Add Python to PATH'）$\r$\n$\r$\n继续安装将在依赖安装阶段中止。"
+                ${Else}
+                    ${NSD_SetText} $CHK_WARN_LBL "⚠ 警告：Python 版本过低！$\r$\n$\r$\n  检测到 Python $PY_VER（需 3.10+）。$\r$\n  请升级到 Python 3.10 或更高版本。$\r$\n$\r$\n  • Python 3.10+ 下载：https://www.python.org/downloads/$\r$\n    （安装时请勾选 'Add Python to PATH'）$\r$\n$\r$\n您可以继续安装，但服务可能无法启动，请升级后重试。"
+                ${EndIf}
             ${EndIf}
         ${ElseIf} $PG_FOUND == "0"
             ; Python 和 PostgreSQL 均缺失
@@ -482,10 +491,32 @@ Section "MainSection" SEC01
     FileClose $0
     
     ; ── 创建虚拟环境并安装依赖 ──
+    ; 版本硬门槛：Python 3.15+ 当前锁定依赖无预编译包；离线 wheels 仅 cp311。
+    ; 在下载/创建 venv 前中止，避免长时间等待后失败。
+    ${If} $PY_FOUND == "1"
+        ${VersionCompare} "$PY_VER" "3.15" $R0
+        ${If} $R0 >= 0
+            MessageBox MB_ICONSTOP "检测到 Python $PY_VER：当前锁定依赖暂不支持 Python 3.15+。$\n请安装 Python 3.11（推荐）或 3.13 后重新运行安装程序。" /SD IDOK
+            Abort "Python 版本过高。"
+        ${EndIf}
+    ${EndIf}
+    ${If} $WHEELS_MODE == "1"
+        ${VersionCompare} "$PY_VER" "3.11" $R1
+        ${VersionCompare} "$PY_VER" "3.12" $R2
+        ${If} $R1 < 0
+        ${OrIf} $R2 >= 0
+            MessageBox MB_ICONSTOP "离线 wheels 仅支持 Python 3.11.x（检测到 $PY_VER）。$\n请安装 Python 3.11.x，或移除安装包同目录的 wheels\ 改为在线安装（3.10–3.14）。" /SD IDOK
+            Abort "离线 wheels 与当前 Python 版本不匹配。"
+        ${EndIf}
+    ${EndIf}
+    ; 安装阶段日志统一落盘到 $INSTDIR\logs\install-deps.log：
+    ; 失败时用户可把该文件发给维护者，不再依赖安装窗口的临时详情面板。
     DetailPrint "正在创建 Python 虚拟环境..."
-    ExecWait '"$SYSDIR\cmd.exe" /c "python -m venv "$INSTDIR\venv""' $0
+    DetailPrint "安装日志：$INSTDIR\logs\install-deps.log"
+    ExecWait '"$SYSDIR\cmd.exe" /c "python --version > "$INSTDIR\logs\install-deps.log" 2>&1 & where python >> "$INSTDIR\logs\install-deps.log" 2>&1"' $0
+    ExecWait '"$SYSDIR\cmd.exe" /c "python -m venv "$INSTDIR\venv" >> "$INSTDIR\logs\install-deps.log" 2>&1"' $0
     ${If} $0 != "0"
-        MessageBox MB_ICONSTOP "Python 虚拟环境创建失败 (exit: $0)。$\n请确认已安装 Python 3.10+ 并在 PATH 中，然后重新运行安装程序。" /SD IDOK
+        MessageBox MB_ICONSTOP "Python 虚拟环境创建失败 (exit: $0)。$\n请确认已安装 Python 3.10+ 并在 PATH 中，然后重新运行安装程序。$\n安装日志：$INSTDIR\logs\install-deps.log" /SD IDOK
         Abort "安装已中止。"
     ${EndIf}
 
@@ -494,28 +525,28 @@ Section "MainSection" SEC01
     ; 否则回退在线（清华镜像）
     ${If} ${FileExists} "$EXEDIR\wheels\*.*"
         DetailPrint "检测到离线 wheel 包，离线安装依赖..."
-        ExecWait '"$SYSDIR\cmd.exe" /c ""$INSTDIR\venv\Scripts\pip.exe" install --no-index --find-links "$EXEDIR\wheels" -c "$INSTDIR\constraints.txt" -r "$INSTDIR\requirements.txt""' $0
+        ExecWait '"$SYSDIR\cmd.exe" /c ""$INSTDIR\venv\Scripts\pip.exe" install --no-index --find-links "$EXEDIR\wheels" -c "$INSTDIR\constraints.txt" -r "$INSTDIR\requirements.txt" >> "$INSTDIR\logs\install-deps.log" 2>&1"' $0
     ${Else}
-        ExecWait '"$SYSDIR\cmd.exe" /c ""$INSTDIR\venv\Scripts\pip.exe" install -c "$INSTDIR\constraints.txt" -r "$INSTDIR\requirements.txt" -i https://pypi.tuna.tsinghua.edu.cn/simple"' $0
+        ExecWait '"$SYSDIR\cmd.exe" /c ""$INSTDIR\venv\Scripts\pip.exe" install -c "$INSTDIR\constraints.txt" -r "$INSTDIR\requirements.txt" -i https://pypi.tuna.tsinghua.edu.cn/simple >> "$INSTDIR\logs\install-deps.log" 2>&1"' $0
     ${EndIf}
     ${If} $0 != "0"
         ${If} $WHEELS_MODE == "1"
-            MessageBox MB_ICONSTOP "Python 依赖安装失败 (exit: $0)。$\n离线安装要求 Python 3.11.x（wheels 为 cp311 专用），请核对后重试；$\n或移除安装包同目录的 wheels\ 改为在线安装（3.10+）。" /SD IDOK
+            MessageBox MB_ICONSTOP "Python 依赖安装失败 (exit: $0)。$\n离线安装要求 Python 3.11.x（wheels 为 cp311 专用），请核对后重试；$\n或移除安装包同目录的 wheels\ 改为在线安装（3.10+）。$\n安装日志：$INSTDIR\logs\install-deps.log" /SD IDOK
         ${Else}
-            MessageBox MB_ICONSTOP "Python 依赖安装失败 (exit: $0)。$\n请查看上方日志；离线环境请将 wheels 目录置于安装包同目录$\n（离线 wheels 仅支持 Python 3.11.x）。" /SD IDOK
+            MessageBox MB_ICONSTOP "Python 依赖安装失败 (exit: $0)。$\n详细日志：$INSTDIR\logs\install-deps.log$\n（安装窗口的“显示详细信息”面板也可查看）$\n离线环境请将 wheels 目录置于安装包同目录（离线 wheels 仅支持 Python 3.11.x）。" /SD IDOK
         ${EndIf}
         Abort "安装已中止。"
     ${EndIf}
 
     DetailPrint "正在注册 Windows 服务..."
-    ExecWait '"$SYSDIR\cmd.exe" /c ""$INSTDIR\venv\Scripts\python.exe" "$INSTDIR\itstudy_service.py" --startup auto install"' $0
+    ExecWait '"$SYSDIR\cmd.exe" /c ""$INSTDIR\venv\Scripts\python.exe" "$INSTDIR\itstudy_service.py" --startup auto install > "$INSTDIR\logs\install-service.log" 2>&1"' $0
     ${If} $0 != "0"
-        MessageBox MB_ICONSTOP "Windows 服务注册失败 (exit: $0)。$\n请以管理员身份重新运行安装程序。" /SD IDOK
+        MessageBox MB_ICONSTOP "Windows 服务注册失败 (exit: $0)。$\n请以管理员身份重新运行安装程序。$\n安装日志：$INSTDIR\logs\install-service.log" /SD IDOK
         Abort "安装已中止。"
     ${EndIf}
 
     DetailPrint "正在启动 ITstudy 服务..."
-    ExecWait 'net start ${PRODUCT_SERVICE_NAME}' $0
+    ExecWait '"$SYSDIR\cmd.exe" /c "net start ${PRODUCT_SERVICE_NAME} >> "$INSTDIR\logs\install-service.log" 2>&1"' $0
     ${If} $0 != "0"
         MessageBox MB_ICONEXCLAMATION "服务启动失败 (exit: $0)。$\n程序文件已就绪，可稍后在 services.msc 启动 ${PRODUCT_SERVICE_NAME}，$\n或查看 $INSTDIR\logs\app.log 排查。" /SD IDOK
     ${EndIf}
