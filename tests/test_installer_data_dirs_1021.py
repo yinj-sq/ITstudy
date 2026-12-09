@@ -32,3 +32,12 @@ def test_uninstall_keeps_static_uploads_and_cleans_legacy_root():
     assert 'RMDir /r "$INSTDIR\\uploads"' in delete
 
     assert 'static\\uploads 等上传数据' in src
+
+
+def test_uninstall_removes_bundled_resource_dirs_in_both_branches():
+    """内置题库/初识化学是程序资产，不能因保留运行数据而残留。"""
+    src = NSI.read_text(encoding='utf-8')
+    prog = src[src.index('  del_prog:'):src.index('    ; ── 删除快捷方式')]
+    for rel in ('Introduction-Chemistry', 'builtin-gaokao',
+                'builtin-it-tiku'):
+        assert f'RMDir /r "$INSTDIR\\{rel}"' in prog

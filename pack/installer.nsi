@@ -667,6 +667,11 @@ Section Uninstall
     RMDir /r "$INSTDIR\tools"
     RMDir /r "$INSTDIR\venv"
     RMDir /r "$INSTDIR\logs"
+    ; 内置资源是程序资产而非运行数据，两个数据选项都应删除；
+    ; 此前漏删导致卸载后残留约 650MB 的题库与初识化学目录。
+    RMDir /r "$INSTDIR\Introduction-Chemistry"
+    RMDir /r "$INSTDIR\builtin-gaokao"
+    RMDir /r "$INSTDIR\builtin-it-tiku"
     RMDir "$INSTDIR"
     
     ; ── 删除快捷方式 ──

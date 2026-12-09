@@ -504,6 +504,8 @@ psql -U postgres -d itstudy < backup.sql
   ```
 
 - 卸载器会停掉并注销 Windows 服务、删除安装目录、清掉快捷方式和注册表项。
+- `Introduction-Chemistry`、`builtin-gaokao`、`builtin-it-tiku` 是随包安装的
+  程序资源（约 650MB），不属于运行数据；无论是否保留运行数据，卸载都会删除。
 - 选择**保留运行数据**时，`instance`、`data`、`static` 会保留；
   真实上传数据在 `static/uploads`、`static/homework`、`static/submissions`、
   `static/question_img`，重装后无损。
