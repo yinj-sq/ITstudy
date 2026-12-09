@@ -56,11 +56,19 @@
         <span class="badge bg-light text-dark border">{{ qtype_labels.get(q.qtype, q.qtype) }}</span>
         {% if q.score %}<span class="badge bg-light text-dark border">{{ q.score }} 分</span>{% endif %}
       </div>
-      {% if selectable %}
-      <div class="form-check m-0">
-        <input class="form-check-input bank-select" type="checkbox" value="{{ q.id }}" id="sel{{ q.id }}">
+      <div class="d-flex align-items-center gap-2">
+        {% if editable %}
+        <a class="btn btn-sm btn-outline-primary"
+           href="{{ url_for('builtin_bank.admin_builtin_bank_edit_question', question_id=q.id) }}">
+          <i class="fas fa-pen me-1"></i>编辑
+        </a>
+        {% endif %}
+        {% if selectable %}
+        <div class="form-check m-0">
+          <input class="form-check-input bank-select" type="checkbox" value="{{ q.id }}" id="sel{{ q.id }}">
+        </div>
+        {% endif %}
       </div>
-      {% endif %}
     </div>
     <div class="mt-2" data-katex>{{ (q.stem_html|sanitize_rich_text) if q.stem_html else q.stem_text }}</div>
     {% if item.options %}

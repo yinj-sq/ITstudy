@@ -632,6 +632,12 @@ def build(source, out):
         for sub, score in zip(comp['subs'], scores, strict=True):
             sub['score'] = score
         comp['score'] = 20
+    # 真卷校对更正：第 68 题最后一小题（多选）答案应为 ACD。
+    for comp in comprehensives:
+        if comp['background'] == '信息科技·2025级综合分析·第68题':
+            for sub in comp['subs']:
+                if sub['no'] == 6:
+                    sub['answer'] = 'ACD'
     questions = [
         *seen.values(),
         *comprehensives,

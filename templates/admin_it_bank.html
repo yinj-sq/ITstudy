@@ -7,9 +7,14 @@
       <h2 class="mb-1"><i class="fas fa-microchip text-primary me-2"></i>信息科技题库</h2>
       <div class="small text-muted">系统内置 · 选择题 / 综合分析题 / Python 编程题 · 教师编辑模式按学科授权使用</div>
     </div>
-    <a href="{{ url_for('questions.admin_questions') }}" class="btn btn-outline-primary rounded-pill">
-      <i class="fas fa-list me-1"></i>题库管理
-    </a>
+    <div class="d-flex gap-2 flex-wrap">
+      <a href="{{ url_for('questions.admin_questions', source='it_bank') }}" class="btn btn-primary rounded-pill">
+        <i class="fas fa-pen-to-square me-1"></i>编辑内置题
+      </a>
+      <a href="{{ url_for('questions.admin_questions') }}" class="btn btn-outline-primary rounded-pill">
+        <i class="fas fa-list me-1"></i>题库管理
+      </a>
+    </div>
   </div>
 
   <div class="row g-3">

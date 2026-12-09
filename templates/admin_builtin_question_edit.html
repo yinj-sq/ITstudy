@@ -1,0 +1,163 @@
+{% extends 'base.html' %}
+{% block title %}编辑内置高考题{% endblock %}
+{% block content %}
+<div class="container py-4">
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <div>
+      <h3 class="mb-1"><i class="fas fa-pen text-primary me-2"></i>编辑内置高考题</h3>
+      <div class="small text-muted">
+        题目 ID {{ question.id }} ·
+        {{ question.paper.paper_name if question.paper else '未知试卷' }} ·
+        {{ question.source_label or ('第 ' ~ question.seq ~ ' 题') }}
+      </div>
+    </div>
+    <a href="{{ url_for('builtin_bank.admin_builtin_bank_browse') }}"
+       class="btn btn-outline-secondary rounded-pill">
+      <i class="fas fa-arrow-left me-1"></i>返回题库浏览
+    </a>
+  </div>
+
+  <div class="alert alert-info py-2 small">
+    修改题库本体后，会同步到已组卷的题目副本；若有学生正在考试，该题会被锁定并拒绝保存。
+    题干 HTML 支持站内题目格式与 KaTeX。
+  </div>
+
+  <form method="post" class="card shadow-sm">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="card-body">
+      <div class="row g-3 mb-3">
+        <div class="col-md-4">
+          <label class="form-label">题型</label>
+          <select name="qtype" class="form-select">
+            {% for key, label in qtype_labels.items() %}
+            <option value="{{ key }}" {% if question.qtype == key %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label">分值</label>
+          <input type="number" name="score" class="form-control" step="0.5" min="0.5"
+                 value="{{ question.score or 5 }}" required>
+        </div>
+        <div class="col-md-5">
+          <label class="form-label">来源标注</label>
+          <input type="text" class="form-control" value="{{ question.source_label or '' }}" disabled>
+        </div>
+      </div>
+
+      <div class="mb-3">
+        <label class="form-label">题干 HTML</label>
+        <textarea name="stem_html" class="form-control" rows="10">{{ question.stem_html or '' }}</textarea>
+        <div class="form-text">用于卷面展示，可保留表格、图片与公式；不熟悉 HTML 时只改下方纯文本也可。</div>
+      </div>
+
+      <div class="mb-3">
+        <label class="form-label">题干纯文本</label>
+        <textarea name="stem_text" class="form-control" rows="3">{{ question.stem_text or '' }}</textarea>
+      </div>
+
+      <div class="mb-3">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <label class="form-label mb-0">选项</label>
+          <button type="button" class="btn btn-sm btn-outline-primary" onclick="addOptionRow()">
+            <i class="fas fa-plus me-1"></i>添加选项
+          </button>
+        </div>
+        <div id="optionRows">
+          {% for opt in options %}
+          <div class="input-group mb-2 option-row">
+            <span class="input-group-text option-label">{{ opt.label }}</span>
+            <textarea class="form-control" name="option_content" rows="2"
+                      placeholder="选项内容（支持 HTML / KaTeX）">{{ opt.content }}</textarea>
+            <div class="input-group-text">
+              <input class="form-check-input mt-0" type="checkbox"
+                     name="option_correct" value="{{ opt.label }}"
+                     id="correct{{ opt.label }}" {% if opt.is_correct %}checked{% endif %}>
+              <label class="form-check-label ms-1" for="correct{{ opt.label }}">正确</label>
+            </div>
+            <button type="button" class="btn btn-outline-danger" onclick="removeOptionRow(this)">删除</button>
+            <input type="hidden" name="option_label" value="{{ opt.label }}">
+          </div>
+          {% endfor %}
+        </div>
+        <div class="form-text">选择题请勾选正确选项；保存时答案会自动同步为所选字母。</div>
+      </div>
+
+      <div class="mb-3">
+        <label class="form-label">答案</label>
+        <textarea name="answer_text" class="form-control" rows="3">{{ question.answer_text or '' }}</textarea>
+      </div>
+
+      <div class="mb-3">
+        <label class="form-label">解析</label>
+        <textarea name="solution_text" class="form-control" rows="8">{{ question.solution_text or '' }}</textarea>
+      </div>
+    </div>
+    <div class="card-footer bg-white d-flex gap-2">
+      <button type="submit" class="btn btn-primary rounded-pill">
+        <i class="fas fa-save me-1"></i>保存修改
+      </button>
+      <a href="{{ url_for('builtin_bank.admin_builtin_bank_browse') }}"
+         class="btn btn-outline-secondary rounded-pill">取消</a>
+    </div>
+  </form>
+</div>
+
+<template id="optionRowTemplate">
+  <div class="input-group mb-2 option-row">
+    <span class="input-group-text option-label">A</span>
+    <textarea class="form-control" name="option_content" rows="2"
+              placeholder="选项内容（支持 HTML / KaTeX）"></textarea>
+    <div class="input-group-text">
+      <input class="form-check-input mt-0" type="checkbox" name="option_correct" value="">
+      <span class="form-check-label ms-1">正确</span>
+    </div>
+    <button type="button" class="btn btn-outline-danger" onclick="removeOptionRow(this)">删除</button>
+    <input type="hidden" name="option_label" value="">
+  </div>
+</template>
+
+<script>
+function nextOptionLabel() {
+  const used = new Set();
+  document.querySelectorAll('#optionRows .option-label').forEach(function (el) {
+    used.add(el.textContent.trim().toUpperCase());
+  });
+  for (let i = 0; i < 8; i++) {
+    const label = String.fromCharCode(65 + i);
+    if (!used.has(label)) return label;
+  }
+  return '';
+}
+
+function bindOptionRow(row, label) {
+  row.querySelector('.option-label').textContent = label;
+  row.querySelector('input[name="option_label"]').value = label;
+  const correct = row.querySelector('input[name="option_correct"]');
+  correct.value = label;
+  correct.id = 'correct' + label;
+  row.querySelector('.form-check-label').setAttribute('for', correct.id);
+}
+
+function addOptionRow() {
+  const label = nextOptionLabel();
+  if (!label) {
+    alert('最多支持 8 个选项');
+    return;
+  }
+  const tpl = document.getElementById('optionRowTemplate');
+  const row = tpl.content.firstElementChild.cloneNode(true);
+  bindOptionRow(row, label);
+  document.getElementById('optionRows').appendChild(row);
+}
+
+function removeOptionRow(btn) {
+  const row = btn.closest('.option-row');
+  if (document.querySelectorAll('#optionRows .option-row').length <= 1) {
+    alert('至少保留一个选项');
+    return;
+  }
+  row.remove();
+}
+</script>
+{% endblock %}

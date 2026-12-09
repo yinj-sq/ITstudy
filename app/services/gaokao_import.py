@@ -718,11 +718,16 @@ def question_payload(q):
     }
 
 
-def refresh_question_copies():
-    """题库重导后同步已组卷的内置题副本（保留分值/题型与成绩）。"""
+def refresh_question_copies(source_id=None):
+    """题库重导/管理员修订后同步已组卷的内置题副本（保留分值/题型与成绩）。
+
+    source_id 指定时只同步该来源题；不传则全量同步（重导场景）。
+    """
     from app.models import Question
-    copies = Question.query.filter(
-        Question.gaokao_source_id.isnot(None)).all()
+    query = Question.query.filter(Question.gaokao_source_id.isnot(None))
+    if source_id is not None:
+        query = query.filter(Question.gaokao_source_id == source_id)
+    copies = query.all()
     updated = 0
     for copy in copies:
         src = db.session.get(GaokaoQuestion, copy.gaokao_source_id)

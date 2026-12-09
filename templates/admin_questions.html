@@ -142,19 +142,34 @@
     </form>
   </div>
 
+        <!-- 内置来源筛选提示 -->
+        {% if selected_source == 'it_bank' %}
+        <div class="alert alert-info py-2 d-flex justify-content-between align-items-center flex-wrap gap-2">
+          <span><i class="fas fa-microchip me-1"></i>当前仅显示信息科技内置题库；点行内「编辑 / 子题」即可修改题目与答案。</span>
+          <a class="btn btn-sm btn-outline-primary rounded-pill"
+             href="{{ url_for('questions.admin_questions') }}">清除筛选</a>
+        </div>
+        {% elif selected_source == 'gaokao' %}
+        <div class="alert alert-info py-2 d-flex justify-content-between align-items-center flex-wrap gap-2">
+          <span><i class="fas fa-graduation-cap me-1"></i>当前仅显示高考数学已组卷副本；题库本体请到「高考数学题库 → 浏览题库」编辑。</span>
+          <a class="btn btn-sm btn-outline-primary rounded-pill"
+             href="{{ url_for('questions.admin_questions') }}">清除筛选</a>
+        </div>
+        {% endif %}
+
         <!-- 题型筛选 -->
         <div class="mb-4">
             <label class="form-label">题型筛选</label>
             <div class="d-flex flex-wrap">
-                <a href="{{ url_for('questions.admin_questions', exam_id=selected_exam_id) }}" class="btn btn-sm {% if not selected_type %}btn-primary{% else %}btn-outline-primary{% endif %} me-2 mb-2">全部</a>
-                <a href="{{ url_for('questions.admin_questions', exam_id=selected_exam_id, question_type='single') }}" class="btn btn-sm {% if selected_type == 'single' %}btn-primary{% else %}btn-outline-primary{% endif %} me-2 mb-2">单选题</a>
-                <a href="{{ url_for('questions.admin_questions', exam_id=selected_exam_id, question_type='multiple') }}" class="btn btn-sm {% if selected_type == 'multiple' %}btn-primary{% else %}btn-outline-primary{% endif %} me-2 mb-2">多选题</a>
-                <a href="{{ url_for('questions.admin_questions', exam_id=selected_exam_id, question_type='judge') }}" class="btn btn-sm {% if selected_type == 'judge' %}btn-primary{% else %}btn-outline-primary{% endif %} me-2 mb-2">判断题</a>
-                <a href="{{ url_for('questions.admin_questions', exam_id=selected_exam_id, question_type='fill') }}" class="btn btn-sm {% if selected_type == 'fill' %}btn-primary{% else %}btn-outline-primary{% endif %} me-2 mb-2">填空题</a>
-                <a href="{{ url_for('questions.admin_questions', exam_id=selected_exam_id, question_type='short_answer') }}" class="btn btn-sm {% if selected_type == 'short_answer' %}btn-primary{% else %}btn-outline-primary{% endif %} me-2 mb-2">简答题</a>
-                <a href="{{ url_for('questions.admin_questions', exam_id=selected_exam_id, question_type='python_fill') }}" class="btn btn-sm {% if selected_type == 'python_fill' %}btn-primary{% else %}btn-outline-primary{% endif %} me-2 mb-2">Python填空题</a>
-                <a href="{{ url_for('questions.admin_questions', exam_id=selected_exam_id, question_type='comprehensive') }}" class="btn btn-sm {% if selected_type == 'comprehensive' %}btn-primary{% else %}btn-outline-primary{% endif %} me-2 mb-2">综合题</a>
-                <a href="{{ url_for('questions.admin_questions', exam_id=selected_exam_id, question_type='link') }}" class="btn btn-sm {% if selected_type == 'link' %}btn-primary{% else %}btn-outline-primary{% endif %} mb-2">外链试卷</a>
+                <a href="{{ url_for('questions.admin_questions', exam_id=selected_exam_id, source=selected_source) }}" class="btn btn-sm {% if not selected_type %}btn-primary{% else %}btn-outline-primary{% endif %} me-2 mb-2">全部</a>
+                <a href="{{ url_for('questions.admin_questions', exam_id=selected_exam_id, source=selected_source, question_type='single') }}" class="btn btn-sm {% if selected_type == 'single' %}btn-primary{% else %}btn-outline-primary{% endif %} me-2 mb-2">单选题</a>
+                <a href="{{ url_for('questions.admin_questions', exam_id=selected_exam_id, source=selected_source, question_type='multiple') }}" class="btn btn-sm {% if selected_type == 'multiple' %}btn-primary{% else %}btn-outline-primary{% endif %} me-2 mb-2">多选题</a>
+                <a href="{{ url_for('questions.admin_questions', exam_id=selected_exam_id, source=selected_source, question_type='judge') }}" class="btn btn-sm {% if selected_type == 'judge' %}btn-primary{% else %}btn-outline-primary{% endif %} me-2 mb-2">判断题</a>
+                <a href="{{ url_for('questions.admin_questions', exam_id=selected_exam_id, source=selected_source, question_type='fill') }}" class="btn btn-sm {% if selected_type == 'fill' %}btn-primary{% else %}btn-outline-primary{% endif %} me-2 mb-2">填空题</a>
+                <a href="{{ url_for('questions.admin_questions', exam_id=selected_exam_id, source=selected_source, question_type='short_answer') }}" class="btn btn-sm {% if selected_type == 'short_answer' %}btn-primary{% else %}btn-outline-primary{% endif %} me-2 mb-2">简答题</a>
+                <a href="{{ url_for('questions.admin_questions', exam_id=selected_exam_id, source=selected_source, question_type='python_fill') }}" class="btn btn-sm {% if selected_type == 'python_fill' %}btn-primary{% else %}btn-outline-primary{% endif %} me-2 mb-2">Python填空题</a>
+                <a href="{{ url_for('questions.admin_questions', exam_id=selected_exam_id, source=selected_source, question_type='comprehensive') }}" class="btn btn-sm {% if selected_type == 'comprehensive' %}btn-primary{% else %}btn-outline-primary{% endif %} me-2 mb-2">综合题</a>
+                <a href="{{ url_for('questions.admin_questions', exam_id=selected_exam_id, source=selected_source, question_type='link') }}" class="btn btn-sm {% if selected_type == 'link' %}btn-primary{% else %}btn-outline-primary{% endif %} mb-2">外链试卷</a>
             </div>
         </div>
 
@@ -324,19 +339,19 @@
         <nav aria-label="题库分页">
             <ul class="pagination justify-content-center mb-0 flex-wrap">
                 <li class="page-item {% if not pagination.has_prev %}disabled{% endif %}">
-                    <a class="page-link" href="{{ url_for('questions.admin_questions', page=pagination.prev_num, exam_id=selected_exam_id, question_type=selected_type) if pagination.has_prev else '#' }}">上一页</a>
+                    <a class="page-link" href="{{ url_for('questions.admin_questions', page=pagination.prev_num, exam_id=selected_exam_id, source=selected_source, question_type=selected_type) if pagination.has_prev else '#' }}">上一页</a>
                 </li>
                 {% for p in range(1, pagination.pages + 1) %}
                     {% if p == 1 or p == pagination.pages or (p >= pagination.page - 2 and p <= pagination.page + 2) %}
                     <li class="page-item {% if p == pagination.page %}active{% endif %}">
-                        <a class="page-link" href="{{ url_for('questions.admin_questions', page=p, exam_id=selected_exam_id, question_type=selected_type) }}">{{ p }}</a>
+                        <a class="page-link" href="{{ url_for('questions.admin_questions', page=p, exam_id=selected_exam_id, source=selected_source, question_type=selected_type) }}">{{ p }}</a>
                     </li>
                     {% elif p == 2 or p == pagination.pages - 1 %}
                     <li class="page-item disabled"><span class="page-link">…</span></li>
                     {% endif %}
                 {% endfor %}
                 <li class="page-item {% if not pagination.has_next %}disabled{% endif %}">
-                    <a class="page-link" href="{{ url_for('questions.admin_questions', page=pagination.next_num, exam_id=selected_exam_id, question_type=selected_type) if pagination.has_next else '#' }}">下一页</a>
+                    <a class="page-link" href="{{ url_for('questions.admin_questions', page=pagination.next_num, exam_id=selected_exam_id, source=selected_source, question_type=selected_type) if pagination.has_next else '#' }}">下一页</a>
                 </li>
             </ul>
         </nav>

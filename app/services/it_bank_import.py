@@ -22,8 +22,12 @@ from app.utils import _safe_join_under
 
 _STATE_KEY = 'it_bank_import_state'
 _IMPORT_VERSION_KEY = 'it_bank_import_version'
+_CORRECTION_VERSION_KEY = 'it_bank_correction_version'
 _GRANTS_KEY = 'it_bank_grants_configured'
 _IMPORT_VERSION = '2'
+# 随安装包发布的题库数据更正：只改仍为“已知错误值”的字段，避免覆盖
+# 管理员后续通过题库管理做出的合法修改。升版时追加条目并递增版本。
+_CORRECTION_VERSION = '2026-12-09-1'
 _SOURCE_JSON = Path(__file__).resolve().parents[2] / 'builtin-it-tiku' / 'bank.json'
 _BACKGROUND_PREFIX = '信息科技·'
 _IMG = re.compile(r'@@IMG:([^@]+)@@')
@@ -141,12 +145,54 @@ def _start(app):
 
 
 def schedule_import(app):
-    if os.environ.get('ITSTUDY_SKIP_IT_BANK_IMPORT') != '1' and not _complete():
-        _start(app)
+    if os.environ.get('ITSTUDY_SKIP_IT_BANK_IMPORT') != '1':
+        try:
+            apply_bank_corrections()
+        except Exception:
+            current_app.logger.exception('信息科技题库数据更正失败')
+        if not _complete():
+            _start(app)
 
 
 def retry_import():
     return _start(current_app._get_current_object())
+
+
+def apply_bank_corrections():
+    """应用随包发布的定向数据更正（幂等，只在旧值未变时修改）。
+
+    覆盖安装不会重跑题库导入（已存在同来源题直接跳过），已知错误答案
+    必须靠这里修正。管理员若已手工改成其他值，不会被覆盖。
+    """
+    if _config(_CORRECTION_VERSION_KEY) == _CORRECTION_VERSION:
+        return 0
+    changed = 0
+
+    q68 = Question.query.filter_by(
+        background='信息科技·2025级综合分析·第68题').first()
+    if q68:
+        last = next((s for s in q68.sub_questions if s.order == 6), None)
+        if last and last.answer == 'ABCD':
+            last.answer = 'ACD'
+            changed += 1
+
+    sample = Question.query.filter_by(
+        background='信息科技·2025级综合分析·样题').first()
+    if sample:
+        subs = sorted(sample.sub_questions, key=lambda s: s.order)
+        old_scores = [3.0, 3.0, 3.0, 3.0, 4.0, 4.0]
+        new_scores = [2.0, 2.0, 2.0, 9.0, 3.0, 2.0]
+        if len(subs) == 6 and [s.score for s in subs] == old_scores:
+            for sub, score in zip(subs, new_scores):
+                sub.score = score
+            sample.score = 20.0
+            changed += 1
+
+    SystemConfig.set(_CORRECTION_VERSION_KEY, _CORRECTION_VERSION)
+    db.session.commit()
+    if changed:
+        current_app.logger.info('信息科技题库数据更正完成：%d 处', changed)
+    return changed
 
 
 def _copy_asset(src, dest):
@@ -277,6 +323,10 @@ def _run_import():
         SystemConfig.set(_IMPORT_VERSION_KEY, _IMPORT_VERSION)
         SystemConfig.set(_STATE_KEY, 'done')
         db.session.commit()
+        try:
+            apply_bank_corrections()
+        except Exception:
+            current_app.logger.exception('信息科技题库数据更正失败')
         current_app.logger.info('信息科技题库导入完成，新增 %d 题', added)
         try:
             from app.services import it_mock_exams

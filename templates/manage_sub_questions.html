@@ -2,6 +2,17 @@
 
 {% block title %}{{ title }}{% endblock %}
 
+{% block head %}
+<style>
+  .sub-actions { min-width: 82px; }
+  .sub-actions .btn { white-space: nowrap; }
+  @media (max-width: 767.98px) {
+    .sub-question-row { flex-direction: column; }
+    .sub-actions { flex-direction: row !important; flex-wrap: wrap; width: 100%; }
+  }
+</style>
+{% endblock %}
+
 {% block content %}
 <div class="container py-4">
     <div class="mb-4 d-flex justify-content-between align-items-center">
@@ -146,8 +157,8 @@
                 <ul id="sortableSubQuestions" class="list-group mb-3">
                     {% for sub in sub_questions %}
                     <li class="list-group-item" data-id="{{ sub.id }}">
-                        <div class="d-flex justify-content-between align-items-start">
-                            <div class="me-auto">
+                        <div class="d-flex justify-content-between align-items-start gap-2 sub-question-row">
+                            <div class="me-auto flex-grow-1" style="min-width: 0;">
                                 <div class="d-flex align-items-center mb-2">
                                     <span class="badge bg-primary me-2">
                                         {% if sub.question_type == 'single' %}单选题
@@ -251,18 +262,18 @@
                                 </div>
                                 {% endif %}
                             </div>
-                            <div class="d-flex flex-column gap-1 align-items-center">
+                            <div class="d-flex flex-column gap-1 align-items-stretch sub-actions flex-shrink-0">
                                 <button type="button" class="btn btn-sm btn-outline-secondary" title="上移"
                                         onclick="moveSubQuestion(this, -1)">
-                                    <i class="bi bi-chevron-up"></i>
+                                    <i class="bi bi-chevron-up"></i> 上移
                                 </button>
                                 <button type="button" class="btn btn-sm btn-outline-secondary" title="下移"
                                         onclick="moveSubQuestion(this, 1)">
-                                    <i class="bi bi-chevron-down"></i>
+                                    <i class="bi bi-chevron-down"></i> 下移
                                 </button>
                                 <button type="button" class="btn btn-sm btn-outline-danger"
                                         onclick="deleteSubQuestion({{ sub.id }})">
-                                    <i class="bi bi-trash"></i>
+                                    <i class="bi bi-trash"></i> 删除
                                 </button>
                             </div>
                         </div>

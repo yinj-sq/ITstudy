@@ -9,6 +9,7 @@
 """
 from flask import (Blueprint, abort, flash, jsonify, redirect,
                    render_template, request, session, url_for)
+import re
 
 from app.extensions import db
 from app.decorators import admin_login_required, teacher_edit_required
@@ -134,7 +135,109 @@ def admin_builtin_bank_browse():
     ctx = _search_context(args)
     return render_template(
         'builtin_bank_browse.html', items=items, pagination=pagination,
-        **ctx)
+        editable=True, **ctx)
+
+
+@builtin_bank_bp.route('/admin/builtin-bank/questions/<int:question_id>/edit',
+                       methods=['GET', 'POST'])
+@admin_login_required
+def admin_builtin_bank_edit_question(question_id):
+    """管理员修订内置高考题：改题干/选项/答案/解析/分值。
+
+    题库本体在 GaokaoQuestion；已组卷的 Question 副本通过
+    refresh_question_copies 同步（在考副本会先被锁拦截）。
+    """
+    question = db.get_or_404(GaokaoQuestion, question_id)
+    options = (GaokaoOption.query.filter_by(question_id=question.id)
+               .order_by(GaokaoOption.label).all())
+    if request.method == 'POST':
+        from math import isfinite
+        qtype = (request.form.get('qtype') or '').strip()
+        if qtype not in _QTYPE_LABELS:
+            flash('题型无效', 'danger')
+            return redirect(url_for(
+                'builtin_bank.admin_builtin_bank_edit_question',
+                question_id=question.id))
+        score = request.form.get('score', type=float)
+        if score is None or not isfinite(score) or score <= 0:
+            flash('分值必须为正数', 'danger')
+            return redirect(url_for(
+                'builtin_bank.admin_builtin_bank_edit_question',
+                question_id=question.id))
+        stem_html = (request.form.get('stem_html') or '').strip()
+        stem_text = (request.form.get('stem_text') or '').strip()
+        if not stem_html and not stem_text:
+            flash('题干不能为空', 'danger')
+            return redirect(url_for(
+                'builtin_bank.admin_builtin_bank_edit_question',
+                question_id=question.id))
+        if not stem_text:
+            stem_text = re.sub(r'<[^>]+>', '', stem_html).strip()
+
+        labels = request.form.getlist('option_label')
+        contents = request.form.getlist('option_content')
+        correct = {v.strip().upper() for v in request.form.getlist(
+            'option_correct') if v.strip()}
+        rows = []
+        seen = set()
+        for label, content in zip(labels, contents):
+            label = (label or '').strip().upper()
+            content = (content or '').strip()
+            if not label and not content:
+                continue
+            if (not re.fullmatch(r'[A-H]', label) or label in seen
+                    or not content):
+                flash('选项需填写 A–H 的唯一字母和内容', 'danger')
+                return redirect(url_for(
+                    'builtin_bank.admin_builtin_bank_edit_question',
+                    question_id=question.id))
+            seen.add(label)
+            rows.append((label, content))
+
+        from app.blueprints.questions import _question_lock_message
+        from app.models import Question
+        copies = Question.query.filter_by(
+            gaokao_source_id=question.id).all()
+        for copy in copies:
+            lock = _question_lock_message(copy)
+            if lock:
+                flash(f'该题已组卷：{lock}', 'danger')
+                return redirect(url_for(
+                    'builtin_bank.admin_builtin_bank_edit_question',
+                    question_id=question.id))
+
+        answer_text = (request.form.get('answer_text') or '').strip()
+        if qtype in gaokao_import._CHOICE_TYPES and correct:
+            answer_text = ''.join(sorted(correct))
+        question.qtype = qtype
+        question.stem_html = stem_html or None
+        question.stem_text = stem_text or None
+        question.answer_text = answer_text
+        question.solution_text = (request.form.get(
+            'solution_text') or '').strip()
+        question.score = score
+        question.option_count = len(rows)
+
+        existing = {opt.label: opt for opt in options}
+        for label, content in rows:
+            opt = existing.pop(label, None)
+            if opt is None:
+                opt = GaokaoOption(question_id=question.id, label=label)
+                db.session.add(opt)
+            opt.content = content
+            opt.is_correct = label in correct
+        for opt in existing.values():
+            db.session.delete(opt)
+        db.session.commit()
+
+        updated = gaokao_import.refresh_question_copies(
+            source_id=question.id)
+        flash(f'内置题已保存；同步 {updated} 个已组卷副本', 'success')
+        return redirect(url_for('builtin_bank.admin_builtin_bank_browse'))
+
+    return render_template(
+        'admin_builtin_question_edit.html', question=question,
+        options=options, qtype_labels=_QTYPE_LABELS)
 
 
 # ═══════════════════════════════════════════════════════════════

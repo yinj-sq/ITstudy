@@ -139,9 +139,19 @@ def admin_questions():
     # 获取筛选参数
     selected_exam_id = request.args.get('exam_id', type=int)
     selected_type = request.args.get('question_type')
+    selected_source = request.args.get('source')
 
     # 构建查询条件
     query = Question.query
+
+    if selected_source == 'it_bank':
+        # 信息科技内置题库：便于管理员从题库概览直接进入编辑
+        query = query.filter(
+            Question.is_builtin.is_(True),
+            Question.background.startswith('信息科技·'))
+    elif selected_source == 'gaokao':
+        # 高考数学已组卷副本（题库本体在内置高考题库页单独编辑）
+        query = query.filter(Question.gaokao_source_id.isnot(None))
 
     if selected_exam_id:
         # 解耦：按"关联试卷"筛选（中间表），同一题可属多卷
@@ -177,6 +187,7 @@ def admin_questions():
                            link_available_exams=link_available_exams,
                            selected_exam_id=selected_exam_id,
                            selected_type=selected_type,
+                           selected_source=selected_source,
                            pagination=pagination)
 
 

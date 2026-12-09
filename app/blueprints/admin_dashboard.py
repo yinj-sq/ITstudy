@@ -8,7 +8,7 @@ from flask import Blueprint, current_app, render_template, request
 
 from app.decorators import admin_login_required
 from app.models import (AIConfig, AccountSession, Class, ClassSchedule,
-                        ClassroomSession, Resource, Student, Teacher,
+                        ClassroomSession, Resource, Student, Subject, Teacher,
                         TeachingSession)
 from app.utils import is_default_admin_account
 
@@ -30,6 +30,7 @@ def admin_dashboard():
     now = datetime.now()
 
     classes = Class.query.count()
+    subjects = Subject.query.count()
     teachers = Teacher.query.count()
     students = Student.query.count()
     resources = Resource.query.count()
@@ -72,10 +73,16 @@ def admin_dashboard():
               if classes else
               '还没有班级：先建班，再在「学生信息」下载模板批量导入学生'),
              '/admin/classes', '去建班'),
+        item('subjects', '学科设置',
+             'ok' if subjects else 'warn',
+             (f'已配置 {subjects} 个学科' if subjects else
+              '还没有学科；教师账号必须选择学科，请先在「资源管理」添加'),
+             '/admin/resources', '去添加'),
         item('teachers', '教师账号',
              'ok' if teachers else 'warn',
              (f'已有 {teachers} 个教师账号' if teachers else
-              '还没有教师账号；创建时需分配学科、年级和任课班级'),
+              '还没有教师账号；创建时需分配学科、年级和任课班级'
+              '（需先完成上面的「学科设置」）'),
              '/admin/teacher_account', '去创建'),
         item('students', '学生账号',
              'ok' if students else 'warn',
@@ -137,6 +144,9 @@ def admin_dashboard():
     steps = [
         {'label': '建班级', 'done': classes > 0,
          'url': '/admin/classes', 'detail': f'{classes} 个班级'},
+        {'label': '添加学科', 'done': subjects > 0,
+         'url': '/admin/resources',
+         'detail': '教师账号必须归属学科；在「资源管理 → 学科管理」添加'},
         {'label': '建教师账号', 'done': teachers > 0,
          'url': '/admin/teacher_account',
          'detail': '分配学科、年级和任课班级'},
@@ -156,7 +166,8 @@ def admin_dashboard():
 
     return render_template(
         'admin_dashboard.html', now=now, checks=checks, steps=steps,
-        classes=classes, students=students, resources=resources,
+        classes=classes, subjects=subjects, students=students,
+        resources=resources,
         active_sessions=active_sessions, active_terminals=active_terminals,
         today_logins=today_logins, missing_static=missing_static,
         free_pct=free_pct, ai_enabled=ai_enabled)
