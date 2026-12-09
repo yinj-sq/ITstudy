@@ -263,6 +263,17 @@
                                 {% endif %}
                             </div>
                             <div class="d-flex flex-column gap-1 align-items-stretch sub-actions flex-shrink-0">
+                                <button type="button" class="btn btn-sm btn-outline-primary"
+                                        data-sub-id="{{ sub.id }}"
+                                        data-sub-type="{{ sub.question_type }}"
+                                        data-sub-content="{{ sub.content|e }}"
+                                        data-sub-options="{{ (sub.options or '')|e }}"
+                                        data-sub-answer="{{ sub.answer|e }}"
+                                        data-sub-score="{{ sub.score }}"
+                                        data-sub-image-url="{{ (sub.image_url or '')|e }}"
+                                        onclick="openEditSub(this)">
+                                    <i class="bi bi-pencil"></i> 编辑
+                                </button>
                                 <button type="button" class="btn btn-sm btn-outline-secondary" title="上移"
                                         onclick="moveSubQuestion(this, -1)">
                                     <i class="bi bi-chevron-up"></i> 上移
@@ -304,6 +315,66 @@
         </div>
     </div>
     {% endif %}
+
+    <!-- 编辑小题对话框 -->
+    <div class="modal fade" id="editSubModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <form method="post" id="editSubForm">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <div class="modal-header">
+                        <h5 class="modal-title">编辑小题</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label class="form-label">题型</label>
+                                <select class="form-select" name="sub_type" id="editSubType">
+                                    <option value="single">单选题</option>
+                                    <option value="multiple">多选题</option>
+                                    <option value="judge">判断题</option>
+                                    <option value="fill">填空题</option>
+                                    <option value="short_answer">简答题</option>
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">分值</label>
+                                <input type="number" class="form-control" name="sub_score"
+                                       id="editSubScore" step="0.1" min="0.1" required>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">图片 URL（可选）</label>
+                                <input type="text" class="form-control" name="sub_image_url"
+                                       id="editSubImageUrl">
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label">题目内容</label>
+                                <textarea class="form-control" name="sub_content"
+                                          id="editSubContent" rows="5" required></textarea>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label">选项（选择题用竖线 | 分隔）</label>
+                                <textarea class="form-control" name="sub_options"
+                                          id="editSubOptions" rows="4"
+                                          placeholder="A.选项一|B.选项二|C.选项三"></textarea>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label">答案</label>
+                                <input type="text" class="form-control" name="sub_answer"
+                                       id="editSubAnswer" required>
+                                <div class="form-text">选择题填字母（多选如 ACD）；判断题填“对/错”；填空题多个空用 | 分隔。</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                        <button type="submit" class="btn btn-primary">保存修改</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
 
     <!-- 删除确认对话框 -->
     <div class="modal fade" id="deleteConfirmModal" tabindex="-1" aria-hidden="true">
@@ -391,6 +462,19 @@ function moveSubQuestion(button, direction) {
         list.insertBefore(items[target], li);
     }
     updateOrderNumbers();
+}
+
+// 编辑小题
+function openEditSub(button) {
+    const form = document.getElementById('editSubForm');
+    form.action = '/admin/questions/edit_sub/' + button.dataset.subId;
+    document.getElementById('editSubType').value = button.dataset.subType;
+    document.getElementById('editSubContent').value = button.dataset.subContent;
+    document.getElementById('editSubOptions').value = button.dataset.subOptions;
+    document.getElementById('editSubAnswer').value = button.dataset.subAnswer;
+    document.getElementById('editSubScore').value = button.dataset.subScore;
+    document.getElementById('editSubImageUrl').value = button.dataset.subImageUrl;
+    new bootstrap.Modal(document.getElementById('editSubModal')).show();
 }
 
 // 删除子题目

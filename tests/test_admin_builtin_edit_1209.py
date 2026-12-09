@@ -146,6 +146,7 @@ def test_admin_it_bank_filter_and_sub_ui(app):
         assert 'sub-actions' in sub_html
         assert '上移' in sub_html and '下移' in sub_html
         assert 'bi-trash"></i> 删除' in sub_html
+        assert 'editSubModal' in sub_html and 'openEditSub' in sub_html
     finally:
         with app.app_context():
             SubQuestion.query.filter_by(question_id=builtin_id).delete(
@@ -153,6 +154,44 @@ def test_admin_it_bank_filter_and_sub_ui(app):
             Question.query.filter(
                 Question.id.in_([builtin_id, regular_id])).delete(
                     synchronize_session=False)
+            db.session.commit()
+
+
+def test_edit_existing_sub_question_updates_fields_and_total(app):
+    with app.app_context():
+        parent = Question(question_type='comprehensive',
+                          content='__edit_sub_parent', score=20.0)
+        db.session.add(parent)
+        db.session.flush()
+        first = SubQuestion(question_type='single', order=1,
+                            content='原小题一', options='A.甲|B.乙',
+                            answer='A', score=2.0)
+        second = SubQuestion(question_type='multiple', order=2,
+                             content='原小题二', options='A.甲|B.乙|C.丙|D.丁',
+                             answer='ABCD', score=18.0)
+        parent.sub_questions = [first, second]
+        db.session.commit()
+        parent_id, sub_id = parent.id, second.id
+    try:
+        admin = _admin_client(app)
+        resp = _post(admin, f'/admin/questions/edit_sub/{sub_id}', {
+            'sub_type': 'multiple', 'sub_content': '修改后的小题',
+            'sub_options': 'A.甲|B.乙|C.丙|D.丁', 'sub_answer': 'acd',
+            'sub_score': '10', 'sub_image_url': '',
+        })
+        assert resp.status_code == 302
+        with app.app_context():
+            sub = db.session.get(SubQuestion, sub_id)
+            assert sub.content == '修改后的小题'
+            assert sub.answer == 'ACD'
+            assert sub.score == 10.0
+            assert db.session.get(Question, parent_id).score == 12.0
+    finally:
+        with app.app_context():
+            SubQuestion.query.filter_by(question_id=parent_id).delete(
+                synchronize_session=False)
+            Question.query.filter_by(id=parent_id).delete(
+                synchronize_session=False)
             db.session.commit()
 
 

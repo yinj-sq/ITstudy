@@ -1,7 +1,7 @@
 """
 题库管理 Blueprint
 """
-from flask import Blueprint, request, render_template, redirect, url_for, flash, send_file, jsonify
+from flask import Blueprint, request, render_template, redirect, url_for, flash, send_file, jsonify, abort
 from flask import current_app
 from datetime import datetime
 from app.extensions import db
@@ -924,6 +924,66 @@ def manage_sub_questions(question_id):
                            question=question,
                            sub_questions=sub_questions,
                            title=f'小题管理 - {question.content[:20] or f"题{question.id}"}')
+
+
+@questions_bp.route('/admin/questions/edit_sub/<int:sub_id>', methods=['POST'])
+@admin_login_required
+def edit_sub_question(sub_id):
+    """修改已有小题的题型/内容/选项/答案/分值。"""
+    sub_question = db.get_or_404(SubQuestion, sub_id)
+    question_id = sub_question.question_id
+    parent = db.session.get(Question, question_id)
+    if not parent or parent.question_type != 'comprehensive':
+        abort(404)
+    lock = _question_lock_message(parent)
+    if lock:
+        flash(lock, 'danger')
+        return redirect(url_for('questions.manage_sub_questions',
+                                question_id=question_id))
+
+    sub_type = request.form.get('sub_type')
+    content = (request.form.get('sub_content') or '').strip()
+    options = request.form.get('sub_options') or ''
+    answer = (request.form.get('sub_answer') or '').strip()
+    score = request.form.get('sub_score', type=float)
+    if not sub_type or sub_type not in _SUB_QUESTION_TYPES:
+        flash('不支持的小题题型', 'danger')
+        return redirect(url_for('questions.manage_sub_questions',
+                                question_id=question_id))
+    if not content or not answer:
+        flash('请填写完整的小题信息和答案', 'danger')
+        return redirect(url_for('questions.manage_sub_questions',
+                                question_id=question_id))
+    if not _is_valid_score(score):
+        flash('分值必须为正数', 'danger')
+        return redirect(url_for('questions.manage_sub_questions',
+                                question_id=question_id))
+    if (abs((sub_question.score or 0) - score) > 1e-9
+            and _question_has_result(parent)):
+        flash('该题所属试卷已有成绩记录，禁止修改小题分值；如需调整请先删除相关成绩',
+              'danger')
+        return redirect(url_for('questions.manage_sub_questions',
+                                question_id=question_id))
+    if sub_type in ('single', 'multiple'):
+        answer = answer.upper()
+
+    sub_question.question_type = sub_type
+    sub_question.content = content
+    sub_question.options = normalize_options(options)
+    sub_question.answer = answer
+    sub_question.score = score
+    sub_question.image_url = (
+        (request.form.get('sub_image_url') or '').strip() or None)
+    if 'sub_image_options' in request.form:
+        sub_question.image_options = request.form.get('sub_image_options')
+    parent.score = db.session.query(func.sum(SubQuestion.score)).filter(
+        SubQuestion.question_id == question_id).scalar() or 0
+    db.session.commit()
+    flash('小题修改成功')
+    current_app.logger.info(
+        f"小题修改成功: ID={sub_id}, 综合题ID={question_id}, 当前总分={parent.score}")
+    return redirect(url_for('questions.manage_sub_questions',
+                            question_id=question_id))
 
 
 @questions_bp.route('/admin/questions/delete_sub/<int:sub_id>', methods=['POST'])
