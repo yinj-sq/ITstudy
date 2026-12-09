@@ -59,6 +59,24 @@ def _question_has_result(question):
         _Result.exam_id.in_(exam_ids)).first() is not None
 
 
+def _question_locked_by_teacher_exam(question_id):
+    """题目是否被教师创建的试卷挂载（删除会让教师卷断链）。
+
+    管理员自己组卷的题不受此锁——删除时一并解除挂载关系；
+    教师卷（exam.teacher_id 非空）是教师私有资产，直接拒绝。
+    """
+    from app.models import ExamQuestion as _EQ, Exam as _Exam
+    return db.session.query(_EQ.id).join(_Exam).filter(
+        _EQ.question_id == question_id, _Exam.teacher_id.isnot(None)).first() is not None
+
+
+def _unlink_question_from_all_exams(question_id):
+    """删除题目前解除全部挂卷关系（管理员卷；教师卷已由锁拦截）。"""
+    from app.models import ExamQuestion as _EQ
+    db.session.query(_EQ).filter(
+        _EQ.question_id == question_id).delete(synchronize_session=False)
+
+
 def _question_lock_message(question, include_collected=False):
     """题目关联卷是否处于“不可改题”状态（在考；结构改动还含已收卷）。
 
@@ -577,6 +595,13 @@ def delete_question(question_id):
             'msg': '该题关联的试卷已有学生成绩记录，删除后已存成绩会不完整，请先删除相关试卷的成绩'
         }), 400
 
+    # 被教师创建的试卷挂载时拒绝删除，以免删题连带改变教师的卷面。
+    if _question_locked_by_teacher_exam(question.id):
+        return jsonify({
+            'success': False,
+            'msg': '该题已加入教师创建的试卷，请先让教师在对应试卷中移出后再删除'
+        }), 400
+
     try:
         # 获取题目类型用于日志记录
         question_type = question.question_type
@@ -584,6 +609,8 @@ def delete_question(question_id):
         # 先收集待删磁盘文件，DB 提交成功后再删盘：此前 commit 前删文件，
         # 提交失败回滚后题目/答案记录仍在而文件已 404。
         orphan_paths = []
+        # 解除管理员卷挂载关系（教师卷已由锁拦截）
+        _unlink_question_from_all_exams(question.id)
         from app.models import PythonFile
         python_files = PythonFile.query.filter_by(question_id=question_id).all()
         for pf in python_files:
@@ -661,26 +688,34 @@ def batch_delete_questions():
     disk_paths = []
 
     try:
-        # 成绩保护批量预取：一次查出「所属卷已有成绩」的题目 id 集合，
-        # 避免循环内每题 2 次查询（200 题 = 400 次 SQL）
+        # 删除保护批量预取：一次查出「所属卷已有成绩」与「被教师卷挂载」
+        # 的题目 id 集合（教师卷挂载的题直接删会让卷面断链），避免循环内
+        # 每题多次查询（200 题 = 数百次 SQL）
         from app.models import ExamQuestion as _EQ, Result as _Result
         locked_qids = {
             qid for (qid,) in db.session.query(_EQ.question_id).filter(
                 _EQ.exam_id.in_(db.session.query(_Result.exam_id))
             ).distinct().all()
         }
+        teacher_exam_ids = [eid for (eid,) in db.session.query(
+            Exam.id).filter(Exam.teacher_id.isnot(None)).all()]
+        if teacher_exam_ids:
+            locked_qids |= {qid for (qid,) in db.session.query(
+                _EQ.question_id).filter(
+                _EQ.exam_id.in_(teacher_exam_ids)).distinct().all()}
         for question_id in question_ids:
             try:
                 question_id = int(question_id)
                 question = db.session.get(Question, question_id)
 
                 if question:
-                    # 成绩保护：所属试卷已有成绩记录的题目跳过（与单删
-                    # 路径/delete_sub_question 策略一致）
+                    # 删除保护：所属试卷已有成绩或被教师卷挂载的题目跳过
+                    # （与单删路径/delete_sub_question 策略一致）；管理员
+                    # 自己卷的挂载关系删除时一并解除
                     if question.id in locked_qids:
                         error_count += 1
                         current_app.logger.warning(
-                            f"题目ID {question.id} 所属试卷已有成绩记录，跳过删除")
+                            f"题目ID {question.id} 所属试卷已有成绩或被教师卷挂载，跳过删除")
                         continue
                     question_info = {
                         'id': question.id,
@@ -688,6 +723,8 @@ def batch_delete_questions():
                         'content': question.content[:30] + ('...' if len(question.content) > 30 else '')
                     }
                     deleted_questions.append(question_info)
+                    # 解除管理员卷挂载关系（教师卷已由锁拦截）
+                    _unlink_question_from_all_exams(question.id)
                     # 清理 Python 参考文件（FK 指向 question.id 且无级联，
                     # 不清理会在 commit 时抛 IntegrityError 使删除失败）。
                     # 磁盘文件在 commit 成功后统一删：先删文件再 commit 时

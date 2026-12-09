@@ -36,9 +36,20 @@ def get_exams():
     if cached is not None:
         return jsonify(cached)
     query = Exam.query
+    class_id = None
     if not is_admin_user:
-        query = query.filter_by(is_active=True, is_visible=True, is_enabled=True)
+        from app.services import exam_access
+        class_id = exam_access.student_class_id(
+            session.get('student_id'), session.get('student_class_id'))
+        query = query.filter(
+            Exam.is_active.is_(True),
+            Exam.is_visible.is_(True),
+            exam_access.visible_exam_condition(class_id),
+        )
     exams = query.order_by(Exam.create_time.desc()).all()
+    from app.services import exam_access
+    exam_states = ({} if is_admin_user else
+                   exam_access.exam_states_for_exams(exams, class_id))
     # 题数：按解耦后的 exam_question 关联表聚合。
     # 只聚合本次可见的试卷 id：此前对 exam_question 全表 GROUP BY，
     # 历史卷/题库增长后每次学生刷新都扫全表（与可见卷数量无关）。
@@ -76,9 +87,11 @@ def get_exams():
         'id': exam.id,
         'name': exam.name,
         'is_active': exam.is_active,
-        # 状态透出：SPA 据此禁用入口 + 渲染管理端控制开关
-        'is_collected': exam.is_collected,
-        'is_enabled': exam.is_enabled,
+        # 状态透出：学生按本班有效状态；管理员按全局开关
+        'is_collected': (exam.is_collected if is_admin_user
+                         else exam_states.get(exam.id, {}).get('collected', False)),
+        'is_enabled': (exam.is_enabled if is_admin_user
+                       else exam_states.get(exam.id, {}).get('released', False)),
         'is_visible': exam.is_visible,
         'allow_view_results': getattr(exam, 'allow_view_results', False),
         'create_time': exam.create_time.strftime('%Y-%m-%d %H:%M:%S') if exam.create_time else None,
@@ -131,6 +144,12 @@ def get_exam(exam_id):
     """
     exam = db.get_or_404(Exam, exam_id)
     is_admin_user = session.get('is_admin', False)
+    from app.services import exam_access
+    class_id = None
+    if not is_admin_user:
+        class_id = exam_access.student_class_id(
+            session.get('student_id'), session.get('student_class_id'))
+    collected = exam_access.effective_collected(exam, class_id)
     from app.models import ExamAttempt
     attempt = None
     live_attempt = True
@@ -140,7 +159,7 @@ def get_exam(exam_id):
         # 在考学生豁免“可见/开放/启用”开关：管理员误关时已开考学生刷新
         # 不应被 403（否则已作答内容丢失），与 submit_exam 口径一致
         live_attempt = bool(attempt and not attempt_is_stale(exam, attempt))
-    if not is_admin_user and not _is_exam_available_to_student(exam) and not live_attempt:
+    if not is_admin_user and not _is_exam_available_to_student(exam, class_id) and not live_attempt:
         return jsonify({'success': False, 'message': '试卷不可访问'}), 403
 
     # 学生已提交：短路返回标记（不加载题目、不创建开考记录），
@@ -183,7 +202,7 @@ def get_exam(exam_id):
             # submit_exam 关闭，标记结束态让 SPA 直接提示，而非渲染
             # 倒计时归零→自动交卷→403 报错弹窗的循环
             exam_ended = True
-        elif not attempt and not exam.is_collected and not _cross_site:
+        elif not attempt and not collected and not _cross_site:
             try:
                 attempt = ExamAttempt(
                     student_id=session.get('student_id'), exam_id=exam_id,
@@ -255,8 +274,9 @@ def get_exam(exam_id):
             'id': exam.id,
             'name': exam.name,
             'is_active': exam.is_active,
-            'is_collected': exam.is_collected,
-            'is_enabled': exam.is_enabled,
+            'is_collected': (exam.is_collected if is_admin_user else collected),
+            'is_enabled': (exam.is_enabled if is_admin_user
+                           else exam_access.effective_released(exam, class_id)),
             'duration': exam.duration,
             'exam_start_time': exam_start_time,
             'exam_ended': exam_ended,
@@ -387,6 +407,9 @@ def delete_exam(exam_id):
         # 题库/试卷解耦：删卷不再被题目阻碍（exam_question 关联行随删卷清理，
         # 题目本体保留在题库可继续复用；来源卷引用置空）
         from sqlalchemy import text as _sql_text
+        from app.models import ExamClassAccess as _ExamClassAccess
+        _ExamClassAccess.query.filter_by(exam_id=exam_id).delete(
+            synchronize_session=False)
         db.session.query(ExamQuestion).filter_by(exam_id=exam_id).delete(
             synchronize_session=False)
         db.session.execute(

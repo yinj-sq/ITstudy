@@ -1,0 +1,143 @@
+{% extends 'base.html' %}
+{% block title %}{{ exam.name }} · 卷面{% endblock %}
+{% set type_labels = {'single': '单选题', 'multiple': '多选题',
+                      'judge': '判断题', 'fill': '填空题',
+                      'short_answer': '简答题', 'python_fill': 'Python填空题',
+                      'comprehensive': '综合题'} %}
+{% block head %}
+<style>
+  .paper-sheet { background: #fff; border: 1px solid #dee2e6; border-radius: 8px;
+    padding: 40px 44px; max-width: 900px; margin: 0 auto;
+    font-family: "{{ exam.paper_font or '宋体' }}", "SimSun", serif;
+    font-size: {{ exam.paper_font_size or '12pt' }};
+    line-height: 1.9; }
+  .paper-sheet .paper-title { text-align: center; font-size: 20pt;
+    font-weight: 700; margin-bottom: 18px; }
+  .paper-sheet .q-num { font-weight: 700; }
+  .paper-sheet details summary { cursor: pointer; color: #0d6efd; font-size: .85em; }
+  .paper-sheet img { max-width: 60%; }
+  .paper-sheet .python-blank { color: #0d6efd; font-weight: 700; }
+  .paper-sheet .it-bank-bg { background: #f8f9fa; border-left: 3px solid #0d6efd;
+    padding: .4rem .6rem; margin-bottom: .5rem; border-radius: .25rem; }
+  @media print {
+    body > :not(.container), body > .container > :not(#paperArea) { display: none !important; }
+    .no-print { display: none !important; }
+    .paper-sheet { border: none; padding: 0; max-width: none; border-radius: 0; }
+    .paper-sheet img { max-width: 70%; }
+    .paper-sheet details summary { color: #333; }
+    .paper-sheet details[open] summary { display: none; }
+  }
+</style>
+{% endblock %}
+{% block content %}
+<div id="paperArea" class="container py-4">
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3 no-print">
+    <h3 class="mb-0"><i class="fas fa-file-lines text-primary me-2"></i>{{ exam.name }}</h3>
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+      <div class="form-check form-switch mb-0">
+        <input class="form-check-input paper-flag" type="checkbox"
+               id="paperShowAnswers" {% if show_answers %}checked{% endif %}>
+        <label class="form-check-label small" for="paperShowAnswers">含答案</label>
+      </div>
+      <div class="form-check form-switch mb-0">
+        <input class="form-check-input paper-flag" type="checkbox"
+               id="paperShowAnalysis" {% if show_analysis %}checked{% endif %}>
+        <label class="form-check-label small" for="paperShowAnalysis">含解析</label>
+      </div>
+      <div class="dropdown">
+        <button class="btn btn-outline-primary rounded-pill dropdown-toggle" data-bs-toggle="dropdown">
+          <i class="fas fa-download me-1"></i>导出
+        </button>
+        <ul class="dropdown-menu">
+          <li><a class="dropdown-item" href="{{ url_for('it_bank.teacher_it_bank_export', exam_id=exam.id, fmt='html') }}&answers={{ 1 if show_answers else 0 }}&analysis={{ 1 if show_analysis else 0 }}"><i class="fab fa-html5 me-2"></i>导出 HTML</a></li>
+          <li><a class="dropdown-item" href="{{ url_for('it_bank.teacher_it_bank_export', exam_id=exam.id, fmt='md') }}&answers={{ 1 if show_answers else 0 }}&analysis={{ 1 if show_analysis else 0 }}"><i class="fab fa-markdown me-2"></i>导出 Markdown</a></li>
+          <li><hr class="dropdown-divider"></li>
+          <li><a class="dropdown-item" href="#" onclick="window.print();return false;"><i class="fas fa-file-pdf me-2"></i>导出 PDF（打印另存）</a></li>
+          <li><hr class="dropdown-divider"></li>
+          <li><span class="dropdown-item-text small text-muted">导出与打印使用上方开关；学生在线考试不含答案与解析。</span></li>
+        </ul>
+      </div>
+      <a href="{{ url_for('it_bank.teacher_it_bank') }}" class="btn btn-outline-secondary rounded-pill">
+        <i class="fas fa-arrow-left me-1"></i>返回
+      </a>
+      <button class="btn btn-primary rounded-pill" onclick="window.print()">
+        <i class="fas fa-print me-1"></i>打印试卷
+      </button>
+    </div>
+  </div>
+
+  <div class="paper-sheet">
+    <div class="paper-title">{{ exam.name }}</div>
+    <div class="small text-muted mb-3" style="text-align:center">
+      共 {{ questions|length }} 题 · 满分 {{ questions|map(attribute='0')|sum(attribute='score') }}
+    </div>
+
+    {% for q, seq in questions %}
+    <div class="q-item mb-3">
+      <div class="d-flex justify-content-between">
+        <div class="q-num">第 {{ seq }} 题</div>
+        <div class="text-muted small">{{ type_labels.get(q.question_type, q.question_type) }}（{{ q.score }} 分）</div>
+      </div>
+      <div class="q-body">{{ q.content|sanitize_rich_text }}</div>
+      {% if q.question_type == 'comprehensive' and q.sub_questions %}
+      <div class="ps-3 mt-1">
+        {% for sub in q.sub_questions|sort(attribute='order') %}
+        <div class="mt-2">
+          <span class="q-num">（{{ sub.order }}）</span>
+          <span>{{ sub.content|sanitize_rich_text }}</span>
+          <span class="text-muted small">{{ type_labels.get(sub.question_type, sub.question_type) }}（{{ sub.score }} 分）</span>
+        </div>
+        {% if sub.options %}
+        <div class="ps-4">
+          {% for opt in sub.sorted_options.split('|') %}
+          <div>{{ opt|sanitize_rich_text }}</div>
+          {% endfor %}
+        </div>
+        {% endif %}
+        {% endfor %}
+      </div>
+      {% elif q.options %}
+      <div class="q-body mt-1">
+        {% for opt in q.sorted_options.split('|') %}
+        <div>{{ opt|sanitize_rich_text }}</div>
+        {% endfor %}
+      </div>
+      {% endif %}
+      {% if (show_answers and (q.answer or q.python_answers_dict or q.sub_questions)) or (show_analysis and q.analysis) %}
+      <details>
+        <summary>查看答案与解析</summary>
+        <div class="mt-1 p-2 bg-light rounded">
+          {% if show_answers and q.answer %}<div><strong>答案：</strong>{{ q.answer|sanitize_rich_text }}</div>{% endif %}
+          {% if show_answers and q.question_type == 'comprehensive' %}
+            {% for sub in q.sub_questions|sort(attribute='order') %}
+            {% if sub.answer %}<div class="small">（{{ sub.order }}）{{ sub.answer|sanitize_rich_text }}</div>{% endif %}
+            {% endfor %}
+          {% endif %}
+          {% if show_answers and q.python_answers_dict %}
+            {% for bid, answers in q.python_answers_dict.items() %}
+            <div class="small">空 {{ bid }}：{{ answers|replace('|', ' / ') }}</div>
+            {% endfor %}
+          {% endif %}
+          {% if show_analysis and q.analysis %}<div class="mt-1">{{ q.analysis|sanitize_rich_text }}</div>{% endif %}
+        </div>
+      </details>
+      {% endif %}
+    </div>
+    {% else %}
+    <div class="text-center text-muted py-5">还没有题目，回信息科技题库勾选题目后「加入所选」。</div>
+    {% endfor %}
+  </div>
+</div>
+<script>
+document.querySelectorAll('.paper-flag').forEach(function (el) {
+  el.addEventListener('change', function () {
+    var url = new URL(window.location.href);
+    url.searchParams.set('answers',
+      document.getElementById('paperShowAnswers').checked ? '1' : '0');
+    url.searchParams.set('analysis',
+      document.getElementById('paperShowAnalysis').checked ? '1' : '0');
+    window.location.href = url.toString();
+  });
+});
+</script>
+{% endblock %}

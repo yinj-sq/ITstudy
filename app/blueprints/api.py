@@ -42,11 +42,12 @@ def _calc_seat(ip_address, offset):
     return seat if seat >= 1 else None
 
 
-def _is_exam_available_to_student(exam):
-    return bool(
-        exam and exam.is_active and exam.is_visible and
-        getattr(exam, 'is_enabled', True)
-    )
+def _is_exam_available_to_student(exam, class_id=None):
+    from app.services import exam_access
+    if class_id is None:
+        class_id = exam_access.student_class_id(
+            session.get('student_id'), session.get('student_class_id'))
+    return exam_access.exam_available(exam, class_id)
 
 
 def _reset_session_preserving_csrf():

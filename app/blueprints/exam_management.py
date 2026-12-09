@@ -63,13 +63,17 @@ def admin_exams():
         return redirect(url_for('exam_management.admin_exams'))
     from app.utils import paginate_query
     from sqlalchemy.orm import joinedload as _jl
+    from app.services import exam_access as _exam_access
     pagination = paginate_query(
         Exam.query.options(_jl(Exam.subject)).order_by(Exam.create_time.desc()),
         default_per_page=20, max_per_page=100
     )
     subjects = get_subjects_cached()
+    access_counts = _exam_access.access_counts_by_exam(
+        [e.id for e in pagination.items])
     return render_template('admin_exams.html', exams=pagination.items,
-                           subjects=subjects, pagination=pagination)
+                           subjects=subjects, pagination=pagination,
+                           exam_access_counts=access_counts)
 
 
 @exam_mgmt_bp.route('/admin/exams/edit/<int:exam_id>', methods=['GET', 'POST'])
@@ -151,8 +155,10 @@ def delete_exam(exam_id):
             return redirect(url_for('exam_management.admin_exams'))
         # 题库/试卷解耦：删卷不再被题目阻碍（题目本体留在题库；
         # 关联行随删卷清理；来源卷引用置空——question.exam_id 仅溯源）
-        from app.models import ExamQuestion
+        from app.models import ExamQuestion, ExamClassAccess
         from sqlalchemy import text as _sql_text
+        ExamClassAccess.query.filter_by(exam_id=exam_id).delete(
+            synchronize_session=False)
         ExamQuestion.query.filter_by(exam_id=exam_id).delete(
             synchronize_session=False)
         db.session.execute(
@@ -230,9 +236,9 @@ def toggle_exam_flag(exam_id):
         setattr(exam, flag, value)
         db.session.commit()
         _invalidate_exam_list_cache()
-        # 收卷状态缓存失效：exam_status 轮询端点（2s TTL）及时感知
-        from app.extensions import cache as _flag_cache
-        _flag_cache.delete(f'exam:collected:{exam_id}')
+        # 按班收卷状态缓存失效：纪元递增让旧 key 全部失效
+        from app.services import exam_access as _exam_access
+        _exam_access.bump_collected_epoch(exam_id)
         # 收卷通知**不走 SSE**：学生端收卷检测已改为 5s 轮询
         # /exam/<id>/status（见 online_exam.html 的 startCollectionPolling——
         # 250 人考试下每人一条常驻 SSE 连接会占满 Waitress 48 线程池）。

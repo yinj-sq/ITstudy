@@ -135,10 +135,18 @@ def student_home():
                                   h.deadline or datetime.max))
     done_exams = db.session.query(Result.exam_id).filter(
         Result.student_id == student.id)
-    exams = Exam.query.filter(
+    from app.services import exam_access
+    exam_filter = [
         Exam.is_active.is_(True), Exam.is_visible.is_(True),
-        Exam.is_enabled.is_(True), ~Exam.id.in_(done_exams)
-    ).order_by(Exam.create_time.desc()).all()
+        exam_access.visible_exam_condition(student.class_id),
+        Exam.is_collected.is_(False),
+        ~Exam.id.in_(done_exams),
+    ]
+    if student.class_id:
+        exam_filter.append(~Exam.id.in_(
+            exam_access.collected_exam_ids_subquery(student.class_id)))
+    exams = Exam.query.filter(*exam_filter).order_by(
+        Exam.create_time.desc()).all()
 
     scoped_resources = student_classroom_scoped_resources(student.class_id)
     scoped_ids = [r.id for r in scoped_resources]

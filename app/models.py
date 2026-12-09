@@ -461,6 +461,33 @@ class Exam(db.Model):
         viewonly=True)
 
 
+class ExamClassAccess(db.Model):
+    """按班级的试卷收发状态（与全局 is_enabled/is_collected 并存）。
+
+    released_at 非空 = 该班已发卷；collected_at 非空 = 该班已收卷。
+    全局 is_enabled/is_collected 仍对所有班级生效；教师只操作本班行。
+    """
+    __tablename__ = 'exam_class_access'
+    __table_args__ = (
+        db.UniqueConstraint('exam_id', 'class_id',
+                            name='uq_exam_class_access'),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    exam_id = db.Column(db.Integer,
+                        db.ForeignKey('exam.id', ondelete='CASCADE'),
+                        nullable=False, index=True)
+    class_id = db.Column(db.Integer,
+                         db.ForeignKey('classes.id', ondelete='CASCADE'),
+                         nullable=False, index=True)
+    released_by = db.Column(db.Integer,
+                            db.ForeignKey('teacher.id', ondelete='SET NULL'),
+                            nullable=True, index=True)
+    released_at = db.Column(db.DateTime, nullable=True)
+    collected_at = db.Column(db.DateTime, nullable=True)
+    created_at = db.Column(db.DateTime, default=datetime.now)
+
+
 class SubQuestion(db.Model):
     """综合题小题模型"""
     id = db.Column(db.Integer, primary_key=True)
@@ -1655,6 +1682,14 @@ class BuiltinBankSubject(db.Model):
                            primary_key=True, index=True)
 
 
+class ItBankSubject(db.Model):
+    """内置信息科技题库的授权学科（教师任教学科命中即可用）"""
+    __tablename__ = 'it_bank_subject'
+
+    subject_id = db.Column(db.Integer, db.ForeignKey('subject.id'),
+                           primary_key=True, index=True)
+
+
 def migrate_ai_credentials():
     """把数据库中旧版明文 API Key 原地迁移为带版本的密文。"""
     migrated = 0
@@ -1672,7 +1707,7 @@ def migrate_ai_credentials():
 # 新增表结构变更时：1) 把下方常量递升一版（如 'v5'→'v6'，新迁移逻辑
 # 追加在函数末尾标记写入前，全部语句保持幂等）；2) 存量库自动重跑全量
 # 检测补新列。
-_DB_MIGRATION_VERSION = 'v22'
+_DB_MIGRATION_VERSION = 'v24'
 
 
 def _purge_copper_lab_resources():
@@ -2438,6 +2473,15 @@ def migrate_db():
                 _log.warning('“高中信息科技”与“信息科技”学科同时存在，保留两者，请管理员手动合并')
         except Exception:
             _log.warning('默认学科名称迁移失败（下次启动重试）', exc_info=True)
+
+        # ── v23：内置信息科技题库（it_bank_subject 授权表由 create_all
+        #     自动建表；Question 表无新增列——题库本体直接落 Question，
+        #     教师组卷经 ExamQuestion 挂本体，不复制副本）──
+        # 本版本无存量列迁移；授权种子（信息科技学科）由导入服务在
+        # 导入完成后自动写入，不在迁移期处理（题库可能尚未导入）。
+
+        # ── v24：按班发卷/收卷（exam_class_access 由 create_all 自动建表；
+        #     无存量列迁移。全局 is_enabled/is_collected 与班级状态并存）──
 
         db.session.commit()
         # 全量迁移完成：仅全部可选迁移也成功时写版本标记（下次启动跳过）；

@@ -106,6 +106,9 @@ def admin_trend(exam_id):
     # 获取该试卷的所有问题
     from app.models import exam_questions_flat
     questions = exam_questions_flat(exam_id)
+    # 成绩分布按得分率分箱：试卷满分不一定是 100（如本库模拟卷 75 分），
+    # 直接拿原始分对 100 分档会把 57/75（76%）误判为“不及格”。
+    exam_total_score = sum(q.score or 0 for q in questions)
 
     # 一次性批量加载所有综合题的小题，消除 N+1
     comprehensive_ids = [q.id for q in questions if q.question_type == 'comprehensive']
@@ -220,10 +223,12 @@ def admin_trend(exam_id):
         if class_filter and class_name != class_filter:
             continue
 
-        # 计算分数分布（total_score 可能为 None，需兜底避免比较报错）
+        # 计算分数分布（total_score 可能为 None，需兜底避免比较报错）；
+        # 统一折算为得分率后按 60/70/80/90 分档，兼容非 100 分满分试卷
         score = result.total_score or 0
+        score_rate = (score / exam_total_score * 100) if exam_total_score else 0
         for i, threshold in enumerate(score_bins[1:]):
-            if score < threshold:
+            if score_rate < threshold:
                 dist[i] += 1
                 break
             elif i == 4:  # 最后一个区间
@@ -462,8 +467,11 @@ def admin_trend(exam_id):
                         student_info['question_scores'][question_id] = main_score
 
                         q_stats[i]['attempt_count'] += 1
-                        if abs(float(main_score) - float(q.score)) < 0.01:
-                            q_stats[i]['correct_count'] += 1
+                        # 综合题按得分率计入正确率：整卷未拿满分的部分得分
+                        # 不应显示为 0%（与下方小题得分点分析同口径）。
+                        if q.score:
+                            q_stats[i]['correct_count'] += min(
+                                max(float(main_score) / float(q.score), 0), 1)
 
                         # 子问题处理（复用上方已批量预加载的 subs_by_q，消除 N+1）
                         sub_q_list = subs_by_q.get(q.id, [])

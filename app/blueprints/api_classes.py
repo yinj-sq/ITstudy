@@ -99,6 +99,9 @@ def api_delete_class(class_id):
         StudentDriveQuota.query.filter(StudentDriveQuota.class_id == class_id).delete(synchronize_session=False)
         # 作业-班级多对多关联表（ORM 无级联，需手动清理）
         db.session.execute(text('DELETE FROM homework_classes WHERE class_id = :cid'), {'cid': class_id})
+        from app.models import ExamClassAccess
+        ExamClassAccess.query.filter_by(class_id=class_id).delete(
+            synchronize_session=False)
         # 解除 classroom_setting.active_class_id 对该班级的引用
         ClassroomSetting.query.filter_by(active_class_id=class_id).update(
             {ClassroomSetting.active_class_id: None}, synchronize_session=False)

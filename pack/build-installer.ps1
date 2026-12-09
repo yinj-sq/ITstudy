@@ -63,6 +63,13 @@ Get-ChildItem (Join-Path $ScriptDir "wheels") -Filter *.whl | ForEach-Object {
 
 Write-Host "Building ITstudy v$Version installer..."
 
+# ── 生成随包 21 套模拟卷种子（只读 bank.json，不连数据库）──
+Write-Host "Generating mock exam seed ..." -ForegroundColor Cyan
+python -X utf8 (Join-Path $RepoRoot "tools\create_it_mock_exams.py") --export-json
+if ($LASTEXITCODE -ne 0) {
+    throw "create_it_mock_exams.py --export-json failed with exit code $LASTEXITCODE"
+}
+
 # ── 打包前校准预压缩副本：nginx gzip_static 只要 .gz 存在就直接下发，
 #    源文件改过而 .gz 未重建时浏览器拿到的是旧脚本（2026-09-25 实测 5 个陈旧）──
 Write-Host "Refreshing precompressed .gz copies ..." -ForegroundColor Cyan

@@ -37,6 +37,7 @@ os.environ['DB_NAME'] = TEST_DB_NAME
 os.environ['CACHE_DIR'] = os.path.join(tempfile.gettempdir(), 'itstudy_test_cache')
 # 测试库不自动导入 16k 题的高考题库数据源（导入服务用样本 fixture 验证）
 os.environ['ITSTUDY_SKIP_GAOKAO_IMPORT'] = '1'
+os.environ['ITSTUDY_SKIP_IT_BANK_IMPORT'] = '1'
 
 from app.config import Config        # noqa: E402  —— 必须在设置环境变量之后导入
 
@@ -161,4 +162,5 @@ def pytest_sessionstart(session):
 
 def pytest_sessionfinish(session, exitstatus):
     """会话结束：删除本次 pytest 写入的审计日志（主表夹具已各自清理）。"""
-    _purge_session_logs(_SESSION_LOG_MAX_ID)
+    if os.environ.get('ITSTUDY_PRESERVE_TEST_LOGS') != '1':
+        _purge_session_logs(_SESSION_LOG_MAX_ID)

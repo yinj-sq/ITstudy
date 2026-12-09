@@ -26,14 +26,14 @@
             {% if exam.allow_view_results %}
             <a href="{{ url_for('online_exam.show_result', result_id=existing_result.id) }}" class="btn btn-outline-info btn-sm me-2">查看上次结果</a>
             {% endif %}
-            {% if not exam.is_enabled %}
+            {% if exam_collected or not exam_released %}
             <span class="badge bg-secondary">考试已关闭，无法重做</span>
             {% endif %}
         </div>
     </div>
     {% endif %}
 
-    {% if not exam.is_enabled and existing_result %}
+    {% if (exam_collected or not exam_released) and existing_result %}
     {# 考试已关闭且有提交记录：不再显示试卷内容 #}
     {% else %}
     <div class="card mb-4">

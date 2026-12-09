@@ -520,6 +520,7 @@ def create_app():
     from app.blueprints.student_home import student_home_bp
     from app.blueprints.admin_dashboard import admin_dashboard_bp
     from app.blueprints.builtin_bank import builtin_bank_bp
+    from app.blueprints.it_bank import it_bank_bp
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(resources_bp)
@@ -550,6 +551,7 @@ def create_app():
     app.register_blueprint(student_home_bp)
     app.register_blueprint(admin_dashboard_bp)
     app.register_blueprint(builtin_bank_bp)
+    app.register_blueprint(it_bank_bp)
 
     # 注册 API 蓝图
     from app.blueprints.api import api_bp
@@ -685,6 +687,18 @@ def create_app():
             gaokao_import.schedule_import(app)
         except Exception:
             app.logger.warning('高考题库导入调度失败（跳过）', exc_info=True)
+        # 内置信息科技题库：后台线程导入（幂等；完成后不再执行）
+        try:
+            from app.services import it_bank_import
+            it_bank_import.schedule_import(app)
+        except Exception:
+            app.logger.warning('信息科技题库导入调度失败（跳过）', exc_info=True)
+        # 21 套模拟卷随包种子：题库导入完成后创建（已存在的同名卷跳过）
+        try:
+            from app.services import it_mock_exams
+            it_mock_exams.schedule_seed(app)
+        except Exception:
+            app.logger.warning('信息科技模拟卷种子调度失败（跳过）', exc_info=True)
 
     # 缓存预热（避免首次请求抖动）：必须在建表之后——全新库上先预热会
     # 查询尚不存在的 subject 表，首启日志留一条误导性的 UndefinedTable 告警

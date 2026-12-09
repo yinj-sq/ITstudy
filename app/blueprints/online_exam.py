@@ -10,16 +10,17 @@ from app.decorators import login_required
 from app.utils import measure_time, read_file_from_disk, get_subjects_cached, json_body_or_empty
 from app.services.scoring_service import auto_score, score_python_file, \
     decode_python_source, bump_trend_cache, EXAM_SUBMIT_GRACE_SECONDS
+from app.services import exam_access
 import json
 
 online_exam_bp = Blueprint('online_exam', __name__, url_prefix='')
 
 
-def _is_exam_available_to_student(exam):
-    return bool(
-        exam and exam.is_active and exam.is_visible and
-        getattr(exam, 'is_enabled', True)
-    )
+def _is_exam_available_to_student(exam, class_id=None):
+    if class_id is None:
+        class_id = exam_access.student_class_id(
+            session.get('student_id'), session.get('student_class_id'))
+    return exam_access.exam_available(exam, class_id)
 
 
 @online_exam_bp.route('/exam')
@@ -28,10 +29,17 @@ def exam():
     """学生考试页面，显示可用试卷和历史记录"""
     # joinedload：模板逐卷渲染 exam.subject.name，懒加载会按卷各查一次
     from sqlalchemy.orm import joinedload as _joinedload
+    student_id = session.get('student_id')
+    class_id = exam_access.student_class_id(
+        student_id, session.get('student_class_id'))
     active_exams = Exam.query.options(
         _joinedload(Exam.subject)
-    ).filter_by(is_active=True, is_visible=True, is_enabled=True).all()
-    student_id = session.get('student_id')
+    ).filter(
+        Exam.is_active.is_(True),
+        Exam.is_visible.is_(True),
+        exam_access.visible_exam_condition(class_id),
+    ).all()
+    exam_states = exam_access.exam_states_for_exams(active_exams, class_id)
     results = []
     exam_scores = {}
     published_exam_ids = set()
@@ -89,6 +97,7 @@ def exam():
     exams_map_obj = {e.id: e for e in active_exams}
     return render_template('exam.html', exams=active_exams, exam_scores=exam_scores,
                            results=results, subjects=subjects, exams_map=exams_map_obj,
+                           exam_states=exam_states,
                            published_exam_ids=published_exam_ids,
                            first_q_type_by_exam=first_q_type_by_exam,
                            link_url_by_exam=link_url_by_exam,
@@ -107,6 +116,8 @@ def online_exam(exam_id):
     """
     exam = db.get_or_404(Exam, exam_id)
     student_id = session.get('student_id')
+    class_id = exam_access.student_class_id(
+        student_id, session.get('student_class_id'))
     # 在考学生豁免“可见/开放/启用”开关：管理员误关或收卷时，已开考学生
     # 刷新页面不应被 403/重定向（否则已作答内容丢失），与 submit_exam/
     # exam_status 的“持有未超时 attempt”口径一致。
@@ -114,9 +125,10 @@ def online_exam(exam_id):
     attempt = ExamAttempt.query.filter_by(
         student_id=student_id, exam_id=exam_id).first() if student_id else None
     live_attempt = bool(attempt and not attempt_is_stale(exam, attempt))
-    if not _is_exam_available_to_student(exam) and not live_attempt:
+    if not _is_exam_available_to_student(exam, class_id) and not live_attempt:
         flash('试卷暂不可访问', 'warning')
         return redirect(url_for('online_exam.exam'))
+    exam_collected = exam_access.effective_collected(exam, class_id)
 
     # 检查是否已有提交记录（先于开考记录创建：已提交学生重访不应再
     # 重建 ExamAttempt 垃圾行——提交时已清理，重访又新建则行数只增不减）
@@ -142,7 +154,7 @@ def online_exam(exam_id):
             flash('考试时间已结束，未提交的答卷无法再提交；如需重考请联系教师', 'warning')
             return redirect(url_for('online_exam.exam'))
         if not attempt:
-            if exam.is_collected:
+            if exam_collected:
                 # 收卷后从未开考的学生：直接给出明确结束态（此前渲染
                 # start_time=now 的满时长倒计时页，收卷轮询 5s 内触发
                 # 自动交卷并弹"考试已收卷"错误框）
@@ -209,6 +221,9 @@ def online_exam(exam_id):
                            existing_result=existing_result,
                            student=student,
                            exam_start_time=exam_start_time,
+                           exam_released=exam_access.effective_released(
+                               exam, class_id),
+                           exam_collected=exam_collected,
                            exam_total_score=exam_total_score,
                            has_builtin_questions=any(
                                getattr(q, 'is_builtin', False)
@@ -228,17 +243,16 @@ def exam_status(exam_id):
     """
     from app.extensions import cache as _st_cache
     student_id = session.get('student_id')
-    allowed_key = f'exam:status:allowed:{exam_id}:{student_id}'
+    class_id = exam_access.student_class_id(
+        student_id, session.get('student_class_id'))
+    allowed_key = f'exam:status:allowed:{exam_id}:{student_id}:{class_id}'
     exam = None
     if _st_cache.get(allowed_key) is None:
         exam = db.get_or_404(Exam, exam_id)
-        # 最小权限校验：未开考学生仅可轮询对自身可见（is_active+is_visible
-        # +is_enabled，与考试页 _is_exam_available_to_student 同口径）的考试；
-        # 已开考/已交卷学生豁免——不因 is_active/is_enabled 拒绝，管理员在
-        # 考试中停用/隐藏试卷后，在考学生仍需轮询到收卷状态以触发自动交卷
-        # （此前 403 会中断轮询）
-        if student_id and not (exam.is_active and exam.is_visible
-                               and getattr(exam, 'is_enabled', True)):
+        # 最小权限校验：未开考学生仅可轮询对自身/本班可见的考试；
+        # 已开考/已交卷学生豁免——在考学生仍需轮询到收卷状态以触发
+        # 自动交卷（此前 403 会中断轮询）。
+        if student_id and not _is_exam_available_to_student(exam, class_id):
             from app.models import ExamAttempt as _EA, Result as _R
             has_relation = (
                 db.session.query(
@@ -252,21 +266,13 @@ def exam_status(exam_id):
             )
             if not has_relation:
                 return jsonify({'success': False, 'message': '试卷不可访问'}), 403
-        # 15s：管理员隐藏/停用试卷后，无关系学生对隐藏卷收卷状态的残留
-        # 探测窗口（此前 60s——权限许可缓存与收卷状态缓存的窗口不一致，
-        # 收卷 2s / 许可 60s，最坏情形把 2s 修复扩大成 60s 探测窗）
         _st_cache.set(allowed_key, 1, timeout=15)
-    cache_key = f'exam:collected:{exam_id}'
-    collected = _st_cache.get(cache_key)
-    if collected is None:
+    if exam is None:
+        exam = db.session.get(Exam, exam_id)
         if exam is None:
-            exam = db.session.get(Exam, exam_id)
-            if exam is None:
-                # 允许缓存命中但试卷已删除（≤60s 窗口）
-                return jsonify({'success': False, 'message': '试卷不存在'}), 404
-        collected = exam.is_collected
-        _st_cache.set(cache_key, collected, timeout=2)
-    return jsonify({'is_collected': collected})
+            # 允许缓存命中但试卷已删除（≤15s 窗口）
+            return jsonify({'success': False, 'message': '试卷不存在'}), 404
+    return jsonify({'is_collected': exam_access.cached_collected(exam, class_id)})
 
 
 @online_exam_bp.route('/submit_exam/<int:exam_id>', methods=['POST'])
@@ -298,18 +304,23 @@ def submit_exam(exam_id):
     # 开考记录：收卷/超时判定依据（从未开考的学生收卷后不允许提交）
     attempt = ExamAttempt.query.filter_by(
         student_id=student_id, exam_id=exam_id).first()
+    class_id = exam_access.student_class_id(
+        student_id, session.get('student_class_id'))
+    collected = exam_access.effective_collected(exam, class_id)
 
     # 不可见试卷仅拒绝"从未开考"的学生：交卷与 is_active/is_enabled 一样
     # 豁免 is_visible——考试中管理员隐藏试卷（改题/误操作）时，在考学生
     # 仍须能提交，否则前端收卷轮询自动提交同样 403，答卷永久丢失（此前缺陷）。
     if not attempt and not exam.is_visible:
         return jsonify({'success': False, 'message': '试卷不可访问'}), 403
+    if not attempt and not exam_access.effective_released(exam, class_id):
+        return jsonify({'success': False, 'message': '试卷不可访问'}), 403
 
     # 未开考且未收卷：拒绝直接 POST 交卷（防 0 分垃圾提交/绕过时长校验）
-    if not attempt and not exam.is_collected:
+    if not attempt and not collected:
         return jsonify({'success': False, 'message': '请先开始考试'}), 403
 
-    if exam.is_collected:
+    if collected:
         # 收卷 = 考试强制结束：在考学生接受最后一次提交（等同强制收卷），
         # 避免未提交学生的答案永久丢失；从未开考的学生拒绝。
         if not attempt:
@@ -750,19 +761,26 @@ def show_result(result_id):
     # SPA 已收紧，两端口径分叉）
     is_admin_user = session.get('is_admin', False)
     is_teacher_user = session.get('is_teacher', False)
+    result_class_id = exam_access.student_class_id(
+        result.student_id, None)
     show_solutions = bool(
-        exam and exam.is_collected and not is_pending and
+        exam and exam_access.effective_collected(exam, result_class_id)
+        and not is_pending and
         (is_admin_user or is_teacher_user or exam.allow_view_results))
     if not show_solutions:
         for q in questions:
             # 置空串而非 None：模板对 answer 直接输出时不显示 "None"，
             # 且 .lower()/in 等链式调用在 None 上会抛 UndefinedError → 500
             # （判断题/填空子题/综合子题渲染路径，此前已复现 500）
-            q.answer = ''
-            q.python_answers = None  # 与 api_results.py 门控保持一致，防未收卷答案泄露
+            # 必须用 set_committed_value：直接赋值会把 ORM 对象标记为脏，
+            # 请求结束时的任意 commit（账号轨迹/心跳等）会把"隐藏答案"
+            # 永久写回题库——学生查看成绩单一次，整卷标准答案即被清空，
+            # 后续同题考试无法判分（2026-12-09 全流程实测复现）。
+            set_committed_value(q, 'answer', '')
+            set_committed_value(q, 'python_answers', None)
             if getattr(q, 'sub_questions', None):
                 for sub in q.sub_questions:
-                    sub.answer = ''
+                    set_committed_value(sub, 'answer', '')
 
     # 试卷总分（Exam 无 total_score 字段）：questions 已按 result.exam_id
     # 全量加载，直接复用求和，避免重复查询（此前冗余二次全表查询）

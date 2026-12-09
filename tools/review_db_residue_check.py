@@ -40,6 +40,9 @@ if ROOT not in sys.path:
 
 # 与 tests/conftest.py 钉的同一个库；显式设 DB_NAME 可覆盖（如复查生产库）
 os.environ.setdefault('DB_NAME', 'itstudy_test')
+# 只做检查，不因启动应用而向待检查的库导入内容。
+os.environ['ITSTUDY_SKIP_IT_BANK_IMPORT'] = '1'
+os.environ['ITSTUDY_SKIP_GAOKAO_IMPORT'] = '1'
 
 from app import create_app          # noqa: E402
 from app.extensions import db       # noqa: E402
@@ -95,6 +98,8 @@ ORPHANS = [
     ('exam_attempt', 'exam_id', 'exam'),
     ('exam_question', 'exam_id', 'exam'),
     ('question', 'exam_id', 'exam'),
+    ('exam_class_access', 'exam_id', 'exam'),
+    ('exam_class_access', 'class_id', 'classes'),
 ]
 
 
@@ -106,8 +111,15 @@ def main():
         conn = db.session.connection()
         for lit in literals:
             for table, col in TARGETS:
+                # 内置种子资源（builtin_key 非空，如「化学仿真」）由应用
+                # 启动种子保证存在，标题可能命中测试源码中的中文前缀
+                # （如「化学」），不属于测试残留，排除
+                extra = ''
+                if table == 'resource':
+                    extra = " AND NOT (COALESCE(builtin_key, '') = 'chem_lab' AND title = '化学仿真')"
                 n = conn.execute(db.text(
-                    f'SELECT count(*) FROM {table} WHERE {col} LIKE :p'),
+                    f'SELECT count(*) FROM {table} WHERE {col} LIKE :p'
+                    f'{extra}'),
                     {'p': lit + '%'}).scalar()
                 if n:
                     residue.append((table, col, lit, n))

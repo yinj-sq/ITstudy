@@ -239,6 +239,9 @@
                             {% else %}
                             <span class="badge bg-dark">{{ q.question_type }}</span>
                             {% endif %}
+                            {% if q.is_builtin %}
+                            <span class="badge bg-light text-dark border ms-1" title="内置题库题目">内置</span>
+                            {% endif %}
                         </td>
                         <td>{{ q.exam.name }}</td>
                         <td class="content-cell" style="cursor: pointer;" onclick="location.href='{{ url_for('questions.edit_question', question_id=q.id) }}'" title="点击编辑此题">

@@ -12,7 +12,7 @@ from flask import (Blueprint, abort, flash, jsonify, redirect,
 
 from app.extensions import db
 from app.decorators import admin_login_required, teacher_edit_required
-from app.models import (Exam, ExamQuestion, GaokaoKp, GaokaoOption,
+from app.models import (Exam, ExamClassAccess, ExamQuestion, GaokaoKp, GaokaoOption,
                         GaokaoPaper, GaokaoQuestion, Question, Subject,
                         link_questions_to_exam_bulk, resequence_exam)
 from app.services import gaokao_import
@@ -214,6 +214,8 @@ def teacher_builtin_bank_delete_exam(exam_id):
     if lock:
         flash(lock, 'danger')
         return redirect(url_for('builtin_bank.teacher_builtin_bank'))
+    ExamClassAccess.query.filter_by(exam_id=exam_id).delete(
+        synchronize_session=False)
     ExamQuestion.query.filter_by(exam_id=exam_id).delete(
         synchronize_session=False)
     db.session.delete(exam)

@@ -306,6 +306,8 @@ def score_python_fill_online(question_obj, user_answer):
                 # 兜底：答案值可能为数字/布尔（前端序列化差异），统一转字符串，
                 # 避免 .strip() 抛异常被外层吞掉导致整题 0 分
                 user_ans = str(user_answers[blank_id]).strip()
+                if not user_ans:
+                    continue
                 acceptable = _parse_acceptable_answers(std_ans, question_obj)
                 if user_ans in acceptable:
                     total += blank_score_map.get(blank_id, per_blank)
@@ -488,25 +490,14 @@ def score_python_file(question, file_content, python_file=None):
             if contains_special_markers:
                 break
 
-        # 查找题目文件中的特殊标记位置
-        special_marker_positions = {}
-        for i, line in enumerate(question_lines):
-            for marker in markers_special:
-                if marker in line:
-                    marker_id = marker_id_map.get(marker, str(markers_special.index(marker) % 10 + 1))
-                    special_marker_positions[i] = {
-                        'line': line,
-                        'marker': marker,
-                        'marker_idx': int(marker_id)
-                    }
-                    break
-
-        special_marker_count = len(special_marker_positions)
-
-        # 创建填空位置映射（特殊标记ID -> 行号）
+        # 同行可能有两空（print(...,②,...,③)）；注释里的「②处」不是第二个空位。
         marker_to_line = {}
-        for line_idx, marker_info in special_marker_positions.items():
-            marker_to_line[str(marker_info['marker_idx'])] = line_idx
+        for i, line in enumerate(question_lines):
+            code = re.split(r'(?:^|\s)#', line, maxsplit=1)[0] if markers_special == _circled else line
+            for marker in markers_special:
+                if marker in code:
+                    marker_to_line[marker_id_map[marker]] = i
+        special_marker_count = len(marker_to_line)
 
         # 仅当确有特殊标记时才启用特殊标记评分
         using_special_markers = contains_special_markers and special_marker_count > 0
@@ -564,7 +555,7 @@ def score_python_file(question, file_content, python_file=None):
                 # 空标准答案防护：该空无标准答案时不计分（导入数据缺失/
                 # 答案列不足被补空串的场景），防止学生留空/原样提交模板
                 # 即匹配 '' 自动得满分
-                if not correct_answer:
+                if not correct_answer or not student_answer:
                     continue
 
                 if student_answer == correct_answer:
@@ -666,6 +657,27 @@ def extract_answer_from_line(student_line, question_line, blank_id):
             '①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨', '⑩',
             "[1]", "[2]", "[3]", "[4]", "[5]", "[6]", "[7]", "[8]", "[9]", "[10]"
         ]
+
+        # 多个空位在同一行时，difflib 的第一个差异不一定是当前空。
+        # 按模板中的固定片段定位每个答案，注释中的圈号不参与匹配。
+        template = re.split(r'(?:^|\s)#', question_line, maxsplit=1)[0].rstrip()
+        marks = list(re.finditer('[①-⑩]', template))
+        if marks and str(blank_id).isdigit():
+            pos = int(blank_id) - 1
+            if not 0 <= pos < 10:
+                return ''
+            wanted = chr(ord('①') + pos)
+            pattern = re.escape(template)
+            for m in marks:
+                pattern = pattern.replace(m[0], '(.+?)', 1)
+            code = re.split(r'(?:^|\s)#', student_line, maxsplit=1)[0].rstrip()
+            match = re.fullmatch(pattern, code)
+            if match:
+                for m, value in zip(marks, match.groups()):
+                    if m[0] == wanted:
+                        return value.strip() if value.strip() != wanted else ''
+            if len(marks) > 1:
+                return ''
 
         # 题目行中包含的特殊标记
         found_markers = [m for m in markers_special if m in question_line]

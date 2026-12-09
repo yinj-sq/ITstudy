@@ -17,31 +17,31 @@ from app.utils import (save_file_to_disk, get_file_absolute_path, delete_file_fr
 python_files_bp = Blueprint('python_files', __name__, url_prefix='')
 
 
-def _is_question_available_to_student(question):
-    """题目对学生是否可用：解耦后归属看 ExamQuestion 中间表——
-    存在任一关联卷满足（启用+可见+开放）即可用。来源卷 question.exam
-    在纯题库题/来源卷被删后为 None，按旧口径会将在考实操题误判 403
-    （下载/上传全部静默失败）。与 _is_answer_locked 同一口径。"""
+def _is_question_available_to_student(question, student_id=None):
+    """题目对学生是否可用：任一关联卷全局启用或本班已发卷，且可见/激活。"""
     from app.models import ExamQuestion as _EQ, Exam as _Exam
+    from app.services import exam_access
     if question is None:
         return False
+    class_id = exam_access.student_class_id(
+        student_id or session.get('student_id'), session.get('student_class_id'))
     return bool(
         db.session.query(_Exam.id)
         .join(_EQ, _EQ.exam_id == _Exam.id)
         .filter(_EQ.question_id == question.id,
                 _Exam.is_active.is_(True),
                 _Exam.is_visible.is_(True),
-                _Exam.is_enabled.is_(True))
+                exam_access.visible_exam_condition(class_id))
         .first()
     )
 
 
 def _is_answer_locked(question, student_id):
-    """答案文件是否已锁定（不可覆盖）：该题任一关联卷已收卷，或学生
-    在该题任一关联卷已交卷——解耦后一题可属多卷，任一考试上下文结束
-    即锁定，防止考后借"另一卷仍开放"替换文件作弊。未挂卷的纯题库题
-    无考试上下文，不锁。"""
-    from app.models import Result as _Result, ExamQuestion as _EQ, Exam as _Exam
+    """答案文件是否已锁定（不可覆盖）：该题任一关联卷全局收卷，或该生
+    所属班级已按班收卷，或该生已交卷。按班收卷只锁本班。"""
+    from app.models import (Result as _Result, ExamQuestion as _EQ,
+                            Exam as _Exam, ExamClassAccess as _ECA)
+    from app.services import exam_access
     if question is None:
         return False
     exam_ids = [eid for (eid,) in db.session.query(_EQ.exam_id)
@@ -51,6 +51,13 @@ def _is_answer_locked(question, student_id):
     if db.session.query(_Exam.id).filter(
             _Exam.id.in_(exam_ids),
             _Exam.is_collected.is_(True)).first():
+        return True
+    class_id = exam_access.student_class_id(
+        student_id, session.get('student_class_id'))
+    if class_id and db.session.query(_ECA.id).filter(
+            _ECA.exam_id.in_(exam_ids),
+            _ECA.class_id == class_id,
+            _ECA.collected_at.isnot(None)).first():
         return True
     if student_id:
         if _Result.query.filter(_Result.student_id == student_id,
@@ -67,7 +74,7 @@ def download_python_file(question_id):
         student_id = session.get('student_id')
         current_app.logger.info(f"开始处理Python文件下载请求: 题目ID={question_id}, 学生ID={student_id}")
         question = db.get_or_404(Question, question_id)
-        if not _is_question_available_to_student(question):
+        if not _is_question_available_to_student(question, student_id):
             return jsonify({'success': False, 'message': '题目不可访问'}), 403
         if question.question_type != 'python_fill':
             current_app.logger.warning(f"尝试下载非Python题的文件: 题目ID={question_id}, 实际类型: {question.question_type}")
@@ -109,7 +116,7 @@ def upload_python_answer():
         if not question_id:
             return jsonify({'success': False, 'message': '未提供题目ID'}), 400
         question = db.get_or_404(Question, question_id)
-        if not _is_question_available_to_student(question):
+        if not _is_question_available_to_student(question, student_id):
             return jsonify({'success': False, 'message': '题目不可访问'}), 403
         if question.question_type != 'python_fill':
             return jsonify({'success': False, 'message': '此题目不是Python填空题'}), 400
@@ -191,7 +198,7 @@ def api_upload_python_answer():
     question = db.session.get(Question, question_id)
     if not question or question.question_type != 'python_fill':
         return jsonify({'success': False, 'message': '无效的题目或题目类型不匹配'}), 400
-    if not _is_question_available_to_student(question):
+    if not _is_question_available_to_student(question, student_id):
         return jsonify({'success': False, 'message': '题目不可访问'}), 403
     if _is_answer_locked(question, student_id):
         return jsonify({'success': False, 'message': '考试已收卷或已交卷，无法修改答案'}), 403

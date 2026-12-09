@@ -197,6 +197,10 @@ def delete_class(class_id):
             synchronize_session=False)
         # 作业-班级多对多关联表（ORM 无级联，需手动清理）
         db.session.execute(text('DELETE FROM homework_classes WHERE class_id = :cid'), {'cid': class_id})
+        # 试卷-班级发卷/收卷状态（FK 级联之外显式清理，避免删班失败）
+        from app.models import ExamClassAccess
+        ExamClassAccess.query.filter_by(class_id=class_id).delete(
+            synchronize_session=False)
 
         # 解除 classroom_setting.active_class_id 对该班级的引用（删除当前上课班级时必需）
         ClassroomSetting.query.filter_by(active_class_id=class_id).update(

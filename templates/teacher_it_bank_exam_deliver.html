@@ -1,0 +1,90 @@
+{% extends 'base.html' %}
+{% block title %}{{ exam.name }} · 按班收发卷{% endblock %}
+{% block content %}
+<div class="container py-4">
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <div>
+      <h3 class="mb-1"><i class="fas fa-paper-plane text-primary me-2"></i>{{ exam.name }}</h3>
+      <div class="small text-muted">
+        共 {{ question_count }} 题 · 按任教班级发卷/收卷；管理员全局开关仍然有效。
+      </div>
+    </div>
+    <div class="d-flex gap-2">
+      <a href="{{ url_for('it_bank.teacher_it_bank_view_exam', exam_id=exam.id) }}"
+         class="btn btn-outline-secondary rounded-pill">
+        <i class="fas fa-eye me-1"></i>查看/打印卷面
+      </a>
+      <a href="{{ url_for('it_bank.teacher_it_bank') }}" class="btn btn-outline-secondary rounded-pill">
+        <i class="fas fa-arrow-left me-1"></i>返回题库
+      </a>
+    </div>
+  </div>
+
+  {% if global_collected %}
+  <div class="alert alert-warning">
+    <i class="fas fa-lock me-2"></i>管理员已全局收卷，所有班级均已结束，教师不能再按班发卷/收卷。
+  </div>
+  {% elif global_enabled %}
+  <div class="alert alert-info">
+    <i class="fas fa-globe me-2"></i>该试卷已由管理员全局发卷，所有班级当前可见；你仍可单独收卷本班，其他班不受影响。
+  </div>
+  {% endif %}
+
+  <div class="card shadow-sm">
+    <div class="card-header bg-primary text-white py-2">
+      <strong><i class="fas fa-users me-1"></i>任教班级收发状态</strong>
+    </div>
+    <div class="card-body p-0">
+      {% if rows %}
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>班级</th>
+              <th>学生数</th>
+              <th>已交卷</th>
+              <th>收发状态</th>
+              <th class="text-end">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in rows %}
+            <tr>
+              <td><strong>{{ row.cls.name }}</strong></td>
+              <td>{{ row.students }}</td>
+              <td>{{ row.submitted }}</td>
+              <td><span class="badge bg-{{ row.badge }}{% if row.badge == 'light' %} text-dark border{% endif %}">{{ row.status }}</span></td>
+              <td class="text-end">
+                <form method="post" action="{{ url_for('it_bank.teacher_it_bank_release_exam', exam_id=exam.id) }}" class="d-inline">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                  <input type="hidden" name="class_id" value="{{ row.cls.id }}">
+                  <button class="btn btn-sm btn-primary rounded-pill" {% if not row.can_release %}disabled title="当前状态不可发卷"{% endif %}><i class="fas fa-paper-plane me-1"></i>发卷</button>
+                </form>
+                <form method="post" action="{{ url_for('it_bank.teacher_it_bank_collect_exam', exam_id=exam.id) }}" class="d-inline"
+                      onsubmit="return confirm('确定收回「{{ row.cls.name }}」的本场试卷？收卷后本班学生不能继续作答，其他班不受影响。');">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                  <input type="hidden" name="class_id" value="{{ row.cls.id }}">
+                  <button class="btn btn-sm btn-warning rounded-pill" {% if not row.can_collect %}disabled title="当前状态不可收卷"{% endif %}><i class="fas fa-stop me-1"></i>收卷</button>
+                </form>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="p-4 text-muted text-center">
+        <i class="fas fa-info-circle me-1"></i>你还没有被分配任教班级，请联系管理员在「教师账号」中设置班级。
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="small text-muted mt-3">
+    发卷只对本班生效，不会改变管理员全局开关；学生列表会显示本班已发卷的试卷。
+    每个班始终显示「发卷 / 收卷」两个按钮，当前状态不可执行的操作会自动置灰。
+    如学生已交卷或本班已收卷，不能重复发卷；需重考请先在成绩管理中删除该班成绩。
+    学生在线考试只拿到题目与选项，不包含答案或解析。
+  </div>
+</div>
+{% endblock %}

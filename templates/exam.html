@@ -31,9 +31,10 @@
             {% if exam.allow_view_results %}<span class="badge bg-success">最高{{ exam_scores[exam.id].best }}分</span>{% endif %}
           </div>
           {% endif %}
-          {% if exam.is_collected %}
+          {% set _state = exam_states.get(exam.id, {}) %}
+          {% if _state.get('collected') %}
           <span class="badge bg-warning text-dark"><i class="fas fa-lock me-1"></i>已收卷</span>
-          {% elif not exam.is_enabled %}
+          {% elif not _state.get('released') %}
           <span class="badge bg-secondary"><i class="fas fa-clock me-1"></i>暂未开放</span>
           {% elif first_q_type_by_exam.get(exam.id) == 'link' %}
           {% set link_url = link_url_by_exam.get(exam.id) %}

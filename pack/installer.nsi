@@ -1,11 +1,11 @@
 ; ============================================================
-; ITstudy v6.2.0 安装脚本 (NSIS)
+; ITstudy v6.2.2 安装脚本 (NSIS)
 ; 版权所有 (C) 2025-2026 YINJUN
 ; 仅供个人使用，不得商用
 ; ============================================================
 
 !define PRODUCT_NAME "ITstudy"
-!define PRODUCT_VERSION "6.2.0"
+!define PRODUCT_VERSION "6.2.2"
 !define PRODUCT_PUBLISHER "YINJUN"
 !define PRODUCT_DIR_REGKEY "Software\Microsoft\Windows\CurrentVersion\App Paths\ITstudy"
 !define PRODUCT_UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}"
@@ -35,11 +35,11 @@ ShowUnInstDetails show
 RequestExecutionLevel admin
 
 ; ── 文件版本资源（Setup.exe 属性可见）──
-VIProductVersion "6.2.0.0"
+VIProductVersion "6.2.2.0"
 VIAddVersionKey /LANG=2052 "ProductName" "ITstudy"
 VIAddVersionKey /LANG=2052 "FileDescription" "ITstudy 学科教学及测试平台安装程序"
-VIAddVersionKey /LANG=2052 "FileVersion" "6.2.0"
-VIAddVersionKey /LANG=2052 "ProductVersion" "6.2.0"
+VIAddVersionKey /LANG=2052 "FileVersion" "6.2.2"
+VIAddVersionKey /LANG=2052 "ProductVersion" "6.2.2"
 VIAddVersionKey /LANG=2052 "CompanyName" "YINJUN"
 VIAddVersionKey /LANG=2052 "LegalCopyright" "Copyright (C) 2025-2026 YINJUN"
 
@@ -118,7 +118,7 @@ Function .onInit
     StrCpy $PG_PASS "@@"
 
     ; 命令行覆盖：/PGHOST= /PGPORT= /PGNAME= /PGUSER= /PGPASS=
-    ; 例：ITstudy-v6.2.0-Setup.exe /S /PGNAME=itstudy_x /PGPASS=secret
+    ; 例：ITstudy-v6.2.2-Setup.exe /S /PGNAME=itstudy_x /PGPASS=secret
     ; （值不能含空格；密码含空格/等号时请在页面上手工填写）
     ${GetOptions} $CMDLINE "/PGHOST=" $R0
     ${IfNot} ${Errors}
@@ -180,20 +180,23 @@ Function pgPrerequisites
             StrCpy $WHEELS_MODE "1"
         ${EndIf}
         ${If} $WHEELS_MODE == "1"
+            ; VersionCompare 返回 0=相等 / 1=前者更新 / 2=后者更新（不是 -1/0/1）。
+            ; 3.11 ≤ $PY_VER < 3.12：对 3.11 不返回 2，对 3.12 返回 2。
             ${VersionCompare} "$PY_VER" "3.11" $R1
             ${VersionCompare} "$PY_VER" "3.12" $R2
-            ${If} $R1 >= 0
-            ${AndIf} $R2 == -1
+            ${If} $R1 != 2
+            ${AndIf} $R2 == 2
                 StrCpy $PY_VER_OK "1"
             ${EndIf}
         ${Else}
             ; 在线安装：允许 3.10–3.14。3.15+ 的 CPython 太新，当前锁定依赖
             ; （markupsafe 3.0.3、pydantic-core 2.46.5 等）尚无对应 wheel，
             ; pip 解析必然失败，安装页直接提示并阻止继续。
+            ; 3.10 ≤ $PY_VER < 3.15：对 3.10 不返回 2，对 3.15 返回 2。
             ${VersionCompare} "$PY_VER" "3.10" $R1
             ${VersionCompare} "$PY_VER" "3.15" $R2
-            ${If} $R1 >= 0
-            ${AndIf} $R2 == -1
+            ${If} $R1 != 2
+            ${AndIf} $R2 == 2
                 StrCpy $PY_VER_OK "1"
             ${EndIf}
         ${EndIf}
@@ -258,10 +261,10 @@ Function pgPrerequisites
         ${If} $PY_FOUND == "1"
             ; Python 存在但版本不满足门槛
             ${If} $WHEELS_MODE == "1"
-                ${NSD_SetText} $CHK_WARN_LBL "⚠ 警告：Python 版本与本安装包不兼容！$\r$\n$\r$\n  检测到 Python $PY_VER。$\r$\n  本安装包内置离线依赖（wheels\），仅支持 Python 3.11.x。$\r$\n  请安装 Python 3.11.x（勾选 'Add Python to PATH'）后重试，$\r$\n  或改用不带 wheels 的在线安装包（Python 3.10+）。$\r$\n$\r$\n您可以继续安装，但依赖安装阶段将失败。"
+                ${NSD_SetText} $CHK_WARN_LBL "⚠ 警告：Python 版本与离线依赖包不匹配！$\r$\n$\r$\n  检测到 Python $PY_VER。$\r$\n  本安装包同目录的离线依赖（wheels\）仅支持 Python 3.11.x。$\r$\n  若本机可联网，可在后续步骤选择“改为在线安装依赖”；$\r$\n  否则请安装 Python 3.11.x（勾选 'Add Python to PATH'）后重试。$\r$\n$\r$\n选择继续安装后，将再次询问是否改为在线安装。"
             ${Else}
                 ${VersionCompare} "$PY_VER" "3.15" $R3
-                ${If} $R3 >= 0
+                ${If} $R3 != 2
                     ${NSD_SetText} $CHK_WARN_LBL "⚠ 警告：Python 版本过高！$\r$\n$\r$\n  检测到 Python $PY_VER。$\r$\n  当前锁定依赖（markupsafe / pydantic-core 等）暂无 Python 3.15 的$\r$\n  预编译包，安装会失败。$\r$\n  请安装 Python 3.11（推荐）或 3.13 后重试。$\r$\n$\r$\n  • Python 下载：https://www.python.org/downloads/$\r$\n    （安装时请勾选 'Add Python to PATH'）$\r$\n$\r$\n继续安装将在依赖安装阶段中止。"
                 ${Else}
                     ${NSD_SetText} $CHK_WARN_LBL "⚠ 警告：Python 版本过低！$\r$\n$\r$\n  检测到 Python $PY_VER（需 3.10+）。$\r$\n  请升级到 Python 3.10 或更高版本。$\r$\n$\r$\n  • Python 3.10+ 下载：https://www.python.org/downloads/$\r$\n    （安装时请勾选 'Add Python to PATH'）$\r$\n$\r$\n您可以继续安装，但服务可能无法启动，请升级后重试。"
@@ -414,16 +417,18 @@ Section "MainSection" SEC01
     File /r "..\templates\*.*"
     SetOutPath "$INSTDIR\static"
     ; 排除运行期上传/提交数据（应用启动时会自动创建这些空目录），避免打包开发机测试数据
-    File /r /x "uploads" /x "submissions" /x "homework" /x "chunks" /x "question_img" "..\static\*.*"
+    File /r /x "uploads" /x "submissions" /x "homework" /x "chunks" /x "question_img" /x "python_files" "..\static\*.*"
     SetOutPath "$INSTDIR\frontend"
     File /r "..\frontend\*.*"
     ; 初识化学内置子网站（离线静态站，462MB）：随安装包分发。
     ; 运行期由 Flask 按 /chem-intro/ 鉴权下发，不放入 static 避免 Nginx 直服绕过授权。
     SetOutPath "$INSTDIR\Introduction-Chemistry"
     File /r /x "__pycache__" /x "*.pyc" "..\Introduction-Chemistry\*.*"
-    ; 三套信息科技内置资源：预置到 uploads，应用首次启动按实际资源 ID 注入采集器
+    ; 三套信息科技内置资源：预置到 uploads，应用首次启动按实际资源 ID 注入采集器。
+    ; 排除 tiku：题库源文档（中文文件名会触发 NSIS 编码失败）不随包分发，
+    ; 其解析产物 builtin-it-tiku 单独打包（见下方）
     SetOutPath "$INSTDIR\static\uploads"
-    File /r /x "__pycache__" /x "*.pyc" /x "*.bak" "..\1\*.*"
+    File /r /x "__pycache__" /x "*.pyc" /x "*.bak" /x "tiku" "..\1\*.*"
     ; 内置高考数学题库数据源：无条件打包——素材缺失时编译直接报错，
     ; 提醒发布者先运行 tools/prepare_gaokao_bank.py（FileExists 编译时
     ; 不支持通配符，此前 site\papers\*.html 被整批跳过未入包）。
@@ -432,6 +437,17 @@ Section "MainSection" SEC01
     SetOutPath "$INSTDIR\builtin-gaokao\site\papers"
     File /r "..\builtin-gaokao\site\papers\*.*"
     SetOutPath "$INSTDIR\builtin-gaokao"
+    ; 内置信息科技题库产物：无条件打包——素材缺失时编译直接报错，
+    ; 提醒发布者先运行 tools/build_tiku_bank.py（Word COM 解析 1/tiku
+    ; 生成 bank.json + images/ + python/，运行时零 Word 依赖）。
+    SetOutPath "$INSTDIR\builtin-it-tiku"
+    File "..\builtin-it-tiku\bank.json"
+    File "..\builtin-it-tiku\mock_exams.json"
+    File "..\builtin-it-tiku\build_report.txt"
+    SetOutPath "$INSTDIR\builtin-it-tiku\images"
+    File /r "..\builtin-it-tiku\images\*.*"
+    SetOutPath "$INSTDIR\builtin-it-tiku\python"
+    File /r "..\builtin-it-tiku\python\*.*"
     SetOutPath "$INSTDIR\migrations"
     File /r /x "__pycache__" "..\migrations\*.*"
     SetOutPath "$INSTDIR\docs"
@@ -442,8 +458,10 @@ Section "MainSection" SEC01
     SetOutPath "$INSTDIR\tools"
     ; 运维工具（文档指示安装后使用：密码重置/日志归档/静态预压缩等）。
     ; e2e_*/review_* 是开发期回归与审查脚本（依赖 Playwright、连隔离测试库），
-    ; ketcher-app 是 Ketcher 构建源码（含 node_modules），对装机无用，不随包分发
-    File /r /x "__pycache__" /x "e2e_*.py" /x "review_*.py" /x "ketcher-app" "..\tools\*.*"
+    ; migrate_it_bank_drafts/create_it_mock_exams/build_tiku_bank 是本机一次性
+    ; 迁移、验收和 Word 解析工具，ketcher-app 是 Ketcher 构建源码（含
+    ; node_modules），对装机无用，不随包分发
+    File /r /x "__pycache__" /x "e2e_*.py" /x "review_*.py" /x "ketcher-app" /x "migrate_it_bank_drafts.py" /x "create_it_mock_exams.py" /x "build_tiku_bank.py" "..\tools\*.*"
     SetOutPath "$INSTDIR"
     
     ; ── 创建数据目录 ──
@@ -495,18 +513,30 @@ Section "MainSection" SEC01
     ; 在下载/创建 venv 前中止，避免长时间等待后失败。
     ${If} $PY_FOUND == "1"
         ${VersionCompare} "$PY_VER" "3.15" $R0
-        ${If} $R0 >= 0
-            MessageBox MB_ICONSTOP "检测到 Python $PY_VER：当前锁定依赖暂不支持 Python 3.15+。$\n请安装 Python 3.11（推荐）或 3.13 后重新运行安装程序。" /SD IDOK
+        ${If} $R0 != 2
+            CreateDirectory "$INSTDIR\logs"
+            FileOpen $9 "$INSTDIR\logs\install-deps.log" a
+            FileWrite $9 "=== Python 版本检查失败 ===$\r$\n检测到 Python $PY_VER；安装包支持 Python 3.10–3.14（离线 wheels 仅 3.11.x）。安装已中止。$\r$\n"
+            FileClose $9
+            MessageBox MB_ICONSTOP "检测到 Python $PY_VER：当前锁定依赖暂不支持 Python 3.15+。$\n请安装 Python 3.11（推荐）或 3.13 后重新运行安装程序。$\n安装日志：$INSTDIR\logs\install-deps.log" /SD IDOK
             Abort "Python 版本过高。"
         ${EndIf}
     ${EndIf}
     ${If} $WHEELS_MODE == "1"
         ${VersionCompare} "$PY_VER" "3.11" $R1
         ${VersionCompare} "$PY_VER" "3.12" $R2
-        ${If} $R1 < 0
-        ${OrIf} $R2 >= 0
-            MessageBox MB_ICONSTOP "离线 wheels 仅支持 Python 3.11.x（检测到 $PY_VER）。$\n请安装 Python 3.11.x，或移除安装包同目录的 wheels\ 改为在线安装（3.10–3.14）。" /SD IDOK
+        ${If} $R1 == 2
+        ${OrIf} $R2 != 2
+            ; 离线 wheels 为 cp311 专用，但 Python 3.10–3.14 本身受支持：
+            ; 可联网时允许改为在线安装，避免 3.13 用户被误挡在门外。
+            CreateDirectory "$INSTDIR\logs"
+            FileOpen $9 "$INSTDIR\logs\install-deps.log" a
+            FileWrite $9 "=== 离线依赖与 Python 版本不匹配 ===$\r$\n检测到 Python $PY_VER；离线 wheels 仅支持 3.11.x。已询问是否改为在线安装。$\r$\n"
+            FileClose $9
+            MessageBox MB_YESNO|MB_ICONQUESTION "检测到 Python $PY_VER。$\n$\n安装包同目录的离线 wheels 仅支持 Python 3.11.x。$\n是否改为在线安装依赖（需要联网）？$\n$\n选择“否”将中止安装；可安装 Python 3.11.x 或移除 wheels 目录后重试。$\n安装日志：$INSTDIR\logs\install-deps.log" IDYES it_bank_online_deps
             Abort "离线 wheels 与当前 Python 版本不匹配。"
+it_bank_online_deps:
+            StrCpy $WHEELS_MODE "0"
         ${EndIf}
     ${EndIf}
     ; 安装阶段日志统一落盘到 $INSTDIR\logs\install-deps.log：

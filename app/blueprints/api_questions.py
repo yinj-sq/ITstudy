@@ -462,6 +462,9 @@ def delete_question(question_id):
     question = db.get_or_404(Question, question_id)
     # 成绩守卫（与 HTML 端 questions.py 单删一致）：已有成绩的题删除后
     # Result.scores 引用的题目键悬空，明细/趋势/导出全部错位
+    from app.blueprints.questions import _question_locked_by_teacher_exam
+    if _question_locked_by_teacher_exam(question.id):
+        return jsonify({'success': False, 'message': '该题已被教师试卷使用，请先移出试卷'}), 409
     if _question_has_result(question):
         return jsonify({'success': False,
                         'message': '无法删除：该题目所属试卷已有成绩记录，'
@@ -502,7 +505,8 @@ def batch_delete_questions():
             if question:
                 # 成绩保护：所属试卷已有成绩记录的题目跳过（与单删路径/
                 # HTML 端批删策略一致）
-                if _question_has_result(question):
+                from app.blueprints.questions import _question_locked_by_teacher_exam
+                if _question_has_result(question) or _question_locked_by_teacher_exam(qid):
                     error_count += 1
                     current_app.logger.warning(
                         f"API 批量删除跳过 ID {qid}：所属试卷已有成绩记录")

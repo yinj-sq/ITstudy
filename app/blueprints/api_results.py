@@ -46,10 +46,13 @@ def get_result(result_id):
     # （上面已按上课班级限定边界）需要查看本班成绩做批改/讲评
     if not (is_admin_user or is_teacher_user) and exam and not exam.allow_view_results:
         return jsonify({'success': False, 'message': '成绩尚未公布'}), 403
-    # 参考答案仅在已收卷后展示，避免考试进行中先交卷的学生/教师
-    # 获取答案并分享给未交卷同学（此前教师恒可看，未收卷即泄露标准答案）
+    # 参考答案仅在“该生班级已收卷”后展示，避免考试进行中先交卷的学生/
+    # 教师获取答案并分享给未交卷同学；按班收卷只影响本班。
+    from app.services import exam_access
+    result_class_id = exam_access.student_class_id(result.student_id, None)
     show_solutions = bool(
-        exam and exam.is_collected and not is_pending and
+        exam and exam_access.effective_collected(exam, result_class_id)
+        and not is_pending and
         (is_admin_user or is_teacher_user or exam.allow_view_results))
     student = db.session.get(Student, result.student_id)
     from app.models import exam_questions_flat

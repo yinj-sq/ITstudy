@@ -1,0 +1,281 @@
+{% extends 'base.html' %}
+{% block title %}信息科技题库{% endblock %}
+{% block head %}
+<style>
+  .builtin-q img { max-width: 100%; height: auto; }
+  .bank-toolbar { position: sticky; bottom: 12px; z-index: 1020; }
+  .it-bank-bg { background: #f8f9fa; border-left: 3px solid #0d6efd;
+    padding: .5rem .75rem; margin-bottom: .5rem; border-radius: .25rem; }
+</style>
+{% endblock %}
+{% block content %}
+<div class="container py-4">
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <div>
+      <h2 class="mb-1"><i class="fas fa-microchip text-primary me-2"></i>信息科技题库</h2>
+      <div class="small text-muted">
+        选择题 / 综合分析题 / Python 编程题 · 勾选题目后可加入你的试卷（编辑模式可用）
+        {% if import_state != 'done' %}<span class="text-warning">· 题库状态：{{ import_state }}</span>{% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-3">
+    <div class="col-lg-9">
+      <form method="get" action="{{ url_for('it_bank.teacher_it_bank') }}" class="row g-2 align-items-end mb-3">
+        <div class="col-md-2">
+          <label class="form-label small">题型</label>
+          <select name="qtype" class="form-select form-select-sm">
+            <option value="">全部</option>
+            {% for key, label in qtype_labels.items() %}
+            <option value="{{ key }}" {% if request.args.get('qtype') == key %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small">来源</label>
+          <select name="source" class="form-select form-select-sm">
+            <option value="">全部</option>
+            {% for s in sources %}
+            <option value="{{ s }}" {% if request.args.get('source') == s %}selected{% endif %}>{{ s }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small">关键词</label>
+          <input type="text" name="q" class="form-control form-control-sm" value="{{ request.args.get('q', '') }}" placeholder="搜索题干…">
+        </div>
+        <div class="col-md-1">
+          <button class="btn btn-primary btn-sm w-100"><i class="fas fa-search"></i></button>
+        </div>
+      </form>
+
+      {% for item in items %}
+      {% set q = item.q %}
+      <div class="card shadow-sm mb-3 builtin-q" data-qid="{{ q.id }}">
+        <div class="card-body py-3">
+          <div class="d-flex justify-content-between align-items-start gap-2">
+            <div class="small text-muted">
+              {{ q.background or ('题目 #' ~ q.id) }}
+              <span class="badge bg-light text-dark border">{{ qtype_labels.get(q.question_type, q.question_type) }}</span>
+              {% if q.score %}<span class="badge bg-light text-dark border">{{ q.score }} 分</span>{% endif %}
+            </div>
+            <div class="form-check m-0">
+              <input class="form-check-input bank-select" type="checkbox" value="{{ q.id }}" id="sel{{ q.id }}">
+            </div>
+          </div>
+          <div class="mt-2">{{ q.content|sanitize_rich_text }}</div>
+          {% if q.question_type == 'comprehensive' and item.subs %}
+          <div class="mt-2 ps-3 border-start">
+            {% for sub in item.subs %}
+            <div class="mt-2">
+              <span class="fw-bold small text-primary">（{{ sub.order }}）</span>
+              <span>{{ sub.content|sanitize_rich_text }}</span>
+              <span class="badge bg-light text-dark border ms-1">{{ qtype_labels.get(sub.question_type, sub.question_type) }}</span>
+            </div>
+            {% if sub.options %}
+            <div class="mt-1 ps-4 small">
+              {% for opt in sub.sorted_options.split('|') %}
+              <span class="me-3">{{ opt|sanitize_rich_text }}</span>
+              {% endfor %}
+            </div>
+            {% endif %}
+            {% endfor %}
+          </div>
+          {% elif q.options %}
+          <div class="mt-2 ps-3">
+            {% for opt in q.sorted_options.split('|') %}
+            <div class="small">{{ opt|sanitize_rich_text }}</div>
+            {% endfor %}
+          </div>
+          {% endif %}
+          <details class="mt-2">
+            <summary class="small text-primary" style="cursor:pointer">查看答案与解析</summary>
+            <div class="mt-2 p-2 bg-light rounded">
+              {% if q.answer %}<div><strong>答案：</strong>{{ q.answer }}</div>{% endif %}
+              {% if q.question_type == 'comprehensive' %}
+                {% for sub in item.subs %}
+                {% if sub.answer %}<div class="small">（{{ sub.order }}）{{ sub.answer }}</div>{% endif %}
+                {% endfor %}
+              {% endif %}
+              {% if q.python_answers_dict %}
+              <div class="small mt-1">
+                {% for bid, answers in q.python_answers_dict.items() %}
+                <div>空 {{ bid }}：{{ answers|replace('|', ' / ') }}</div>
+                {% endfor %}
+              </div>
+              {% endif %}
+              {% if q.analysis %}<div class="mt-1"><strong>解析：</strong>{{ q.analysis|sanitize_rich_text }}</div>{% endif %}
+            </div>
+          </details>
+        </div>
+      </div>
+      {% else %}
+      <div class="text-center text-muted py-5">
+        <i class="fas fa-inbox fa-3x mb-3"></i>
+        <div>没有匹配的题目{% if import_state and import_state != 'done' %}（题库导入状态：{{ import_state }}）{% endif %}</div>
+      </div>
+      {% endfor %}
+
+      {% if pagination.pages > 1 %}
+      <nav class="mt-3">
+        <ul class="pagination justify-content-center">
+          <li class="page-item {% if not pagination.has_prev %}disabled{% endif %}">
+            <a class="page-link" href="#" onclick="bankGoPage({{ pagination.prev_num }});return false;" {% if not pagination.has_prev %}tabindex="-1"{% endif %}>上一页</a>
+          </li>
+          <li class="page-item disabled"><span class="page-link">第 {{ pagination.page }} / {{ pagination.pages }} 页（共 {{ pagination.total }} 题）</span></li>
+          <li class="page-item {% if not pagination.has_next %}disabled{% endif %}">
+            <a class="page-link" href="#" onclick="bankGoPage({{ pagination.next_num }});return false;" {% if not pagination.has_next %}tabindex="-1"{% endif %}>下一页</a>
+          </li>
+        </ul>
+      </nav>
+      {% endif %}
+    </div>
+
+    <div class="col-lg-3">
+      <div class="card shadow-sm mb-3">
+        <div class="card-header bg-primary text-white py-2">
+          <strong><i class="fas fa-file-lines me-1"></i>我的试卷</strong>
+        </div>
+        <div class="card-body">
+          <form method="post" action="{{ url_for('it_bank.teacher_it_bank_create_exam') }}" class="d-flex gap-2 mb-3">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="text" name="title" class="form-control form-control-sm" placeholder="试卷名（可留空）">
+            <button class="btn btn-primary btn-sm text-nowrap"><i class="fas fa-plus me-1"></i>新建</button>
+          </form>
+          {% for exam in my_exams %}
+          {% set ac = exam_access_counts.get(exam.id, {}) %}
+          <div class="border rounded p-2 mb-2">
+            <div class="d-flex justify-content-between align-items-start">
+              <div class="small">
+                <strong>{{ exam.name }}</strong><br>
+                <span class="text-muted">{{ exam_question_counts.get(exam.id, 0) }} 题</span>
+                {% if exam.is_enabled %}<span class="badge bg-success ms-1">全局已发卷</span>{% else %}<span class="badge bg-secondary ms-1">全局未发卷</span>{% endif %}
+                <span class="badge bg-light text-dark border ms-1">已发 {{ ac.get('released', 0) }} 班 / 已收 {{ ac.get('collected', 0) }} 班</span>
+              </div>
+              <div class="d-flex flex-column gap-1">
+                <button class="btn btn-sm btn-outline-primary bank-compose" data-exam="{{ exam.id }}" data-name="{{ exam.name }}">加入所选</button>
+                <div class="d-flex gap-1">
+                  <a href="{{ url_for('it_bank.teacher_it_bank_view_exam', exam_id=exam.id) }}" class="btn btn-sm btn-outline-secondary" title="查看/打印卷面"><i class="fas fa-eye"></i></a>
+                  <a href="{{ url_for('it_bank.teacher_it_bank_deliver_exam', exam_id=exam.id) }}" class="btn btn-sm btn-outline-info" title="按任教班级收发卷"><i class="fas fa-paper-plane"></i></a>
+                  <form method="post" action="{{ url_for('it_bank.teacher_it_bank_toggle_exam', exam_id=exam.id) }}" class="d-inline">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <button class="btn btn-sm btn-outline-warning" title="全局启用/停用"><i class="fas fa-power-off"></i></button>
+                  </form>
+                  <form method="post" action="{{ url_for('it_bank.teacher_it_bank_delete_exam', exam_id=exam.id) }}"
+                        class="d-inline" onsubmit="return confirm('删除该试卷？学生成绩不受影响。');">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <button class="btn btn-sm btn-outline-danger" title="删除"><i class="fas fa-trash"></i></button>
+                  </form>
+                </div>
+              </div>
+            </div>
+          </div>
+          {% else %}
+          <div class="small text-muted">还没有试卷。勾选题目后点「新建」，再点「加入所选」即可组卷。</div>
+          {% endfor %}
+          <div class="small text-muted mt-2">
+            试卷可按任教班级发给学生（点“纸飞机”）；全局启用对所有班级生效，管理员开关仍有效。有成绩后组卷锁定。
+            导出试卷：卷面页「导出 HTML / Markdown」（PDF 由浏览器打印另存）。
+          </div>
+        </div>
+      </div>
+
+      {% if shared_exams %}
+      <div class="card shadow-sm mb-3">
+        <div class="card-header bg-info text-white py-2">
+          <strong><i class="fas fa-share-nodes me-1"></i>学科试卷（只读）</strong>
+        </div>
+        <div class="card-body">
+          <div class="small text-muted mb-2">
+            管理员按信息科技学科共享；可查看、打印、导出，也可按任教班级发卷/收卷，不能修改卷面。管理员全局开关仍有效。
+          </div>
+          {% for exam in shared_exams %}
+          {% set ac = exam_access_counts.get(exam.id, {}) %}
+          <div class="border rounded p-2 mb-2">
+            <div class="d-flex justify-content-between align-items-start gap-1">
+              <div class="small">
+                <strong>{{ exam.name }}</strong><br>
+                <span class="text-muted">{{ exam_question_counts.get(exam.id, 0) }} 题</span>
+                {% if exam.is_collected %}
+                <span class="badge bg-secondary ms-1">已收卷（管理员）</span>
+                {% elif ac.get('collected', 0) %}
+                <span class="badge bg-warning text-dark ms-1">已收 {{ ac.get('collected', 0) }} 班</span>
+                {% elif exam.is_enabled %}
+                <span class="badge bg-success ms-1">全局已发卷</span>
+                {% elif ac.get('released', 0) %}
+                <span class="badge bg-success ms-1">已发 {{ ac.get('released', 0) }} 班</span>
+                {% else %}
+                <span class="badge bg-light text-dark border ms-1">未发卷</span>
+                {% endif %}
+                {% if ac.get('released', 0) or ac.get('collected', 0) %}
+                <span class="badge bg-light text-dark border ms-1">已发 {{ ac.get('released', 0) }} / 已收 {{ ac.get('collected', 0) }}</span>
+                {% endif %}
+              </div>
+              <div class="d-flex gap-1">
+                <a href="{{ url_for('it_bank.teacher_it_bank_view_exam', exam_id=exam.id) }}"
+                   class="btn btn-sm btn-outline-secondary" title="查看/打印/导出卷面">
+                  <i class="fas fa-eye"></i>
+                </a>
+                <a href="{{ url_for('it_bank.teacher_it_bank_deliver_exam', exam_id=exam.id) }}"
+                   class="btn btn-sm btn-outline-info" title="按任教班级收发卷">
+                  <i class="fas fa-paper-plane"></i>
+                </a>
+              </div>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<div class="bank-toolbar text-center" id="bankToolbar" hidden>
+  <span class="badge bg-dark me-2" id="bankCount">已选 0 题</span>
+  <button class="btn btn-danger btn-sm rounded-pill" onclick="bankClear()"><i class="fas fa-times me-1"></i>清空</button>
+</div>
+
+<script>
+function bankGoPage(p) {
+  var u = new URL(location.href);
+  u.searchParams.set('page', p);
+  location.href = u.href;
+}
+function bankSelected() {
+  return Array.from(document.querySelectorAll('.bank-select:checked')).map(function (el) { return parseInt(el.value, 10); });
+}
+function bankRefreshToolbar() {
+  var n = bankSelected().length;
+  document.getElementById('bankToolbar').hidden = n === 0;
+  document.getElementById('bankCount').textContent = '已选 ' + n + ' 题';
+}
+document.addEventListener('change', function (e) {
+  if (e.target.classList && e.target.classList.contains('bank-select')) bankRefreshToolbar();
+});
+function bankClear() {
+  document.querySelectorAll('.bank-select:checked').forEach(function (el) { el.checked = false; });
+  bankRefreshToolbar();
+}
+document.querySelectorAll('.bank-compose').forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    var ids = bankSelected();
+    if (!ids.length) { alert('请先勾选题目'); return; }
+    var examId = btn.dataset.exam;
+    var name = btn.dataset.name;
+    if (!confirm('把选中的 ' + ids.length + ' 题加入试卷「' + name + '」？')) return;
+    var token = document.querySelector('meta[name="csrf-token"]').getAttribute('content') || '';
+    fetch('/teacher/it-bank/exams/' + examId + '/compose', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', 'X-CSRFToken': token},
+      body: JSON.stringify({question_ids: ids})
+    }).then(function (r) { return r.json().then(function (d) { return {ok: r.ok, d: d}; }); })
+      .then(function (res) {
+        if (res.ok && res.d.success) { alert(res.d.message); location.reload(); }
+        else { alert(res.d.message || '组卷失败'); }
+      }).catch(function () { alert('组卷请求失败，请重试'); });
+  });
+});
+</script>
+{% endblock %}

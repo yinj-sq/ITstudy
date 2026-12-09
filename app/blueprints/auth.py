@@ -842,6 +842,10 @@ def admin_teacher_account():
                 synchronize_session=False)
             _TeacherAIShare.query.filter_by(teacher_id=_teacher_id).delete(
                 synchronize_session=False)
+            # 试卷按班收发记录的发卷人置空（FK SET NULL 兜底之外的显式清理）
+            from app.models import ExamClassAccess as _ExamClassAccess
+            _ExamClassAccess.query.filter_by(released_by=_teacher_id).update(
+                {_ExamClassAccess.released_by: None}, synchronize_session=False)
             # teacher_subject / resource_share 由 ORM 多对多关系在删除教师时
             # 自动清理；不要先手动 DELETE，否则 flush 会因关联行已不存在
             # 抛出 StaleDataError。

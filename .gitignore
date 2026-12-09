@@ -74,3 +74,16 @@ Introduction-Chemistry/
 
 # 内置信息科技三套 Python 资源（随安装包分发，不入库）
 1/
+
+# 内置信息科技题库产物（tools/build_tiku_bank.py 从 1/tiku 解析生成，
+# 随安装包分发，不入库）
+builtin-it-tiku/
+
+# 内置信息科技题库导入落盘文件（static/python_files/builtin-it 与
+# static/question_img/builtin-it，应用首次启动从 builtin-it-tiku 复制，
+# 随安装包分发，不入库）
+static/python_files/builtin-it/
+static/question_img/builtin-it/
+
+# 安装包构建日志
+pack/build-log-*.txt
