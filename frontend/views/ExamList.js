@@ -16,11 +16,12 @@ const ExamList = {
           <h3 class="text-lg font-semibold text-gray-800">{{ exam.name }}</h3>
           <div class="flex items-center justify-between mt-4">
             <span class="text-sm text-gray-500">{{ exam.question_count || 0 }} 道题</span>
+            <span v-if="exam.exam_mode === 'practice'" class="text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded">练习</span>
             <span v-if="exam.existing_result" class="text-xs bg-yellow-100 text-yellow-700 px-2 py-1 rounded">
-              已提交<template v-if="exam.existing_result.total_score != null"> ({{ exam.existing_result.total_score }}分)</template>
+              {{ exam.exam_mode === 'practice' ? '已练习' : '已提交' }}<template v-if="exam.existing_result.total_score != null"> ({{ exam.existing_result.total_score }}分)</template>
             </span>
             <span v-else-if="exam.is_collected" class="text-xs bg-gray-100 text-gray-600 px-2 py-1 rounded">
-              已收卷
+              {{ exam.exam_mode === 'practice' ? '已收练习' : '已收卷' }}
             </span>
           </div>
           <div class="mt-4 flex space-x-2">
@@ -31,6 +32,18 @@ const ExamList = {
               class="flex-1 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm text-center no-underline">
               <i class="fas fa-external-link-alt mr-1"></i>打开链接
             </a>
+            <button v-else-if="exam.exam_mode === 'practice' && exam.is_collected && exam.existing_result" @click.stop="enterExam(exam)"
+              class="flex-1 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm">
+              查看本次结果
+            </button>
+            <span v-else-if="exam.exam_mode === 'practice' && exam.is_collected"
+              class="flex-1 py-2 text-center text-sm bg-gray-100 text-gray-600 rounded-lg">
+              已收练习
+            </span>
+            <button v-else-if="exam.exam_mode === 'practice'" @click.stop="enterExam(exam)"
+              class="flex-1 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm">
+              {{ exam.existing_result ? '继续练习' : '开始练习' }}
+            </button>
             <button v-else-if="exam.existing_result && exam.allow_view_results" @click.stop="enterExam(exam)"
               class="flex-1 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm">
               查看结果
@@ -77,6 +90,14 @@ const ExamList = {
     }
 
     function enterExam(exam) {
+      if (exam.exam_mode === 'practice') {
+        if (exam.is_collected) {
+          if (exam.existing_result) router.push('/result/' + exam.existing_result.id)
+          return
+        }
+        router.push('/exam/' + exam.id)
+        return
+      }
       if (isExamClosed(exam)) return
       // 外链试卷：新标签打开外链，不进入答题页（与 SSR 同口径）
       if (exam.is_link && exam.link_url && !exam.existing_result) {

@@ -555,6 +555,71 @@ def import_python_fill_page():
     return render_template('admin_import_python_fill.html')
 
 
+def _python_fill_template_data():
+    return {
+        'split': {
+            'per_volume': 5,
+            'duration': 40,
+            'prefix': 'Python填空题模板',
+        },
+        'questions': [{
+            'num': 1,
+            'content': '阅读程序，补全下面代码中的两个空。',
+            'folder': '第1题',
+            'files': ['question1.py'],
+            'blank_count': 2,
+            'blank_scores': [5, 5],
+            'answers': ['第一空的答案', '第二空的答案'],
+        }],
+    }
+
+
+@python_files_bp.route('/admin/tools/import-python-fill/template.json')
+@admin_login_required
+def download_python_fill_template_json():
+    payload = json.dumps(_python_fill_template_data(), ensure_ascii=False,
+                         indent=2).encode('utf-8')
+    return send_file(BytesIO(payload), as_attachment=True,
+                     download_name='python_fill_review_template.json',
+                     mimetype='application/json; charset=utf-8')
+
+
+@python_files_bp.route('/admin/tools/import-python-fill/template.zip')
+@admin_login_required
+def download_python_fill_template_zip():
+    review = json.dumps(_python_fill_template_data(), ensure_ascii=False,
+                        indent=2)
+    readme = (
+        'ITstudy Python 填空题批量导入模板\n'
+        '=================================\n\n'
+        '1. 修改 python_fill_review.json：\n'
+        '   - split.per_volume：每卷题数\n'
+        '   - split.duration：考试时长（分钟）\n'
+        '   - split.prefix：卷名前缀\n'
+        '   - questions[].content：题干\n'
+        '   - questions[].folder / files：zip 内题目目录与 .py 文件\n'
+        '   - questions[].blank_count：空位数\n'
+        '   - questions[].blank_scores：每个空的分值（总和=题目分值）\n'
+        '   - questions[].answers：按空位顺序填写标准答案\n\n'
+        '2. 按 folder/files 在 zip 内放置 .py 模板，例如：\n'
+        '   第1题/question1.py\n\n'
+        '3. 在「批量导入 Python 填空题」页面上传本 JSON 与 zip。\n'
+    ).encode('utf-8')
+    buffer = BytesIO()
+    with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr('README.txt', readme)
+        zf.writestr('python_fill_review.json', review.encode('utf-8'))
+        zf.writestr('第1题/question1.py',
+                    '# 示例：用下划线或 ①②③ 标出空位\n'
+                    '# 学生在线上传/填写答案，系统按 answers 判分\n'
+                    'answer = ____  # 第一空\n'
+                    'print(answer)\n')
+    buffer.seek(0)
+    return send_file(buffer, as_attachment=True,
+                     download_name='python_fill_import_template.zip',
+                     mimetype='application/zip')
+
+
 @python_files_bp.route('/admin/tools/import-python-fill/import', methods=['POST'])
 @admin_login_required
 def import_python_fill():

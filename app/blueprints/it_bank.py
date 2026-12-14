@@ -128,10 +128,19 @@ def teacher_it_bank_create_exam():
     title = (request.form.get('title') or '').strip()
     if not title:
         title = f'信息科技卷-{Exam.query.filter_by(teacher_id=teacher_id).count() + 1}'
+    exam_mode = request.form.get('exam_mode', 'exam')
+    if exam_mode not in ('exam', 'practice'):
+        exam_mode = 'exam'
+    duration = request.form.get('duration', type=int)
+    if exam_mode == 'practice':
+        duration = None
+    elif not duration or duration < 1:
+        duration = 60
     from app.services.resource_access import teacher_subject_ids
     subject_id = min(it_bank_import.granted_subject_ids() & teacher_subject_ids(teacher_id))
     exam = Exam(name=title[:100], subject_id=subject_id, teacher_id=teacher_id,
-                is_active=True, is_visible=True, is_enabled=True,
+                is_active=True, is_visible=True, is_enabled=False,
+                exam_mode=exam_mode, duration=duration,
                 allow_view_results=False)
     db.session.add(exam)
     db.session.commit()
@@ -178,21 +187,23 @@ def teacher_it_bank_deliver_exam(exam_id):
         Student.class_id.in_(class_ids),
     ).group_by(Student.class_id).all()) if class_ids else {}
     access_by_class = exam_access.class_access_map(exam_id, class_ids)
+    practice = exam_access.is_practice(exam)
+    noun = '练习' if practice else '卷'
     rows = []
     for cls in classes:
         access = access_by_class.get(cls.id)
         released = exam.is_enabled or bool(access and access.released_at)
         collected = exam.is_collected or bool(access and access.collected_at)
         if exam.is_collected:
-            status, badge = '已收卷（管理员）', 'secondary'
+            status, badge = f'已收{noun}（管理员）', 'secondary'
         elif collected:
-            status, badge = '已收卷', 'warning'
+            status, badge = f'已收{noun}', 'warning'
         elif exam.is_enabled:
             status, badge = '已发卷（全局）', 'success'
         elif released:
-            status, badge = '已发卷', 'success'
+            status, badge = f'已发{noun}', 'success'
         else:
-            status, badge = '未发卷', 'light'
+            status, badge = f'未发{noun}', 'light'
         rows.append({
             'cls': cls,
             'students': student_counts.get(cls.id, 0),

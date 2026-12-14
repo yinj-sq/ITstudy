@@ -178,11 +178,8 @@
             <li><a class="dropdown-item" href="/admin/it-bank"><i class="fas fa-microchip me-2"></i>信息科技题库</a></li>
             <li><a class="dropdown-item" href="/admin/tools/import-python-fill"><i class="fas fa-file-import me-2"></i>批量导入Python填空题</a></li>
             <li><a class="dropdown-item" href="/admin/grading"><i class="fas fa-check-double me-2"></i>批改中心</a></li>
+            <li><a class="dropdown-item" href="/admin/trends"><i class="fas fa-chart-line me-2"></i>成绩趋势</a></li>
             <li><hr class="dropdown-divider"></li>
-            {% for exam in recent_exams %}
-            <li><a class="dropdown-item" href="/admin/trend/{{ exam.id }}"><i class="fas fa-chart-line me-2"></i>{{ exam.name }}</a></li>
-            {% endfor %}
-            {% if recent_exams %}<li><hr class="dropdown-divider"></li>{% endif %}
             <li><h6 class="dropdown-header"><i class="fas fa-school me-1"></i>班级与考勤</h6></li>
             <li><a class="dropdown-item" href="/admin/classes"><i class="fas fa-door-open me-2"></i>班级信息</a></li>
             <li><a class="dropdown-item" href="/admin/groups"><i class="fas fa-layer-group me-2"></i>学习小组</a></li>

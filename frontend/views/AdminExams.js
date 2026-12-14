@@ -10,12 +10,17 @@ const AdminExams = {
       <div v-if="showAdd" class="bg-white rounded-lg shadow p-4 mb-4">
         <input v-model="newName" type="text" placeholder="试卷名称" @keyup.enter="addExam"
           class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-blue-500 mb-3" />
-        <input v-model="newDuration" type="number" min="1" placeholder="考试时长（分钟，必填）" @keyup.enter="addExam"
+        <select v-model="newMode" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-blue-500 mb-3">
+          <option value="exam">考试（一次作答，需发卷/收卷）</option>
+          <option value="practice">练习（可多次作答，按班发练习/收练习）</option>
+        </select>
+        <input v-model="newDuration" type="number" min="1" :disabled="newMode === 'practice'"
+          :placeholder="newMode === 'practice' ? '练习无需时长' : '考试时长（分钟，必填）'" @keyup.enter="addExam"
           class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-blue-500 mb-3" />
         <div class="flex space-x-2">
-          <button @click="addExam" :disabled="!newName.trim() || !newDuration || saving"
+          <button @click="addExam" :disabled="!newName.trim() || (newMode === 'exam' && !newDuration) || saving"
             class="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50">{{ saving ? '保存中...' : '保存' }}</button>
-          <button @click="showAdd = false; newName = ''; newDuration = ''" :disabled="saving" class="px-4 py-2 bg-gray-100 rounded-lg hover:bg-gray-200">取消</button>
+          <button @click="showAdd = false; newName = ''; newDuration = ''; newMode = 'exam'" :disabled="saving" class="px-4 py-2 bg-gray-100 rounded-lg hover:bg-gray-200">取消</button>
         </div>
         <p v-if="error" class="text-red-600 text-sm mt-2">{{ error }}</p>
       </div>
@@ -42,11 +47,13 @@ const AdminExams = {
                   <input v-model="editName" @keyup.enter="updateExam(exam.id)" class="px-2 py-1 border rounded text-sm" />
                 </span>
                 <span v-else>{{ exam.name }}</span>
+                <span v-if="exam.exam_mode === 'practice'" class="ml-2 text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded">练习</span>
+                <span v-else class="ml-2 text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded">考试</span>
               </td>
               <td class="px-6 py-4 text-sm text-gray-500">{{ exam.create_time }}</td>
               <td class="px-6 py-4 text-sm text-gray-500">{{ exam.question_count || 0 }}</td>
               <td class="px-6 py-4 text-sm whitespace-nowrap">
-                <label v-for="f in FLAGS" :key="f.key" class="inline-flex items-center mr-3 cursor-pointer select-none" :title="f.title">
+                <label v-for="f in FLAGS" :key="f.key" v-show="!(f.key === 'is_enabled' && exam.exam_mode === 'practice')" class="inline-flex items-center mr-3 cursor-pointer select-none" :title="f.title">
                   <input type="checkbox" class="mr-1 accent-blue-600" :checked="!!exam[f.key]"
                     :disabled="flagSaving === exam.id + ':' + f.key"
                     @change="toggleFlag(exam, f.key, $event.target.checked)" /> {{ f.label }}
@@ -74,6 +81,7 @@ const AdminExams = {
     const loading = Vue.ref(true)
     const showAdd = Vue.ref(false)
     const newName = Vue.ref('')
+    const newMode = Vue.ref('exam')
     const newDuration = Vue.ref('')
     const editingId = Vue.ref(null)
     const editName = Vue.ref('')
@@ -109,20 +117,26 @@ const AdminExams = {
     }
 
     async function addExam() {
-      if (!newName.value.trim() || !newDuration.value || saving.value) return
+      if (!newName.value.trim()
+          || (newMode.value === 'exam' && !newDuration.value)
+          || saving.value) return
       saving.value = true
       error.value = ''
       try {
-        // duration 必填（后端强制）：没有时长的试卷会跳过服务端超时校验
-        const { data } = await examsAPI.create({
+        const payload = {
           name: newName.value.trim(),
-          duration: parseInt(newDuration.value, 10)
-        })
+          exam_mode: newMode.value,
+        }
+        if (newMode.value === 'exam') {
+          payload.duration = parseInt(newDuration.value, 10)
+        }
+        const { data } = await examsAPI.create(payload)
         if (data.success) {
           await loadExams()
           showAdd.value = false
           newName.value = ''
           newDuration.value = ''
+          newMode.value = 'exam'
         } else { error.value = data.message }
       } catch (e) { error.value = '添加失败' }
       finally { saving.value = false }
@@ -197,7 +211,7 @@ const AdminExams = {
     }
 
     Vue.onMounted(loadExams)
-    return { exams, loading, showAdd, newName, newDuration, editingId, editName, error, listError, saving, FLAGS, flagSaving, addExam, startEdit, updateExam, deleteExam, clearStale, toggleFlag }
+    return { exams, loading, showAdd, newName, newMode, newDuration, editingId, editName, error, listError, saving, FLAGS, flagSaving, addExam, startEdit, updateExam, deleteExam, clearStale, toggleFlag }
   }
 }
 

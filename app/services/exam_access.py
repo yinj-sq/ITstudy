@@ -67,17 +67,31 @@ def collected_exam_ids_subquery(class_id):
         ExamClassAccess.collected_at.isnot(None))
 
 
+def is_practice(exam):
+    return bool(exam and getattr(exam, 'exam_mode', 'exam') == 'practice')
+
+
 def visible_exam_condition(class_id):
-    """学生列表条件：全局启用 OR 本班已发卷。"""
-    global_visible = Exam.is_enabled.is_(True)
+    """学生列表条件：考试看全局启用或本班已发；练习只看本班已发练习。"""
     if not class_id:
-        return global_visible
-    return db.or_(global_visible, Exam.id.in_(released_exam_ids_subquery(class_id)))
+        return db.and_(Exam.is_enabled.is_(True),
+                       Exam.exam_mode != 'practice')
+    return db.or_(
+        db.and_(Exam.is_enabled.is_(True),
+                Exam.exam_mode != 'practice'),
+        Exam.id.in_(released_exam_ids_subquery(class_id)),
+    )
 
 
 def effective_released(exam, class_id, access=None):
     if not exam:
         return False
+    if is_practice(exam):
+        if not class_id:
+            return False
+        access = access if access is not None else class_access(
+            exam.id, class_id)
+        return bool(access and access.released_at)
     if exam.is_enabled:
         return True
     if not class_id:
@@ -95,6 +109,18 @@ def effective_collected(exam, class_id, access=None):
         return False
     access = access if access is not None else class_access(exam.id, class_id)
     return bool(access and access.collected_at)
+
+
+def effective_collected_at(exam, class_id, access=None):
+    """有效收卷时间：班级收卷优先，其次全局收卷时间（练习同样适用）。"""
+    if not exam:
+        return None
+    if class_id:
+        access = access if access is not None else class_access(
+            exam.id, class_id)
+        if access and access.collected_at:
+            return access.collected_at
+    return getattr(exam, 'collected_at', None)
 
 
 def exam_available(exam, class_id):
@@ -191,18 +217,20 @@ def _invalidate_lists():
 
 
 def release_class(exam, class_id, teacher_id):
-    """教师把试卷发给本班（幂等）。返回 (ok, message)。"""
+    """教师把试卷/练习发给本班（幂等）。返回 (ok, message)。"""
+    practice = is_practice(exam)
+    noun = '练习' if practice else '试卷'
     if not exam or not class_id:
         return False, '缺少班级'
     if exam.is_collected:
-        return False, '管理员已全局收卷，不能再发卷'
+        return False, f'管理员已全局收{noun}，不能再发{noun}'
     if not exam.is_active or not exam.is_visible:
-        return False, '试卷未激活或已隐藏，不能发卷'
+        return False, f'{noun}未激活或已隐藏，不能发放'
     access = class_access(exam.id, class_id)
     if access and access.collected_at:
-        return False, '本班已收卷，如需重发请先删除本班成绩'
+        return False, f'本班已收{noun}，如需重发请先删除本班成绩'
     if access and access.released_at:
-        return True, '本班已发卷'
+        return True, f'本班已发{noun}'
     try:
         if access is None:
             access = ExamClassAccess(exam_id=exam.id, class_id=class_id)
@@ -215,32 +243,32 @@ def release_class(exam, class_id, teacher_id):
         db.session.rollback()
         access = class_access(exam.id, class_id)
         if access and access.released_at:
-            return True, '本班已发卷'
-        return False, '发卷失败，请重试'
+            return True, f'本班已发{noun}'
+        return False, f'发放{noun}失败，请重试'
     bump_collected_epoch(exam.id)
     _invalidate_lists()
-    return True, '已发卷到本班'
+    return True, f'已发{noun}到本班'
 
 
 def collect_class(exam, class_id, teacher_id):
-    """教师收回本班试卷（只影响本班）。返回 (ok, message)。"""
+    """教师收回本班试卷/练习（只影响本班）。"""
+    noun = '练习' if is_practice(exam) else '试卷'
     if not exam or not class_id:
         return False, '缺少班级'
     if exam.is_collected:
-        return False, '管理员已全局收卷'
+        return False, f'管理员已全局收{noun}'
     access = class_access(exam.id, class_id)
-    released = exam.is_enabled or bool(access and access.released_at)
+    released = effective_released(exam, class_id, access)
     if not released:
-        return False, '本班尚未发卷'
+        return False, f'本班尚未发{noun}'
     if access and access.collected_at:
-        return True, '本班已收卷'
+        return True, f'本班已收{noun}'
     try:
         if access is None:
-            # 全局已启用的卷：只记录本班收卷，不把该班标记为按班发卷
             access = ExamClassAccess(exam_id=exam.id, class_id=class_id)
             db.session.add(access)
         access.collected_at = datetime.now()
-        if access.released_at is None and not exam.is_enabled:
+        if access.released_at is None:
             access.released_at = datetime.now()
         if access.released_by is None and teacher_id:
             access.released_by = teacher_id
@@ -249,8 +277,8 @@ def collect_class(exam, class_id, teacher_id):
         db.session.rollback()
         access = class_access(exam.id, class_id)
         if access and access.collected_at:
-            return True, '本班已收卷'
-        return False, '收卷失败，请重试'
+            return True, f'本班已收{noun}'
+        return False, f'收{noun}失败，请重试'
     bump_collected_epoch(exam.id)
     _invalidate_lists()
-    return True, '本班已收卷'
+    return True, f'本班已收{noun}'

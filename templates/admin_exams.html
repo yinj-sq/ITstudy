@@ -7,11 +7,11 @@
   <div class="card shadow-sm mb-4">
     <div class="card-body">
       <form method="post" class="row g-3 align-items-end">
-        <div class="col-md-5">
+        <div class="col-md-4">
           <label class="form-label">试卷名称</label>
           <input type="text" name="name" class="form-control rounded-pill" required>
         </div>
-        <div class="col-md-3">
+        <div class="col-md-2">
           <label class="form-label">所属学科</label>
           <select class="form-select rounded-pill" name="subject_id">
             <option value="">未分类</option>
@@ -20,11 +20,18 @@
             {% endfor %}
           </select>
         </div>
-        <div class="col-md-1">
-          <label class="form-label">时长(分)</label>
-          <input type="number" name="duration" class="form-control rounded-pill" placeholder="必填" min="1" required>
+        <div class="col-md-2">
+          <label class="form-label">用途</label>
+          <select class="form-select rounded-pill" name="exam_mode">
+            <option value="exam">考试（一次作答）</option>
+            <option value="practice">练习（可多次）</option>
+          </select>
         </div>
-        <div class="col-md-3">
+        <div class="col-md-2">
+          <label class="form-label">时长(分)</label>
+          <input type="number" name="duration" class="form-control rounded-pill" placeholder="考试必填" min="1">
+        </div>
+        <div class="col-md-2">
           <button type="submit" class="btn btn-success w-100 rounded-pill"><i class="fas fa-plus"></i> 添加试卷</button>
         </div>
       </form>
@@ -40,6 +47,11 @@
             <div>
               <h5 class="card-title mb-1">{{ exam.name }}
                 {% if exam.subject %}<small class="text-muted">({{ exam.subject.name }})</small>{% endif %}
+                {% if exam.exam_mode == 'practice' %}
+                <span class="badge bg-info text-dark ms-1">练习 · 可多次</span>
+                {% else %}
+                <span class="badge bg-secondary ms-1">考试 · 一次</span>
+                {% endif %}
               </h5>
               <small class="text-muted">创建: {{ exam.create_time.strftime('%Y-%m-%d') if exam.create_time else '-' }}</small>
               {% if exam.duration %}
@@ -78,11 +90,13 @@
             <label class="btn btn-sm btn-outline-primary rounded-pill exam-toggle {{ 'active' if exam.is_visible }}" data-exam="{{ exam.id }}" data-flag="is_visible">
               <i class="fas fa-eye me-1"></i>显示
             </label>
+            {% if exam.exam_mode != 'practice' %}
             <label class="btn btn-sm btn-outline-success rounded-pill exam-toggle {{ 'active' if exam.is_enabled }}" data-exam="{{ exam.id }}" data-flag="is_enabled">
               <i class="fas fa-play me-1"></i>启用
             </label>
+            {% endif %}
             <label class="btn btn-sm btn-outline-warning rounded-pill exam-toggle {{ 'active' if exam.is_collected }}" data-exam="{{ exam.id }}" data-flag="is_collected">
-              <i class="fas fa-stop me-1"></i>收卷
+              <i class="fas fa-stop me-1"></i>{{ '收练习' if exam.exam_mode == 'practice' else '收卷' }}
             </label>
             <label class="btn btn-sm btn-outline-info rounded-pill exam-toggle {{ 'active' if exam.allow_view_results }}" data-exam="{{ exam.id }}" data-flag="allow_view_results">
               <i class="fas fa-poll me-1"></i>查看结果

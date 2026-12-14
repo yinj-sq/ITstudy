@@ -93,6 +93,7 @@ def get_exams():
         'is_enabled': (exam.is_enabled if is_admin_user
                        else exam_states.get(exam.id, {}).get('released', False)),
         'is_visible': exam.is_visible,
+        'exam_mode': getattr(exam, 'exam_mode', 'exam'),
         'allow_view_results': getattr(exam, 'allow_view_results', False),
         'create_time': exam.create_time.strftime('%Y-%m-%d %H:%M:%S') if exam.create_time else None,
         'question_count': counts.get(exam.id, 0),
@@ -150,6 +151,7 @@ def get_exam(exam_id):
         class_id = exam_access.student_class_id(
             session.get('student_id'), session.get('student_class_id'))
     collected = exam_access.effective_collected(exam, class_id)
+    practice_mode = exam_access.is_practice(exam)
     from app.models import ExamAttempt
     attempt = None
     live_attempt = True
@@ -164,10 +166,11 @@ def get_exam(exam_id):
 
     # 学生已提交：短路返回标记（不加载题目、不创建开考记录），
     # 前端据此跳转结果页，避免已提交学生重复看到答题界面/误以为可重考
-    if not is_admin_user:
+    if not is_admin_user and not practice_mode:
         from app.models import Result as _Result
         existing = _Result.query.filter_by(
-            student_id=session.get('student_id'), exam_id=exam_id).first()
+            student_id=session.get('student_id'), exam_id=exam_id).order_by(
+                _Result.submit_time.desc()).first()
         if existing:
             return jsonify({
                 'success': False,
@@ -278,6 +281,7 @@ def get_exam(exam_id):
             'is_enabled': (exam.is_enabled if is_admin_user
                            else exam_access.effective_released(exam, class_id)),
             'duration': exam.duration,
+            'exam_mode': getattr(exam, 'exam_mode', 'exam'),
             'exam_start_time': exam_start_time,
             'exam_ended': exam_ended,
             'create_time': exam.create_time.strftime('%Y-%m-%d %H:%M:%S') if exam.create_time else None,
@@ -299,10 +303,15 @@ def create_exam():
     # duration 必填：没有时长的试卷跳过服务端超时强校验（submit_exam 的
     # 5 分钟宽限判定依赖 duration），学生可绕过前端倒计时无限时作答
     subject_id = parse_int(data.get('subject_id'))
+    exam_mode = data.get('exam_mode', 'exam')
+    if exam_mode not in ('exam', 'practice'):
+        return jsonify({'success': False, 'message': '试卷用途无效'}), 400
     duration_raw = data.get('duration')
     try:
         duration = int(duration_raw) if duration_raw not in (None, '') else None
-        if duration is None or duration < 1:
+        if exam_mode == 'exam' and (duration is None or duration < 1):
+            return jsonify({'success': False, 'message': '考试时长必须为正整数'}), 400
+        if duration is not None and duration < 1:
             return jsonify({'success': False, 'message': '考试时长必须为正整数'}), 400
     except (TypeError, ValueError):
         return jsonify({'success': False, 'message': '考试时长格式无效'}), 400
@@ -310,7 +319,8 @@ def create_exam():
     if Exam.query.filter_by(name=name).first():
         return jsonify({'success': False, 'message': '试卷名称已存在，请使用其他名称'}), 400
     try:
-        exam = Exam(name=name, is_active=True, subject_id=subject_id, duration=duration)
+        exam = Exam(name=name, is_active=True, subject_id=subject_id,
+                    duration=duration, exam_mode=exam_mode, is_enabled=False)
         db.session.add(exam)
         db.session.commit()
         _invalidate_exam_list_cache()
@@ -345,6 +355,11 @@ def update_exam(exam_id):
         return jsonify({'success': False, 'message': '试卷名称已存在，请使用其他名称'}), 400
     try:
         exam.name = name
+        if 'exam_mode' in data:
+            mode = data.get('exam_mode')
+            if mode not in ('exam', 'practice'):
+                return jsonify({'success': False, 'message': '试卷用途无效'}), 400
+            exam.exam_mode = mode
         if 'is_active' in data:
             exam.is_active = bool(data['is_active'])
         # duration 可选更新（SPA 编辑）：缺省保持原值，不覆盖存量设置

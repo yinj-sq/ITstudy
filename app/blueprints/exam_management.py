@@ -27,27 +27,33 @@ def admin_exams():
             return redirect(url_for('exam_management.admin_exams'))
         try:
             subject_id = request.form.get('subject_id', '').strip()
+            exam_mode = request.form.get('exam_mode', 'exam')
+            if exam_mode not in ('exam', 'practice'):
+                exam_mode = 'exam'
             duration = request.form.get('duration', '').strip()
-            # 时长必填（与 API 创建一致）：没有时长的试卷跳过服务端超时
-            # 强校验，学生可绕过前端倒计时无限时作答
-            if not duration:
+            # 考试模式时长必填；练习模式可留空（无倒计时）
+            if exam_mode == 'exam' and not duration:
                 flash('考试时长必填（分钟）')
                 return redirect(url_for('exam_management.admin_exams'))
-            try:
-                duration_int = int(duration)
-            except (TypeError, ValueError):
-                flash('考试时长必须是整数分钟')
-                return redirect(url_for('exam_management.admin_exams'))
-            if duration_int < 1:
-                flash('考试时长必须大于0分钟')
-                return redirect(url_for('exam_management.admin_exams'))
+            if duration:
+                try:
+                    duration_int = int(duration)
+                except (TypeError, ValueError):
+                    flash('考试时长必须是整数分钟')
+                    return redirect(url_for('exam_management.admin_exams'))
+                if duration_int < 1:
+                    flash('考试时长必须大于0分钟')
+                    return redirect(url_for('exam_management.admin_exams'))
+            else:
+                duration_int = None
             # 试卷名称全局唯一（批量导入按卷命名也依赖此约定，防同名校验失败）
             if Exam.query.filter_by(name=name).first():
                 flash('试卷名称已存在，请使用其他名称')
                 return redirect(url_for('exam_management.admin_exams'))
             exam = Exam(name=name, is_active=True,
                         subject_id=int(subject_id) if subject_id else None,
-                        duration=duration_int)
+                        duration=duration_int, exam_mode=exam_mode,
+                        is_enabled=False)
             db.session.add(exam)
             db.session.commit()
             _invalidate_exam_list_cache()
@@ -92,6 +98,9 @@ def edit_exam(exam_id):
             flash('试卷名称已存在，请使用其他名称')
             return redirect(url_for('exam_management.edit_exam', exam_id=exam_id))
         try:
+            exam_mode = request.form.get('exam_mode', exam.exam_mode or 'exam')
+            if exam_mode not in ('exam', 'practice'):
+                exam_mode = exam.exam_mode or 'exam'
             duration = request.form.get('duration', '').strip()
             if duration:
                 try:
@@ -102,10 +111,15 @@ def edit_exam(exam_id):
                 if duration_int < 1:
                     flash('考试时长必须大于0分钟')
                     return redirect(url_for('exam_management.edit_exam', exam_id=exam_id))
+            elif exam_mode == 'practice':
+                duration_int = None
             else:
-                # 留空 = 保持原值：存量无时长试卷（创建必填策略前的历史数据）
-                # 编辑时不被误覆盖为 None；时长一旦设置不得清空
+                # 考试模式留空 = 保持原值
                 duration_int = exam.duration
+                if duration_int is None:
+                    flash('考试时长必填（分钟）')
+                    return redirect(url_for('exam_management.edit_exam',
+                                            exam_id=exam_id))
             # 在考保护：题目/提交/超时判定始终读取"当前 duration"，
             # 考试进行中改时长会立即改变所有在考学生的截止时间（调小=直接
             # 判超时、调大=静默加时）。存在未超时开考记录时禁止修改。
@@ -114,6 +128,7 @@ def edit_exam(exam_id):
                 return redirect(url_for('exam_management.edit_exam', exam_id=exam_id))
             exam.name = name
             exam.duration = duration_int
+            exam.exam_mode = exam_mode
             db.session.commit()
             _invalidate_exam_list_cache()
             flash('试卷修改成功')
@@ -233,7 +248,15 @@ def toggle_exam_flag(exam_id):
     flag = request.form.get('flag', '')
     value = request.form.get('value', '') == 'true'
     if flag in ('is_visible', 'is_enabled', 'is_collected', 'allow_view_results'):
+        if exam.exam_mode == 'practice' and flag == 'is_enabled':
+            return jsonify({
+                'success': False,
+                'message': '练习卷按班级发练习，不支持全局启用'
+            }), 400
         setattr(exam, flag, value)
+        if flag == 'is_collected':
+            from datetime import datetime
+            exam.collected_at = datetime.now() if value else None
         db.session.commit()
         _invalidate_exam_list_cache()
         # 按班收卷状态缓存失效：纪元递增让旧 key 全部失效

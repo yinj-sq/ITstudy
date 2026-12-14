@@ -31,6 +31,40 @@
         </div>
     </div>
 
+    <div class="card mb-3">
+        <div class="card-header fw-bold"><i class="fas fa-download me-2"></i>模板说明与下载</div>
+        <div class="card-body">
+            <div class="d-flex gap-2 flex-wrap mb-3">
+                <a class="btn btn-primary btn-sm"
+                   href="{{ url_for('python_files.download_python_fill_template_zip') }}">
+                    <i class="fas fa-file-zipper me-1"></i>下载模板包（JSON + 示例 .py）
+                </a>
+                <a class="btn btn-outline-primary btn-sm"
+                   href="{{ url_for('python_files.download_python_fill_template_json') }}">
+                    <i class="fas fa-file-code me-1"></i>仅下载 JSON 模板
+                </a>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm table-bordered mb-2">
+                    <thead class="table-light">
+                        <tr><th>字段</th><th>说明</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td><code>split.per_volume / duration / prefix</code></td><td>每卷题数、考试时长、卷名前缀</td></tr>
+                        <tr><td><code>questions[].content</code></td><td>题干文本</td></tr>
+                        <tr><td><code>questions[].folder / files</code></td><td>zip 内题目目录与 .py 文件，例如 <code>第1题/question1.py</code></td></tr>
+                        <tr><td><code>questions[].blank_count</code></td><td>空位数量</td></tr>
+                        <tr><td><code>questions[].blank_scores</code></td><td>每个空的分值数组，总和应与题目分值一致</td></tr>
+                        <tr><td><code>questions[].answers</code></td><td>按空位顺序填写的标准答案数组</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="small text-muted">
+                JSON 中的 <code>files</code> 必须与 zip 内相对路径逐字匹配；先下载模板包，按其中 README 修改后再上传。
+            </div>
+        </div>
+    </div>
+
     <div class="card">
         <div class="card-body">
             <!-- 上传区 -->

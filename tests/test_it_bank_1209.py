@@ -310,6 +310,11 @@ def test_teacher_compose_images_export_student_submit(app, bank):
     )
     with app.app_context():
         eid = Exam.query.filter_by(teacher_id=teacher_ids[0]).one().id
+    # 新语义：考试必须发卷；管理员全局启用用于本用例的整卷导出/答题验证
+    assert admin.post(
+        f'/admin/exams/toggle/{eid}',
+        data={'csrf_token': TOKEN, 'flag': 'is_enabled', 'value': 'true'},
+        headers=headers).status_code == 200
     base = f'/teacher/it-bank/exams/{eid}'
     assert (
         other.post(base + '/compose', json={'question_ids': ids}, headers=headers).status_code

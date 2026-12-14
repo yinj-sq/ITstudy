@@ -445,7 +445,7 @@ def test_teacher_compose_style_and_export(app):
         with app.app_context():
             exam = Exam.query.filter_by(teacher_id=teacher_id).one()
             exam_id = exam.id
-            assert exam.is_enabled and exam.subject_id == subject_id
+            assert not exam.is_enabled and exam.subject_id == subject_id
         # 组卷（复制挂卷）
         with app.app_context():
             ids = [q.id for q in GaokaoQuestion.query.all()]

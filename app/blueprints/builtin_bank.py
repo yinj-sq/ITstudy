@@ -276,10 +276,19 @@ def teacher_builtin_bank_create_exam():
     title = (request.form.get('title') or '').strip()
     if not title:
         title = f'高考卷-{Exam.query.filter_by(teacher_id=teacher_id).count() + 1}'
+    exam_mode = request.form.get('exam_mode', 'exam')
+    if exam_mode not in ('exam', 'practice'):
+        exam_mode = 'exam'
+    duration = request.form.get('duration', type=int)
+    if exam_mode == 'practice':
+        duration = None
+    elif not duration or duration < 1:
+        duration = 60
     granted = sorted(gaokao_import.granted_subject_ids())
     subject_id = granted[0] if granted else None
     exam = Exam(name=title[:100], subject_id=subject_id, teacher_id=teacher_id,
-                is_active=True, is_visible=True, is_enabled=True,
+                is_active=True, is_visible=True, is_enabled=False,
+                exam_mode=exam_mode, duration=duration,
                 allow_view_results=False)
     db.session.add(exam)
     db.session.commit()

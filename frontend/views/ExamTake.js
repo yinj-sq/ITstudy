@@ -355,7 +355,7 @@ const ExamTake = {
             return
           }
           questions.value = data.data.questions || []
-          startExamTimer()
+          if (data.data.exam_mode !== 'practice') startExamTimer()
           startCollectionPolling()
         } else {
           error.value = data.message || '试卷加载失败'

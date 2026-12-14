@@ -1,11 +1,12 @@
-from flask import Blueprint, request, render_template, redirect, url_for, session, flash, send_file
+from flask import Blueprint, request, render_template, redirect, url_for, session, flash, send_file, abort
 from flask import current_app
 from app.extensions import db
-from app.models import Result, Exam, Question, SubQuestion, Student, PythonAnswer, ExamQuestion
-from app.decorators import admin_login_required, login_required
+from app.models import Result, Exam, Question, SubQuestion, Student, PythonAnswer, ExamQuestion, Teacher
+from app.decorators import admin_login_required, login_required, authenticated_required
 from app.utils import measure_time, get_special_markers, excel_safe
 from app.services.scoring_service import (
     JUDGE_TRUTHY, _normalize_choice_letter, _normalize_multi_answer)
+from sqlalchemy import func, or_, and_
 from openpyxl import Workbook
 from io import BytesIO
 import json
@@ -37,8 +38,68 @@ def load_python_attempt_set(exam_id):
     return {(sid, qid) for sid, qid in rows}
 
 
+def _trend_exam_allowed(exam):
+    """趋势查看权限：管理员全部；教师本人或被学科授权的共享卷。"""
+    if session.get('is_admin'):
+        return True
+    teacher_id = session.get('teacher_id')
+    if not teacher_id:
+        return False
+    from app.services import exam_access
+    return exam_access.teacher_can_manage_exam(teacher_id, exam)
+
+
+@scores_bp.route('/admin/trends')
+@scores_bp.route('/teacher/trends')
+@authenticated_required
+def exam_trends_hub():
+    """成绩趋势中心：管理员全部；教师只看本人创建/学科授权试卷。"""
+    is_admin = bool(session.get('is_admin'))
+    teacher_id = session.get('teacher_id')
+    if not is_admin and not teacher_id:
+        abort(403)
+    query = Exam.query
+    if not is_admin:
+        from app.services.resource_access import teacher_subject_ids
+        subject_ids = teacher_subject_ids(teacher_id)
+        query = query.filter(or_(
+            Exam.teacher_id == teacher_id,
+            and_(Exam.teacher_id.is_(None), Exam.subject_id.in_(subject_ids)),
+        ))
+    exams = query.order_by(Exam.create_time.desc()).all()
+    exam_ids = [e.id for e in exams]
+    stats = {}
+    if exam_ids:
+        rows = db.session.query(
+            Result.exam_id, func.count(Result.id), func.max(Result.submit_time)
+        ).filter(Result.exam_id.in_(exam_ids)).group_by(
+            Result.exam_id).all()
+        stats = {eid: {'count': count, 'latest': latest}
+                 for eid, count, latest in rows}
+    teacher_names = {}
+    teacher_ids = {e.teacher_id for e in exams if e.teacher_id}
+    if teacher_ids:
+        teacher_names = {
+            t.id: (t.display_name or t.username)
+            for t in Teacher.query.filter(Teacher.id.in_(teacher_ids)).all()
+        }
+    subject_names = {}
+    subject_ids = {e.subject_id for e in exams if e.subject_id}
+    if subject_ids:
+        from app.models import Subject
+        subject_names = {
+            s.id: s.name
+            for s in Subject.query.filter(Subject.id.in_(subject_ids)).all()
+        }
+    return render_template(
+        'exam_trends.html', exams=exams, stats=stats,
+        teacher_names=teacher_names, subject_names=subject_names,
+        is_admin=is_admin)
+
+
 @scores_bp.route('/admin/trend/<int:exam_id>')
-@admin_login_required
+@scores_bp.route('/teacher/trend/<int:exam_id>')
+@authenticated_required
 @measure_time
 def admin_trend(exam_id):
     """
@@ -50,6 +111,9 @@ def admin_trend(exam_id):
     """
 
     exam = db.get_or_404(Exam, exam_id)
+    if not _trend_exam_allowed(exam):
+        abort(403)
+    practice_mode = getattr(exam, 'exam_mode', 'exam') == 'practice'
 
     # 获取班级筛选参数
     class_filter = request.args.get('class_filter', '')
@@ -62,9 +126,25 @@ def admin_trend(exam_id):
         Result.submit_time, Result.answers, Result.scores
     ).filter_by(exam_id=exam_id).order_by(Result.submit_time.desc()).all()
 
+    if practice_mode:
+        from app.models import exam_questions_flat
+        from app.services.exam_trend import build_practice_trend
+        questions = exam_questions_flat(exam_id)
+        student_ids = {r.student_id for r in results}
+        students = {
+            s.id: s for s in Student.query.filter(
+                Student.id.in_(student_ids)).all()
+        } if student_ids else {}
+        trend = build_practice_trend(results, questions, students)
+        return render_template(
+            'admin_trend_practice.html', exam=exam, results=results,
+            questions=questions, trend=trend,
+            can_delete_results=bool(session.get('is_admin')))
+
     if not results:
         flash('暂无学生提交该试卷', 'warning')
-        return render_template('admin_trend.html', exam=exam, results=None)
+        return render_template('admin_trend.html', exam=exam, results=None,
+                               can_delete_results=bool(session.get('is_admin')))
 
     # Python填空题清单：归属看 exam_question 中间表（解耦后来源卷
     # 不再等于归属；与 load_python_attempt_set 同一口径）
@@ -547,7 +627,8 @@ def admin_trend(exam_id):
                           detail_pagination=detail_pagination,
                           questions=questions,
                           available_classes=available_classes,
-                          class_filter=class_filter)
+                          class_filter=class_filter,
+                          can_delete_results=bool(session.get('is_admin')))
 
 
 @scores_bp.route('/student/trend/<int:student_id>')

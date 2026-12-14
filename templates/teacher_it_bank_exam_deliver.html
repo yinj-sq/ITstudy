@@ -1,12 +1,12 @@
 {% extends 'base.html' %}
-{% block title %}{{ exam.name }} · 按班收发卷{% endblock %}
+{% block title %}{{ exam.name }} · 按班{{ '收发练习' if exam.exam_mode == 'practice' else '收发卷' }}{% endblock %}
 {% block content %}
 <div class="container py-4">
   <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
     <div>
       <h3 class="mb-1"><i class="fas fa-paper-plane text-primary me-2"></i>{{ exam.name }}</h3>
       <div class="small text-muted">
-        共 {{ question_count }} 题 · 按任教班级发卷/收卷；管理员全局开关仍然有效。
+        共 {{ question_count }} 题 · 按任教班级{{ '发练习/收练习' if exam.exam_mode == 'practice' else '发卷/收卷' }}；管理员全局开关仍然有效。
       </div>
     </div>
     <div class="d-flex gap-2">
@@ -58,13 +58,13 @@
                 <form method="post" action="{{ url_for('it_bank.teacher_it_bank_release_exam', exam_id=exam.id) }}" class="d-inline">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                   <input type="hidden" name="class_id" value="{{ row.cls.id }}">
-                  <button class="btn btn-sm btn-primary rounded-pill" {% if not row.can_release %}disabled title="当前状态不可发卷"{% endif %}><i class="fas fa-paper-plane me-1"></i>发卷</button>
+                  <button class="btn btn-sm btn-primary rounded-pill" {% if not row.can_release %}disabled title="当前状态不可发放"{% endif %}><i class="fas fa-paper-plane me-1"></i>{{ '发练习' if exam.exam_mode == 'practice' else '发卷' }}</button>
                 </form>
                 <form method="post" action="{{ url_for('it_bank.teacher_it_bank_collect_exam', exam_id=exam.id) }}" class="d-inline"
-                      onsubmit="return confirm('确定收回「{{ row.cls.name }}」的本场试卷？收卷后本班学生不能继续作答，其他班不受影响。');">
+                      onsubmit="return confirm('确定收回「{{ row.cls.name }}」的本场{{ '练习' if exam.exam_mode == 'practice' else '试卷' }}？收{{ '练习' if exam.exam_mode == 'practice' else '卷' }}后本班学生不能继续作答，其他班不受影响。');">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                   <input type="hidden" name="class_id" value="{{ row.cls.id }}">
-                  <button class="btn btn-sm btn-warning rounded-pill" {% if not row.can_collect %}disabled title="当前状态不可收卷"{% endif %}><i class="fas fa-stop me-1"></i>收卷</button>
+                  <button class="btn btn-sm btn-warning rounded-pill" {% if not row.can_collect %}disabled title="当前状态不可收取"{% endif %}><i class="fas fa-stop me-1"></i>{{ '收练习' if exam.exam_mode == 'practice' else '收卷' }}</button>
                 </form>
               </td>
             </tr>
@@ -81,9 +81,13 @@
   </div>
 
   <div class="small text-muted mt-3">
-    发卷只对本班生效，不会改变管理员全局开关；学生列表会显示本班已发卷的试卷。
-    每个班始终显示「发卷 / 收卷」两个按钮，当前状态不可执行的操作会自动置灰。
-    如学生已交卷或本班已收卷，不能重复发卷；需重考请先在成绩管理中删除该班成绩。
+    {{ '发练习/收练习' if exam.exam_mode == 'practice' else '发卷/收卷' }}只对本班生效，不会改变管理员全局开关；学生列表会显示本班已发放的内容。
+    每个班始终显示两个操作按钮，当前状态不可执行的操作会自动置灰。
+    {% if exam.exam_mode == 'practice' %}
+    练习可多次作答；收练习后学生不能继续练习，正在练习的学生有 15 秒自动交卷窗口。
+    {% else %}
+    学生只能作答一次；收卷后学生不能继续提交，正在考试的学生有 15 秒自动交卷窗口。
+    {% endif %}
     学生在线考试只拿到题目与选项，不包含答案或解析。
   </div>
 </div>

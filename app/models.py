@@ -431,6 +431,11 @@ class Exam(db.Model):
     is_visible = db.Column(db.Boolean, default=True, index=True)
     is_enabled = db.Column(db.Boolean, default=True, index=True)
     is_collected = db.Column(db.Boolean, default=False, index=True)
+    # 考试/练习模式；练习按班发练习、可多次作答，不使用 ExamAttempt
+    exam_mode = db.Column(db.String(20), default='exam', nullable=False,
+                          index=True)
+    # 全局收卷时间：收卷后仅允许在考学生 15 秒内自动交卷
+    collected_at = db.Column(db.DateTime, nullable=True)
     allow_view_results = db.Column(db.Boolean, default=True)
     duration = db.Column(db.Integer, nullable=True)  # 考试时长（分钟），NULL/0表示不限时
     # 教师创建的内置题库试卷（仅创建教师可管理；管理员不受限）
@@ -754,7 +759,6 @@ class Result(db.Model):
     __table_args__ = (
         db.Index('ix_result_student_exam', 'student_id', 'exam_id'),
         db.Index('ix_result_exam_submit', 'exam_id', 'submit_time'),
-        db.UniqueConstraint('student_id', 'exam_id', name='uq_result_student_exam'),
     )
 
 
@@ -1707,7 +1711,7 @@ def migrate_ai_credentials():
 # 新增表结构变更时：1) 把下方常量递升一版（如 'v5'→'v6'，新迁移逻辑
 # 追加在函数末尾标记写入前，全部语句保持幂等）；2) 存量库自动重跑全量
 # 检测补新列。
-_DB_MIGRATION_VERSION = 'v24'
+_DB_MIGRATION_VERSION = 'v25'
 
 
 def _purge_copper_lab_resources():
@@ -2482,6 +2486,29 @@ def migrate_db():
 
         # ── v24：按班发卷/收卷（exam_class_access 由 create_all 自动建表；
         #     无存量列迁移。全局 is_enabled/is_collected 与班级状态并存）──
+
+        # ── v25：考试/练习模式 + 收卷时间 + 允许练习多次成绩 ──
+        _add_cols('exam', {
+            'exam_mode': "VARCHAR(20) DEFAULT 'exam'",
+            'collected_at': 'TIMESTAMP',
+        })
+        try:
+            with db.session.begin_nested():
+                db.session.execute(text(
+                    'ALTER TABLE result DROP CONSTRAINT IF EXISTS '
+                    'uq_result_student_exam'))
+        except Exception:
+            _optional_failures.append('result.uq_result_student_exam')
+            _log.warning('删除成绩唯一约束失败（下次启动重试）', exc_info=True)
+        try:
+            Exam.query.filter(
+                Exam.is_collected.is_(True),
+                Exam.collected_at.is_(None)).update(
+                    {Exam.collected_at: datetime.now()},
+                    synchronize_session=False)
+        except Exception:
+            _optional_failures.append('exam.collected_at 回填')
+            _log.warning('回填全局收卷时间失败', exc_info=True)
 
         db.session.commit()
         # 全量迁移完成：仅全部可选迁移也成功时写版本标记（下次启动跳过）；

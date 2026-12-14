@@ -1,6 +1,6 @@
 from flask import Blueprint, request, render_template, redirect, url_for, session, jsonify, flash
 from flask import current_app
-from datetime import datetime
+from datetime import datetime, timedelta
 import time
 from sqlalchemy.exc import IntegrityError
 from app.extensions import db
@@ -14,6 +14,9 @@ from app.services import exam_access
 import json
 
 online_exam_bp = Blueprint('online_exam', __name__, url_prefix='')
+
+# 收卷后仅允许已在考学生在这段时间内完成自动交卷（前端 5 秒轮询）
+COLLECT_SUBMIT_GRACE_SECONDS = 15
 
 
 def _is_exam_available_to_student(exam, class_id=None):
@@ -129,10 +132,13 @@ def online_exam(exam_id):
         flash('试卷暂不可访问', 'warning')
         return redirect(url_for('online_exam.exam'))
     exam_collected = exam_access.effective_collected(exam, class_id)
+    practice_mode = exam_access.is_practice(exam)
 
     # 检查是否已有提交记录（先于开考记录创建：已提交学生重访不应再
     # 重建 ExamAttempt 垃圾行——提交时已清理，重访又新建则行数只增不减）
-    existing_result = Result.query.filter_by(student_id=student_id, exam_id=exam_id).first()
+    existing_result = Result.query.filter_by(
+        student_id=student_id, exam_id=exam_id).order_by(
+            Result.submit_time.desc()).first()
 
     # 服务端记录开考时间（仅首次进入时记录；刷新/重复进入**不重置**，
     # 防止反复刷新无限续时）。重考场景由 delete_exam_result 清理
@@ -144,9 +150,9 @@ def online_exam(exam_id):
     # start_time=now 的记录，随后即可在宽限期内补交答卷，击穿 submit_exam
     # 的"收卷后拒绝未开考学生提交"防护（开考中收卷的学生已有记录，不受影响）。
     exam_start_time = None
-    if student_id and not existing_result:
+    if student_id and not exam_collected and (practice_mode or not existing_result):
         if attempt and attempt_is_stale(exam, attempt):
-            # 超时残留开考记录（开考后弃考/断网，超过 时长+5 分钟宽限）：
+            # 超时残留开考记录（弃考/断网，超过 时长+5 分钟宽限）：
             # 提交通道已被 submit_exam 关闭，继续渲染只会得到必然 403 的
             # 自动交卷循环+报错弹窗。不删除记录（删除后重进=重新计时，
             # 可借弃考重置倒计时），管理员可在试卷列表"清除超时开考记录"
@@ -154,12 +160,6 @@ def online_exam(exam_id):
             flash('考试时间已结束，未提交的答卷无法再提交；如需重考请联系教师', 'warning')
             return redirect(url_for('online_exam.exam'))
         if not attempt:
-            if exam_collected:
-                # 收卷后从未开考的学生：直接给出明确结束态（此前渲染
-                # start_time=now 的满时长倒计时页，收卷轮询 5s 内触发
-                # 自动交卷并弹"考试已收卷"错误框）
-                flash('考试已收卷，无法再作答', 'warning')
-                return redirect(url_for('online_exam.exam'))
             # GET 页面会创建开考记录并起跑倒计时：跨站顶层导航（SameSite=Lax
             # 会携带会话 Cookie）可被攻击者用来静默开考/耗尽宽限时间。
             # 与 api_exams 的 Sec-Fetch-Site 守卫同口径，要求从站内进入。
@@ -177,10 +177,13 @@ def online_exam(exam_id):
                 db.session.rollback()
                 attempt = ExamAttempt.query.filter_by(
                     student_id=student_id, exam_id=exam_id).first()
-        # 供前端倒计时基准使用（服务端时间戳，刷新后不重新计时）；
-        # 收卷时在考的学生同样返回真实开考时间（自动交卷在宽限内完成）
-        if attempt:
+        # 练习模式无倒计时；考试模式以服务端开考时间为基准
+        if attempt and not practice_mode:
             exam_start_time = attempt.start_time.timestamp()
+    elif student_id and exam_collected and not attempt:
+        flash('练习已收卷，无法再作答' if practice_mode else '考试已收卷，无法再作答',
+              'warning')
+        return redirect(url_for('online_exam.exam'))
 
     # 获取学生信息
     student = db.session.get(Student, student_id) if student_id else None
@@ -219,6 +222,8 @@ def online_exam(exam_id):
                            exam=exam,
                            questions=questions,
                            existing_result=existing_result,
+                           practice_mode=practice_mode,
+                           has_attempt=bool(attempt),
                            student=student,
                            exam_start_time=exam_start_time,
                            exam_released=exam_access.effective_released(
@@ -285,9 +290,13 @@ def submit_exam(exam_id):
     if not student_id:
         return jsonify({'success': False, 'message': '未登录'}), 401
 
-    # 检查是否已有提交记录（重复提交保护，优先于收卷/超时检查）
-    existing_result = Result.query.filter_by(student_id=student_id, exam_id=exam_id).first()
-    if existing_result:
+    practice_mode = exam_access.is_practice(exam)
+
+    # 检查是否已有提交记录（考试模式重复提交保护；练习模式可多次提交）
+    existing_result = Result.query.filter_by(
+        student_id=student_id, exam_id=exam_id).order_by(
+            Result.submit_time.desc()).first()
+    if existing_result and not practice_mode:
         current_app.logger.info(f"学生已提交过(收卷重复提交): student_id={student_id}, exam_id={exam_id}, existing_result={existing_result.id}")
         # 清理残留的开考记录
         ExamAttempt.query.filter(
@@ -301,7 +310,7 @@ def submit_exam(exam_id):
             'result_id': existing_result.id,
         })
 
-    # 开考记录：收卷/超时判定依据（从未开考的学生收卷后不允许提交）
+    # 开考记录：收卷/超时判定依据；练习同样记录，收卷后给 15 秒自动交卷窗口
     attempt = ExamAttempt.query.filter_by(
         student_id=student_id, exam_id=exam_id).first()
     class_id = exam_access.student_class_id(
@@ -316,19 +325,32 @@ def submit_exam(exam_id):
     if not attempt and not exam_access.effective_released(exam, class_id):
         return jsonify({'success': False, 'message': '试卷不可访问'}), 403
 
-    # 未开考且未收卷：拒绝直接 POST 交卷（防 0 分垃圾提交/绕过时长校验）
+    # 未开考且未收卷：拒绝直接 POST 交卷（防 0 分垃圾提交/绕过时长校验）；
+    # 练习同样必须先进入练习页建立 attempt。
     if not attempt and not collected:
-        return jsonify({'success': False, 'message': '请先开始考试'}), 403
+        return jsonify({'success': False, 'message': '请先开始考试' if not practice_mode else '请先开始练习'}), 403
 
     if collected:
-        # 收卷 = 考试强制结束：在考学生接受最后一次提交（等同强制收卷），
-        # 避免未提交学生的答案永久丢失；从未开考的学生拒绝。
+        # 收卷 = 强制结束：只给已在考/在练学生 15 秒自动交卷窗口，
+        # 超过窗口或从未开始一律拒绝。前端 5 秒轮询通常远早于窗口。
         if not attempt:
-            current_app.logger.info(f"考试已收卷且学生未开考，拒绝提交: exam_id={exam_id}, student_id={student_id}")
-            return jsonify({'success': False, 'message': '考试已收卷，无法提交'}), 403
-        # 收卷分支同样执行服务端时长强校验（与正常分支一致，含 5 分钟宽限），
-        # 防止学生开考后长时间不交卷、收卷时趁机补交严重超时的答卷
-        if exam.duration:
+            current_app.logger.info(f"已收卷且学生未开始，拒绝提交: exam_id={exam_id}, student_id={student_id}")
+            return jsonify({'success': False, 'message': '练习已收卷，无法提交' if practice_mode else '考试已收卷，无法提交'}), 403
+        collected_at = exam_access.effective_collected_at(
+            exam, class_id)
+        if collected_at and (
+                datetime.now() - collected_at
+                > timedelta(seconds=COLLECT_SUBMIT_GRACE_SECONDS)):
+            current_app.logger.info(
+                f"收卷超过自动交卷窗口，拒绝提交: exam_id={exam_id}, "
+                f"student_id={student_id}, collected_at={collected_at}")
+            return jsonify({
+                'success': False,
+                'message': '练习已收卷，超过自动交卷时间，无法提交'
+                if practice_mode else '考试已收卷，超过自动交卷时间，无法提交'
+            }), 403
+        # 考试模式收卷分支同样执行服务端时长强校验（练习无时长限制）
+        if not practice_mode and exam.duration:
             elapsed = time.time() - attempt.start_time.timestamp()
             if elapsed > exam.duration * 60 + EXAM_SUBMIT_GRACE_SECONDS:
                 current_app.logger.info(
@@ -336,7 +358,7 @@ def submit_exam(exam_id):
                     f"elapsed={elapsed:.0f}s")
                 return jsonify({'success': False, 'message': '考试时间已到，无法提交'}), 403
         current_app.logger.info(f"收卷后接受在考学生提交: exam_id={exam_id}, student_id={student_id}")
-    elif exam.duration and attempt:
+    elif not practice_mode and exam.duration and attempt:
         # 服务端时长强校验（开考时间持久化于 exam_attempt 表，不依赖易失缓存）。
         # 超时后拒绝提交；前端倒计时以服务端开考时间为基准，到点自动提交通常
         # 恰好落在宽限内，避免误伤正常到点交卷（含刷新场景）。
@@ -800,6 +822,8 @@ def show_result(result_id):
                            python_files=python_files,
                            exam_total_score=exam_total_score,
                            show_solutions=show_solutions,
+                           exam_collected=exam_access.effective_collected(
+                               exam, result_class_id),
                            has_builtin_questions=any(
                                getattr(q, 'is_builtin', False)
                                for q in questions))

@@ -558,6 +558,12 @@
         
         <div class="d-flex justify-content-between mt-4 mb-5">
             <a href="{{ url_for('online_exam.exam') }}" class="btn btn-secondary">返回考试列表</a>
+            {% if exam and exam.exam_mode == 'practice' and not exam_collected %}
+            <a href="{{ url_for('online_exam.online_exam', exam_id=exam.id) }}"
+               class="btn btn-primary">
+                <i class="fas fa-rotate-right me-1"></i>再练一次
+            </a>
+            {% endif %}
         </div>
     </div>
 </div>

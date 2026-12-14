@@ -45,9 +45,14 @@
           <strong><i class="fas fa-file-lines me-1"></i>我的试卷</strong>
         </div>
         <div class="card-body">
-          <form method="post" action="{{ url_for('builtin_bank.teacher_builtin_bank_create_exam') }}" class="d-flex gap-2 mb-3">
+          <form method="post" action="{{ url_for('builtin_bank.teacher_builtin_bank_create_exam') }}" class="d-flex gap-1 mb-3 flex-wrap">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-            <input type="text" name="title" class="form-control form-control-sm" placeholder="试卷名（可留空）">
+            <input type="text" name="title" class="form-control form-control-sm" style="min-width:120px;flex:1" placeholder="试卷名（可留空）">
+            <select name="exam_mode" class="form-select form-select-sm" style="width:86px" title="用途">
+              <option value="exam">考试</option>
+              <option value="practice">练习</option>
+            </select>
+            <input type="number" name="duration" class="form-control form-control-sm" style="width:72px" min="1" value="60" title="考试时长（分钟）；练习忽略">
             <button class="btn btn-primary btn-sm text-nowrap"><i class="fas fa-plus me-1"></i>新建</button>
           </form>
           {% for exam in my_exams %}

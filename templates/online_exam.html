@@ -19,28 +19,38 @@
     <div class="alert alert-warning d-flex justify-content-between align-items-center">
         <div>
             <i class="fas fa-exclamation-triangle me-2"></i>
-            您已提交过此试卷{% if exam.allow_view_results %}，上次得分：<strong>{{ existing_result.total_score }}分</strong>{% else %}（成绩未公布）{% endif %}
+            {% if practice_mode %}上次练习{% else %}您已提交过此试卷{% endif %}{% if exam.allow_view_results %}，得分：<strong>{{ existing_result.total_score }}分</strong>{% else %}（成绩未公布）{% endif %}
             （{{ existing_result.submit_time.strftime('%Y-%m-%d %H:%M') if existing_result.submit_time else '-' }}）
         </div>
         <div>
             {% if exam.allow_view_results %}
             <a href="{{ url_for('online_exam.show_result', result_id=existing_result.id) }}" class="btn btn-outline-info btn-sm me-2">查看上次结果</a>
             {% endif %}
-            {% if exam_collected or not exam_released %}
+            {% if practice_mode %}
+              {% if exam_collected or not exam_released %}
+              <span class="badge bg-secondary">练习已关闭，无法继续</span>
+              {% else %}
+              <span class="badge bg-success">可继续练习</span>
+              {% endif %}
+            {% elif exam_collected or not exam_released %}
             <span class="badge bg-secondary">考试已关闭，无法重做</span>
             {% endif %}
         </div>
     </div>
     {% endif %}
 
-    {% if (exam_collected or not exam_released) and existing_result %}
+    {% if (exam_collected or not exam_released) and existing_result and not has_attempt %}
     {# 考试已关闭且有提交记录：不再显示试卷内容 #}
     {% else %}
     <div class="card mb-4">
         <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
             <span>考试信息</span>
             <div>
+                {% if practice_mode %}
+                <span class="badge bg-success">练习模式 · 可多次作答</span>
+                {% else %}
                 <span id="exam-timer" class="badge bg-danger"></span>
+                {% endif %}
             </div>
         </div>
         <div class="card-body">
@@ -931,6 +941,7 @@
         // 模板渲染的"已交卷"提示条 class 为 alert-warning（此前查询 .alert-info
         // 恒为 null → 已交卷页面仍启动倒计时/收卷轮询，多一份无效请求）
         const existingResult = document.querySelector('.alert-warning');
+        const practiceMode = {{ practice_mode|tojson }};
 
         // 提交按钮/确认弹窗绑定必须始终执行：重考场景（已交卷但考试未收卷）
         // 后端会同时渲染警告条与完整试卷表单，绑定若放进下方守卫会导致
@@ -951,12 +962,16 @@
             });
         }
 
-        if (!existingResult) {
-            // 仅未交卷时启动计时器与收卷轮询
+        if (!practiceMode && !existingResult) {
+            // 考试模式且未交卷：启动倒计时
             const durationMinutes = parseInt('{{ exam.duration|default(0) }}');
             if (durationMinutes > 0) {
                 startExamTimer();
             }
+        }
+        if ((practiceMode || !existingResult)
+                && document.getElementById('exam-form')) {
+            // 练习随时可被收卷；考试在考学生收卷后也需自动交卷
             startCollectionPolling();
         }
 

@@ -23,17 +23,20 @@
           <h5 class="card-title">{{ exam.name }}</h5>
           <p class="card-text text-muted small">
             {% if exam.subject %}<span class="badge bg-secondary me-1">{{ exam.subject.name }}</span>{% endif %}
+            {% if exam.exam_mode == 'practice' %}<span class="badge bg-info text-dark me-1">练习</span>{% endif %}
             创建时间：{{ exam.create_time.strftime('%Y-%m-%d %H:%M') }}
           </p>
           {% if exam_scores.get(exam.id) %}
           <div class="mb-2">
-            <span class="badge bg-info me-1">已考{{ exam_scores[exam.id].count }}次</span>
+            <span class="badge bg-info me-1">
+              {{ '已练习' if exam.exam_mode == 'practice' else '已考' }}{{ exam_scores[exam.id].count }}次
+            </span>
             {% if exam.allow_view_results %}<span class="badge bg-success">最高{{ exam_scores[exam.id].best }}分</span>{% endif %}
           </div>
           {% endif %}
           {% set _state = exam_states.get(exam.id, {}) %}
           {% if _state.get('collected') %}
-          <span class="badge bg-warning text-dark"><i class="fas fa-lock me-1"></i>已收卷</span>
+          <span class="badge bg-warning text-dark"><i class="fas fa-lock me-1"></i>{{ '已收练习' if exam.exam_mode == 'practice' else '已收卷' }}</span>
           {% elif not _state.get('released') %}
           <span class="badge bg-secondary"><i class="fas fa-clock me-1"></i>暂未开放</span>
           {% elif first_q_type_by_exam.get(exam.id) == 'link' %}
@@ -45,7 +48,10 @@
           {% endif %}
           {% else %}
           <a href="{{ url_for('online_exam.online_exam', exam_id=exam.id) }}" class="btn btn-primary btn-sm">
-            <i class="fas fa-play me-1"></i>进入测试
+            <i class="fas fa-play me-1"></i>
+            {% if exam.exam_mode == 'practice' %}
+              {{ '继续练习' if exam_scores.get(exam.id) else '开始练习' }}
+            {% else %}进入测试{% endif %}
           </a>
           {% endif %}
         </div>

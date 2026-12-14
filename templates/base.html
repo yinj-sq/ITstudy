@@ -83,11 +83,8 @@
               <li><a class="dropdown-item" href="/admin/it-bank"><i class="fas fa-microchip me-2"></i>信息科技题库</a></li>
               <li><a class="dropdown-item" href="/admin/tools/import-python-fill"><i class="fas fa-file-import me-2"></i>批量导入Python填空题</a></li>
               <li><a class="dropdown-item" href="/admin/grading"><i class="fas fa-check-double me-2"></i>批改中心</a></li>
+              <li><a class="dropdown-item" href="/admin/trends"><i class="fas fa-chart-line me-2"></i>成绩趋势</a></li>
               <li class="dropdown-divider"></li>
-              {# 导航菜单仅展示最近 20 张试卷，避免每次渲染全表扫描 #}
-              {% for exam in recent_exams %}
-              <li><a class="dropdown-item" href="/admin/trend/{{ exam.id }}"><i class="fas fa-chart-line me-2"></i>{{ exam.name }}</a></li>
-              {% endfor %}
             </ul>
           </li>
           <!-- 班级与考勤 -->
@@ -174,6 +171,7 @@
               <li><a class="dropdown-item" href="/teacher/resources"><i class="fas fa-tasks me-2"></i>活动管理</a></li>
               <li><a class="dropdown-item" href="/teacher/builtin-bank"><i class="fas fa-graduation-cap me-2"></i>高考数学</a></li>
               <li><a class="dropdown-item" href="/teacher/it-bank"><i class="fas fa-microchip me-2"></i>信息科技题库</a></li>
+              <li><a class="dropdown-item" href="/teacher/trends"><i class="fas fa-chart-line me-2"></i>成绩趋势</a></li>
               <li><a class="dropdown-item" href="/admin/homework"><i class="fas fa-clipboard-check me-2"></i>作业管理</a></li>
               <li><a class="dropdown-item" href="/admin/grading"><i class="fas fa-check-double me-2"></i>批改中心</a></li>
             </ul>

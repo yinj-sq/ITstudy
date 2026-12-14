@@ -141,9 +141,11 @@
                             </select>
                             <button type="submit" class="btn btn-sm btn-light">筛选</button>
                         </form>
+                        {% if can_delete_results %}
                         <button id="batchDeleteBtn" class="btn btn-sm btn-danger me-2" style="display: none;" onclick="confirmBatchDelete()">
                             <i class="fas fa-trash"></i> 批量删除
                         </button>
+                        {% endif %}
                         <button class="btn btn-sm btn-light" onclick='exportToExcel("studentScoresTable", "学生成绩-" + {{ exam.name|tojson }})'>
                             <i class="fas fa-download"></i> 导出Excel
                         </button>
@@ -181,12 +183,14 @@
                                 {% for detail in student_details %}
                                 <tr class="student-row">
                                     <td>
+                                        {% if can_delete_results %}
                                         <div class="form-check">
-                                            <input class="form-check-input student-checkbox" type="checkbox" 
-                                                   data-result-id="{{ detail.result_id }}" 
+                                            <input class="form-check-input student-checkbox" type="checkbox"
+                                                   data-result-id="{{ detail.result_id }}"
                                                    data-student-name="{{ detail.name }}"
                                                    onchange="updateBatchDeleteButton()">
                                         </div>
+                                        {% endif %}
                                     </td>
                                     <td>{{ detail.class }}</td>
                                     <td>{{ detail.name }}</td>
@@ -211,6 +215,7 @@
                                     {% endif %}
                                     {% endfor %}
                                     <td>
+                                        {% if can_delete_results %}
                                         <form method="post" action="{{ url_for('scores.delete_result', result_id=detail.result_id) }}"
                                               onsubmit='return confirm("确定要删除 " + {{ detail.name|tojson }} + " 的成绩吗？\n\n删除后该学生可以重新作答本试卷。");'
                                               style="display: inline;">
@@ -218,6 +223,7 @@
                                                 <i class="fas fa-trash"></i> 删除
                                             </button>
                                         </form>
+                                        {% endif %}
                                     </td>
                                 </tr>
                                 {% endfor %}

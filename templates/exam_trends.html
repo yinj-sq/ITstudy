@@ -1,0 +1,68 @@
+{% extends 'base.html' %}
+{% block title %}成绩趋势{% endblock %}
+{% block content %}
+<div class="container py-4">
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <div>
+      <h2 class="mb-1"><i class="fas fa-chart-line text-primary me-2"></i>成绩趋势</h2>
+      <div class="small text-muted">
+        {% if is_admin %}全部试卷{% else %}我创建的试卷 + 被学科授权的共享试卷{% endif %}；
+        点击试卷展开查看分析。
+      </div>
+    </div>
+  </div>
+
+  {% if exams %}
+  <div class="accordion" id="trendAccordion">
+    {% for exam in exams %}
+    {% set st = stats.get(exam.id, {}) %}
+    <div class="accordion-item mb-2">
+      <h2 class="accordion-header" id="heading{{ exam.id }}">
+        <button class="accordion-button collapsed" type="button"
+                data-bs-toggle="collapse" data-bs-target="#collapse{{ exam.id }}"
+                aria-expanded="false" aria-controls="collapse{{ exam.id }}">
+          <span class="fw-semibold">{{ exam.name }}</span>
+          {% if exam.exam_mode == 'practice' %}
+          <span class="badge bg-info text-dark ms-2">练习</span>
+          {% else %}
+          <span class="badge bg-secondary ms-2">考试</span>
+          {% endif %}
+          {% if exam.subject %}
+          <span class="badge bg-light text-dark border ms-2">{{ exam.subject.name }}</span>
+          {% endif %}
+        </button>
+      </h2>
+      <div id="collapse{{ exam.id }}" class="accordion-collapse collapse"
+           aria-labelledby="heading{{ exam.id }}" data-bs-parent="#trendAccordion">
+        <div class="accordion-body">
+          <div class="row g-2 small text-muted mb-2">
+            <div class="col-md-4">
+              <i class="fas fa-user me-1"></i>归属：
+              {% if exam.teacher_id %}
+                {{ teacher_names.get(exam.teacher_id, '教师') }}
+              {% else %}
+                管理员共享
+              {% endif %}
+            </div>
+            <div class="col-md-4">
+              <i class="fas fa-chart-simple me-1"></i>成绩记录：{{ st.get('count', 0) }} 条
+            </div>
+            <div class="col-md-4">
+              <i class="fas fa-clock me-1"></i>最近提交：
+              {{ st.get('latest').strftime('%Y-%m-%d %H:%M') if st.get('latest') else '—' }}
+            </div>
+          </div>
+          <a class="btn btn-primary btn-sm rounded-pill"
+             href="{{ url_for('scores.admin_trend', exam_id=exam.id) }}">
+            <i class="fas fa-chart-line me-1"></i>查看{{ '练习' if exam.exam_mode == 'practice' else '' }}趋势分析
+          </a>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="alert alert-info">暂无可见的试卷。请先创建或组卷。</div>
+  {% endif %}
+</div>
+{% endblock %}
