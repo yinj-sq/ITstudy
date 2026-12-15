@@ -317,6 +317,113 @@ def intro_plugin_label_for_endpoint(endpoint):
     return None
 
 
+# ── 休眠插件识别（目录已移除但 DB 仍有种子资源）────────────────
+
+KNOWN_REGISTRY_KEY = 'intro_plugins_registry'
+# 插件化之前版本内置的初识化学：升级后即使目录尚未迁入 Introduction/，
+# 也要把残留资源识别为插件管理，避免它在学习资源里继续显示。
+_LEGACY_INTRO_PLUGINS = {
+    'chem_intro': {
+        'id': 'chemistry', 'title': '初识化学', 'subject': '化学',
+        'url_prefix': '/chem-intro/',
+    },
+}
+
+
+def _read_known_registry():
+    from app.models import SystemConfig
+    stored = {}
+    try:
+        raw = SystemConfig.get(KNOWN_REGISTRY_KEY)
+        loaded = json.loads(raw) if raw else {}
+        if isinstance(loaded, dict):
+            stored = {str(k): v for k, v in loaded.items()
+                      if isinstance(v, dict)}
+    except Exception:
+        stored = {}
+    for key, info in _LEGACY_INTRO_PLUGINS.items():
+        stored.setdefault(key, dict(info))
+    for plugin in get_intro_plugins():
+        stored[plugin.builtin_key] = {
+            'id': plugin.id, 'title': plugin.title,
+            'subject': plugin.subject, 'url_prefix': plugin.url_prefix,
+        }
+    return stored
+
+
+def refresh_known_intro_registry():
+    """启动种子阶段同步插件登记表（只增不删，供插件移除后识别休眠资源）。"""
+    from flask import current_app
+    from app.extensions import db
+    from app.models import SystemConfig
+    data = _read_known_registry()
+    serialized = json.dumps(data, ensure_ascii=False, sort_keys=True)
+    try:
+        if SystemConfig.get(KNOWN_REGISTRY_KEY) != serialized:
+            SystemConfig.set(KNOWN_REGISTRY_KEY, serialized)
+            db.session.commit()
+    except Exception:
+        db.session.rollback()
+    current_app.extensions['intro_plugin_known'] = data
+    return data
+
+
+def known_intro_plugins():
+    try:
+        from flask import current_app
+        known = current_app.extensions.get('intro_plugin_known')
+        if known is not None:
+            return known
+    except RuntimeError:
+        pass
+    try:
+        return _read_known_registry()
+    except Exception:
+        return dict(_LEGACY_INTRO_PLUGINS)
+
+
+def is_dormant_intro_plugin_resource(res):
+    """资源由学习资源插件管理，但对应插件当前未检测到。"""
+    if res is None or not getattr(res, 'is_builtin', False):
+        return False
+    key = getattr(res, 'builtin_key', None) or ''
+    url = getattr(res, 'url', None) or ''
+    if key and plugin_for_builtin_key(key):
+        return False
+    for plugin in get_intro_plugins():
+        if url and _path_under(url, plugin.url_prefix):
+            return False
+    known = known_intro_plugins()
+    if key and key in known:
+        return True
+    if url:
+        for info in known.values():
+            prefix = info.get('url_prefix') or ''
+            if prefix and _path_under(url, prefix):
+                return True
+    return False
+
+
+def dormant_intro_subject_names():
+    """未安装插件专属的学科名（用于从学科侧栏隐藏空分类）。"""
+    known = known_intro_plugins()
+    active = get_intro_plugins()
+    active_keys = {p.builtin_key for p in active}
+    active_prefixes = [p.url_prefix for p in active]
+    names = set()
+    for key, info in known.items():
+        if key in active_keys:
+            continue
+        prefix = info.get('url_prefix') or ''
+        if any(prefix and (_path_under(prefix, ap) or _path_under(ap, prefix))
+               for ap in active_prefixes):
+            continue
+        subject = info.get('subject')
+        if subject:
+            names.add(subject)
+    return names
+
+
 # ── 内置资源种子 ──────────────────────────────────────────────
 
 def _suppressed(key):
@@ -395,9 +502,20 @@ def ensure_intro_plugin_resource(plugin):
 
 
 def ensure_intro_plugin_resources():
+    try:
+        refresh_known_intro_registry()
+    except Exception:
+        _log.warning('学习资源插件登记表刷新失败', exc_info=True)
     total = 0
     for plugin in get_intro_plugins():
         total += ensure_intro_plugin_resource(plugin)
+    # 插件目录增删后重启：清掉可能持久化的学习资源列表缓存，避免休眠插件
+    # 资源残留到缓存 TTL 结束。
+    try:
+        from app.blueprints.resources import _invalidate_study_caches
+        _invalidate_study_caches()
+    except Exception:
+        pass
     return total
 
 
@@ -495,7 +613,7 @@ _BACK_LINK = (
     '<a id="introBack" href="/" target="_top" rel="noopener" '
     'title="返回 ITstudy 平台（按当前身份进入）">← 返回 ITstudy</a>'
 )
-_AI_TAG = f'<script src="{AI_SCRIPT}" defer></script>'
+_AI_TAG = f'<script src="{AI_SCRIPT}"></script>'
 _COPYRIGHT_TEXT = (
     '© 2025-2026 YINJUN 版权所有 · 允许教学与个人学习使用 · '
     '商业用途请联系权利人 YINJUN（188878477@qq.com）获得授权')
@@ -588,7 +706,14 @@ def _inject_assistant(text, fixed=False):
     """加载平台 AI 助手、返回入口，并注入 YINJUN 版权声明。"""
     extra = ''
     if 'intro-ai.js' not in text:
-        extra += _AI_TAG + '\n'
+        # AI 入口注入到 <head> 起始处同步执行：必须早于页面内联脚本
+        # （离线 SPA 会覆盖 window.fetch，先执行才能保存原生 fetch）。
+        head = re.search(r'<head\b[^>]*>', text, re.IGNORECASE)
+        if head:
+            idx = head.end()
+            text = text[:idx] + '\n' + _AI_TAG + text[idx:]
+        else:
+            text = _AI_TAG + '\n' + text
     if 'introBack' not in text:
         extra += _BACK_LINK + '\n'
     if 'ITSTUDY_COPYRIGHT' not in text:

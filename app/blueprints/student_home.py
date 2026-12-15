@@ -118,9 +118,11 @@ def student_home():
             TeachingSession.start_time.desc()).first()
         if student.class_id else None)
     active_resource = None
+    from app.services.intro_plugins import is_dormant_intro_plugin_resource
     if current_teaching:
         candidate = db.session.get(Resource, current_teaching.resource_id)
-        if candidate and student_can_access_resource(candidate, student):
+        if (candidate and not is_dormant_intro_plugin_resource(candidate)
+                and student_can_access_resource(candidate, student)):
             active_resource = candidate
 
     # ── 今日作业/测试/活动/问卷 ──
@@ -150,6 +152,8 @@ def student_home():
         Exam.create_time.desc()).all()
 
     scoped_resources = student_classroom_scoped_resources(student.class_id)
+    scoped_resources = [r for r in scoped_resources
+                        if not is_dormant_intro_plugin_resource(r)]
     scoped_ids = [r.id for r in scoped_resources]
     activities = (LearningActivity.query.filter(
         LearningActivity.resource_id.in_(scoped_ids),
@@ -290,6 +294,7 @@ def student_home():
     if last_session:
         last_res = db.session.get(Resource, last_session.resource_id)
         if (last_res and last_res is not active_resource
+                and not is_dormant_intro_plugin_resource(last_res)
                 and student_can_access_resource(last_res, student)):
             continue_item = {
                 'title': last_res.title,

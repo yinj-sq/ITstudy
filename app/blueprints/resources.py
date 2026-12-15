@@ -422,6 +422,9 @@ def _build_study_resource_data(resources_list, include_files=True):
     - 活动批量加载（IN 查询），消除逐资源 N+1
     - 文件清单按目录独立缓存（TTL 300s），避免每次重建 os.walk 整个上传目录
     """
+    from app.services.intro_plugins import is_dormant_intro_plugin_resource
+    resources_list = [r for r in resources_list
+                      if not is_dormant_intro_plugin_resource(r)]
     res_ids = [r.id for r in resources_list]
     activities_map = {}
     surveys_map = {}
@@ -720,6 +723,9 @@ def teacher_resource_library():
             teacher_id, is_admin=False, mode=mode, classroom=True).order_by(
                 Resource.id.desc()).all()
         resources += [r for r in classroom_visible if r.id not in seen_ids]
+    from app.services.intro_plugins import is_dormant_intro_plugin_resource
+    resources = [r for r in resources
+                 if not is_dormant_intro_plugin_resource(r)]
     can_edit = {r.id: teacher_can_edit(r, teacher_id, is_admin) for r in resources}
     share_counts = {r.id: len(r.shared_teachers or []) for r in resources}
     activity_counts = {}
@@ -1749,6 +1755,14 @@ def study():
         key = str(rd['res'].get('subject_id') or 'none')
         subject_counts[key] = subject_counts.get(key, 0) + 1
 
+    from app.services.intro_plugins import dormant_intro_subject_names
+    dormant_subjects = dormant_intro_subject_names()
+    if dormant_subjects:
+        subjects_list = [
+            s for s in subjects_list
+            if not (s.name in dormant_subjects
+                    and not subject_counts.get(str(s.id)))]
+
     grouped = {}  # subject_id -> {subject, resources: []}
     grouped[None] = {'subject': None, 'resources': []}
     for s in subjects_list:
@@ -2026,6 +2040,9 @@ def _lesson_resource_accessible(res, is_teacher):
     学生按「任课教师范围 + 公开/内置」；教师按可见/课堂授权。管理员恒真。
     与 study_lesson 原内联判断保持同一口径，供条目文件路由复用。
     """
+    from app.services.intro_plugins import is_dormant_intro_plugin_resource
+    if is_dormant_intro_plugin_resource(res):
+        return False
     if not is_teacher:
         sid = session.get('student_id')
         if sid:
@@ -2253,9 +2270,12 @@ def study_lesson(resource_id):
         abort(404)
     # Introduction 学习资源插件是带自有标题栏/导航的独立子站：直接跳到
     # 独立页面，不再套平台的课堂页外壳（学生/教师看到的都是资源原貌）。
+    from app.services.intro_plugins import is_dormant_intro_plugin_resource
     from app.services.intro_plugins import plugin_for_resource
     if plugin_for_resource(res) and res.url:
         return redirect(res.url)
+    if is_dormant_intro_plugin_resource(res):
+        abort(404)
     is_teacher = bool(session.get('is_admin') or session.get('is_teacher'))
     classroom_mode = request.args.get('mode') == 'classroom' and is_teacher
     # 未登录：与 /study 一致受课件公开开关约束

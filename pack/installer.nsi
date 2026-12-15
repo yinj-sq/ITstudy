@@ -1,11 +1,11 @@
 ; ============================================================
-; ITstudy v6.2.4 安装脚本 (NSIS)
+; ITstudy v6.2.5 安装脚本 (NSIS)
 ; 版权所有 (C) 2025-2026 YINJUN
 ; 仅供个人使用，不得商用
 ; ============================================================
 
 !define PRODUCT_NAME "ITstudy"
-!define PRODUCT_VERSION "6.2.4"
+!define PRODUCT_VERSION "6.2.5"
 !define PRODUCT_PUBLISHER "YINJUN"
 !define PRODUCT_DIR_REGKEY "Software\Microsoft\Windows\CurrentVersion\App Paths\ITstudy"
 !define PRODUCT_UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}"
@@ -35,11 +35,11 @@ ShowUnInstDetails show
 RequestExecutionLevel admin
 
 ; ── 文件版本资源（Setup.exe 属性可见）──
-VIProductVersion "6.2.4.0"
+VIProductVersion "6.2.5.0"
 VIAddVersionKey /LANG=2052 "ProductName" "ITstudy"
 VIAddVersionKey /LANG=2052 "FileDescription" "ITstudy 学科教学及测试平台安装程序"
-VIAddVersionKey /LANG=2052 "FileVersion" "6.2.4"
-VIAddVersionKey /LANG=2052 "ProductVersion" "6.2.4"
+VIAddVersionKey /LANG=2052 "FileVersion" "6.2.5"
+VIAddVersionKey /LANG=2052 "ProductVersion" "6.2.5"
 VIAddVersionKey /LANG=2052 "CompanyName" "YINJUN"
 VIAddVersionKey /LANG=2052 "LegalCopyright" "Copyright (C) 2025-2026 YINJUN"
 
@@ -118,7 +118,7 @@ Function .onInit
     StrCpy $PG_PASS "@@"
 
     ; 命令行覆盖：/PGHOST= /PGPORT= /PGNAME= /PGUSER= /PGPASS=
-    ; 例：ITstudy-v6.2.4-Setup.exe /S /PGNAME=itstudy_x /PGPASS=secret
+    ; 例：ITstudy-v6.2.5-Setup.exe /S /PGNAME=itstudy_x /PGPASS=secret
     ; （值不能含空格；密码含空格/等号时请在页面上手工填写）
     ${GetOptions} $CMDLINE "/PGHOST=" $R0
     ${IfNot} ${Errors}
@@ -422,7 +422,8 @@ Section "MainSection" SEC01
     File /r "..\frontend\*.*"
     ; 学习资源插件（初识物理/化学/生物/地理）改为单独分发，安装包不再内置；
     ; 插件放入 $INSTDIR\Introduction\<插件目录>（含 plugin.json）后重启服务即生效。
-    ; 旧版本曾把初识化学放在安装根目录 Introduction-Chemistry\，升级时清理旧路径。
+    ; 覆盖安装保护：不删除 $INSTDIR\Introduction\ 及其中插件目录，避免损毁用户插件数据；
+    ; 仅清理旧版遗留在安装根目录的 Introduction-Chemistry\（位于 Introduction\ 之外）。
     RMDir /r "$INSTDIR\Introduction-Chemistry"
     ; 三套信息科技内置资源：预置到 uploads，应用首次启动按实际资源 ID 注入采集器。
     ; 排除 tiku：题库源文档（中文文件名会触发 NSIS 编码失败）不随包分发，

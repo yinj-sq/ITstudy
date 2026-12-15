@@ -54,8 +54,10 @@ def _write_plugin(root, folder, manifest):
     (directory / 'plugin.json').write_text(
         json.dumps(manifest, ensure_ascii=False), encoding='utf-8')
     (directory / 'index.html').write_text(
-        f'<!doctype html><title>{manifest["title"]}</title>'
-        f'<h1>{manifest["title"]}</h1>', encoding='utf-8')
+        f'<!doctype html><html><head><title>{manifest["title"]}</title></head>'
+        f'<body><h1>{manifest["title"]}</h1>'
+        f'<script>window.pageInlineScript=1;</script></body></html>',
+        encoding='utf-8')
     return directory
 
 
@@ -279,6 +281,9 @@ def test_plugin_pages_get_ai_assistant_and_back_link(app):
         assert 'href="/"' in body
         assert 'ITSTUDY_COPYRIGHT' in body
         assert 'YINJUN' in body
+        # AI 入口必须先于页面内联脚本执行（原生 fetch 需早于页面覆盖）
+        assert 'intro-ai.js' in body[:body.index('window.pageInlineScript')]
+        assert body.index('/static/js/intro-ai.js') < body.index('</head>')
         assert admin.get(prefix + 'assets/app.js').status_code == 200
 
 
@@ -331,3 +336,15 @@ def test_plugin_routes_require_login_and_resist_traversal(app):
     assert admin.get('/physics-intro/%2e%2e%2fplugin.json').status_code == 404
     missing = admin.get('/physics-intro/no-such-file.html')
     assert missing.status_code == 404
+
+
+def test_ai_chat_skips_page_chrome_and_uses_native_fetch():
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    chat_js = open(os.path.join(root, 'static', 'js', 'ai-chat.js'),
+                   encoding='utf-8').read()
+    assert "PAGE_CHROME_SELECTOR" in chat_js
+    assert "__ITSTUDY_NATIVE_FETCH__" in chat_js
+    assert "document.querySelector('main')||document.querySelector('.container')" not in chat_js
+    intro_js = open(os.path.join(root, 'static', 'js', 'intro-ai.js'),
+                    encoding='utf-8').read()
+    assert "__ITSTUDY_NATIVE_FETCH__" in intro_js

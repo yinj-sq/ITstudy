@@ -63,7 +63,7 @@
     chatState.initialized=true;
     chatState.skills=readStoredSkills();
 
-    fetch('/api/ai/status').then(function(r){return r.json();}).then(function(data){
+    aiFetch('/api/ai/status').then(function(r){return r.json();}).then(function(data){
       if(!data.enabled||!data.logged_in) return;
       chatState.pageContextDefault=data.page_context_default!==false;
       chatState.usePageContext=chatState.pageContextDefault;
@@ -619,7 +619,7 @@
 
   function toggleStudentPageOnly(){
     var next=!chatState.studentPageOnly;
-    fetch('/teacher/ai/page-only',{method:'POST',headers:jsonHeaders(),
+    aiFetch('/teacher/ai/page-only',{method:'POST',headers:jsonHeaders(),
       body:JSON.stringify({enabled:next})})
       .then(function(r){ return r.json(); })
       .then(function(d){
@@ -707,7 +707,7 @@
       var headers={};
       var token=getCsrfToken();
       if(token) headers['X-CSRFToken']=token;
-      fetch('/api/ai/deepseek/files',{method:'POST',headers:headers,body:fd,credentials:'same-origin'})
+      aiFetch('/api/ai/deepseek/files',{method:'POST',headers:headers,body:fd,credentials:'same-origin'})
         .then(function(response){
           return response.json().catch(function(){return {};}).then(function(j){
             if(!response.ok||!j.success) throw new Error(j.message||('文件上传失败（HTTP '+response.status+'）'));
@@ -758,7 +758,7 @@
     var token=getCsrfToken();
     if(token) headers['X-CSRFToken']=token;
     function done(){ if(btn){ btn.disabled=false; } setMicRecording(false); }
-    fetch('/api/ai/deepseek/asr',{method:'POST',headers:headers,body:fd,credentials:'same-origin'})
+    aiFetch('/api/ai/deepseek/asr',{method:'POST',headers:headers,body:fd,credentials:'same-origin'})
       .then(function(response){
         return response.json().catch(function(){return {};}).then(function(j){
           if(!response.ok||!j.success) throw new Error(j.message||('语音识别失败（HTTP '+response.status+'）'));
@@ -896,7 +896,7 @@
     var text=messagePlainText(bubble);
     if(!text) return;
     stopTts();
-    fetch('/api/ai/deepseek/tts',{
+    aiFetch('/api/ai/deepseek/tts',{
       method:'POST',headers:jsonHeaders(),
       body:JSON.stringify({text:text,voice_id:chatState.voiceId})
     }).then(function(response){
@@ -972,6 +972,10 @@
   // 课件嵌在 iframe 里：独立资源页 #mainFrame/#resourceFrame，课堂页按当前
   // 展示的 #docFrame/#linkFrame/#pptistFrame（此前课堂页只取到外壳文字）
   var CONTENT_FRAMES=['#mainFrame','#resourceFrame','#docFrame','#linkFrame','#pptistFrame'];
+  var PAGE_CHROME_SELECTOR='nav,header,footer,.navbar,.admin-bar,.lesson-topbar,.lesson-sidebar,.lesson-toolbar,.ai-chat-panel,#aiChatPanel,#aiFab,.ai-fab-lazy,#introAiFab,#introBack,#itstudy-copyright,.modal';
+  function isPageChrome(el){
+    return !!(el&&el.closest&&el.closest(PAGE_CHROME_SELECTOR));
+  }
   function getPageContent(){
     var content='';
     for(var i=0;i<CONTENT_FRAMES.length&&!content;i++){
@@ -981,10 +985,36 @@
       catch(e){ content=''; }   // 跨源课件读不到，回退主页面文字
     }
     if(!content){
-      var main=document.querySelector('main')||document.querySelector('.container')||document.body;
-      content=main.innerText||'';
+      var root=null;
+      var main=document.querySelector('main');
+      if(main&&!isPageChrome(main)) root=main;
+      if(!root){
+        // 平台页面普遍没有 <main>，正文包在 base.html 的内容 .container 里；
+        // 不能直接用 querySelector('.container')——会命中外层导航栏的 .container，
+        // 只拿到 52 字导航壳子（AI 反馈“只看得到界面壳子”）。
+        var boxes=document.querySelectorAll('.container,.container-fluid,.container-sm,.container-md,.container-lg,.container-xl,.container-xxl');
+        for(var j=0;j<boxes.length;j++){
+          if(!isPageChrome(boxes[j])){ root=boxes[j]; break; }
+        }
+      }
+      if(!root) root=document.body;
+      content=(root.innerText||'').trim();
+      // 链接图谱/3D 实验等页面 <main> 可能只包住画布壳子，正文与目录在
+      // 页面其它可见区域：取到的文字过短时退回整页可见文字。
+      if(content.length<200){
+        var bodyText=(document.body.innerText||'').trim();
+        if(bodyText.length>content.length) content=bodyText;
+      }
     }
     return content.trim().substring(0,3000);
+  }
+
+  // 离线子站（如 3D 实验室）会用假实现覆盖 window.fetch 来屏蔽外网请求，
+  // 注入的 intro-ai.js 已提前保存原生 fetch；平台 AI 接口统一走原生实现。
+  function aiFetch(url,opts){
+    var native=window.__ITSTUDY_NATIVE_FETCH__;
+    if(typeof native==='function') return native(url,opts);
+    return window.fetch(url,opts);
   }
 
   function getPageImages(){
@@ -1255,7 +1285,7 @@
       },50);
     }
 
-    fetch('/api/ai/chat/stream',{
+    aiFetch('/api/ai/chat/stream',{
       method:'POST',
       headers:jsonHeaders(),
       body:JSON.stringify({
@@ -1407,7 +1437,7 @@
 
     var pageContent=getPageContent();
 
-    fetch('/api/ai/chat/stream',{
+    aiFetch('/api/ai/chat/stream',{
       method:'POST',
       headers:jsonHeaders(),
       body:JSON.stringify({
@@ -1526,7 +1556,7 @@
 
     var pageContent=getPageContent();
 
-    fetch('/api/ai/chat',{
+    aiFetch('/api/ai/chat',{
       method:'POST',
       headers:jsonHeaders(),
       body:JSON.stringify({
@@ -1594,7 +1624,7 @@
     if(!opts.reuseUser) addMessage('user',prompt);
     addLoadingMessage();
 
-    fetch('/api/ai/image',{
+    aiFetch('/api/ai/image',{
       method:'POST', headers:jsonHeaders(),
       body:JSON.stringify({
         message:prompt, session_id:chatState.sessionId,
@@ -1678,7 +1708,7 @@
 
   /* ──── 模型加载 ──── */
   function loadModels(){
-    fetch('/api/ai/models').then(function(r){return r.json();}).then(function(data){
+    aiFetch('/api/ai/models').then(function(r){return r.json();}).then(function(data){
       if(!data.success||!data.models||!data.models.length) return;
       chatState.models=data.models;
       var sel=document.getElementById('aiModelSelect'); if(!sel) return;
@@ -1709,7 +1739,7 @@
   function clearChat(){
     if(chatState.sending) return;
     if(!chatState.sessionId){ newChat(); return; }
-    fetch('/api/ai/clear_session',{
+    aiFetch('/api/ai/clear_session',{
       method:'POST', headers:jsonHeaders(),
       body:JSON.stringify({session_id:chatState.sessionId})
     }).then(function(r){return r.json();}).then(function(data){
@@ -1727,7 +1757,7 @@
   }
 
   function loadSessions(){
-    fetch('/api/ai/sessions').then(function(r){return r.json();}).then(function(data){
+    aiFetch('/api/ai/sessions').then(function(r){return r.json();}).then(function(data){
       var list=document.getElementById('aiSessionList');
       if(!data.success||!data.sessions||data.sessions.length===0){
         list.innerHTML='<div class="ai-session-empty">暂无历史会话</div>'; return;
@@ -1758,7 +1788,7 @@
     var msgDiv=document.getElementById('aiMessages');
     msgDiv.innerHTML='<div class="ai-loading-center">正在思考...</div>';
 
-    fetch('/api/ai/history?session_id='+encodeURIComponent(sid)).then(function(r){return r.json();}).then(function(data){
+    aiFetch('/api/ai/history?session_id='+encodeURIComponent(sid)).then(function(r){return r.json();}).then(function(data){
       msgDiv.innerHTML='';
       if(data.success&&data.messages){
         var lastUser='';
@@ -1775,7 +1805,7 @@
 
   function deleteSession(sid){
     if(!confirm('确定删除该会话？')) return;
-    fetch('/api/ai/clear_session',{
+    aiFetch('/api/ai/clear_session',{
       method:'POST', headers:jsonHeaders(),
       body:JSON.stringify({session_id:sid})
     }).then(function(r){return r.json();}).then(function(data){

@@ -42,3 +42,13 @@ def test_uninstall_removes_bundled_resource_dirs_in_both_branches():
     for rel in ('Introduction', 'Introduction-Chemistry', 'builtin-gaokao',
                 'builtin-it-tiku'):
         assert f'RMDir /r "$INSTDIR\\{rel}"' in prog
+
+
+def test_overwrite_install_does_not_delete_plugin_dirs():
+    """覆盖安装不得删除 Introduction\\ 下的插件目录，避免损毁用户插件数据；
+    仅清理旧版遗留在安装根目录的 Introduction-Chemistry\\。"""
+    src = NSI.read_text(encoding='utf-8')
+    main = src[src.index('Section "MainSection"'):src.index('Section -AdditionalIcons')]
+    assert 'RMDir /r "$INSTDIR\\Introduction"' not in main
+    assert 'RMDir /r "$INSTDIR\\Introduction\\' not in main
+    assert 'RMDir /r "$INSTDIR\\Introduction-Chemistry"' in main

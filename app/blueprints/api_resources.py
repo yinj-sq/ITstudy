@@ -43,12 +43,15 @@ def get_resources():
     from flask import session as _sess
     is_admin = bool(_sess.get('is_admin'))
     is_teacher = bool(_sess.get('is_teacher'))
+    from app.services.intro_plugins import is_dormant_intro_plugin_resource
     if is_teacher and not is_admin:
         from app.services.resource_access import teacher_visible_resources
         resources = teacher_visible_resources(
             _sess.get('teacher_id'), is_admin=False,
             mode=_sess.get('teacher_mode') or 'edit', classroom=True
         ).order_by(Resource.id).all()
+        resources = [r for r in resources
+                     if not is_dormant_intro_plugin_resource(r)]
         return jsonify({'success': True, 'data': [
             {'id': r.id, 'title': r.title, 'url': r.url} for r in resources],
             'message': 'ok'})
@@ -67,8 +70,10 @@ def get_resources():
             if cached_scope is not None:
                 return jsonify(cached_scope)
             # 学生仅可见：任课教师范围 + 公开/内置
-            scoped = student_classroom_scoped_resources(
-                student.class_id if student else None)
+            scoped = [
+                r for r in student_classroom_scoped_resources(
+                    student.class_id if student else None)
+                if not is_dormant_intro_plugin_resource(r)]
             result = {
                 'success': True,
                 'data': [{'id': r.id, 'title': r.title, 'url': r.url}
@@ -85,6 +90,8 @@ def get_resources():
     if not is_admin_or_teacher:
         query = query.filter(Resource.show_in_student.is_(True))
     resources = query.all()
+    resources = [r for r in resources
+                 if not is_dormant_intro_plugin_resource(r)]
     data = [{'id': r.id, 'title': r.title, 'url': r.url} for r in resources]
     result = {'success': True, 'data': data, 'message': 'ok'}
     cache.set(cache_key, result, timeout=120)

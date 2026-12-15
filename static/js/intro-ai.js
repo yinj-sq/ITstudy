@@ -1,6 +1,14 @@
 /* 初识系列子站：按需加载平台 AI 助手（懒加载，未启用时不出现按钮）。 */
 (function () {
   'use strict';
+  // 必须在页面自身脚本之前执行（服务端把本脚本注入 <head> 起始处）：
+  // 离线子站会覆盖 window.fetch 屏蔽外网请求，这里先保存原生实现供
+  // 平台 AI 接口（/api/ai/*）使用。
+  var nativeFetch = (typeof window.fetch === 'function')
+    ? window.fetch.bind(window) : null;
+  if (nativeFetch && !window.__ITSTUDY_NATIVE_FETCH__) {
+    window.__ITSTUDY_NATIVE_FETCH__ = nativeFetch;
+  }
   if (window.__ITSTUDY_INTRO_AI_LOADER__) return;
   window.__ITSTUDY_INTRO_AI_LOADER__ = true;
 
@@ -92,11 +100,21 @@
     document.head.appendChild(style);
   }
 
-  fetch('/api/ai/status', { credentials: 'same-origin' })
-    .then(function (r) { return r.json(); })
-    .then(function (d) {
-      if (!d || !d.enabled || !d.logged_in) return;
-      createLauncher();
-    })
-    .catch(function () {});
+  function boot() {
+    var doFetch = window.__ITSTUDY_NATIVE_FETCH__ || window.fetch;
+    if (typeof doFetch !== 'function') return;
+    doFetch('/api/ai/status', { credentials: 'same-origin' })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!d || !d.enabled || !d.logged_in) return;
+        createLauncher();
+      })
+      .catch(function () {});
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', boot);
+  } else {
+    boot();
+  }
 })();
