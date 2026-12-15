@@ -1,10 +1,10 @@
-# ITstudy V6.2.3 · 学科教学及测试平台
+# ITstudy V6.2.4 · 学科教学及测试平台
 
 > **一句话介绍**：ITstudy 是一个装在**学校机房或局域网**里的教学平台。
 > 老师用浏览器上传资料、布置作业、组织考试；学生用浏览器学习、答题、交作业；
 > 管理员用浏览器建班级、管账号、看数据。**老师和学生都不用安装任何软件。**
 
-当前版本：`V6.2.3` ｜ 适用场景：学校机房、校园局域网、单机试用
+当前版本：`V6.2.4` ｜ 适用场景：学校机房、校园局域网、单机试用
 版权：Copyright (C) 2025-2026 YINJUN，仅供个人学习使用，不得商用；商用请联系 188878477@qq.com。
 
 ---
@@ -227,7 +227,7 @@ pg_isready -h localhost -p 5432
 
 **这一步在干嘛**：双击一个 exe，按向导点“下一步”，装完自动把服务跑起来。
 
-1. 双击 `ITstudy-v6.2.3-Setup.exe`。
+1. 双击 `ITstudy-v6.2.4-Setup.exe`。
 2. 按向导依次完成：欢迎 → 环境检测 → 同意许可 → 选择安装目录
    → **填写数据库连接信息**（就是 3.2 记下的 5 项）。
 3. 等待安装程序复制文件、创建虚拟环境、安装依赖（第一次较慢，需要联网）。
@@ -236,7 +236,7 @@ pg_isready -h localhost -p 5432
 
 > **安装给很多台机器**：安装包支持静默安装：
 > ```powershell
-> ITstudy-v6.2.3-Setup.exe /S /PGNAME=itstudy /PGPASS=你的数据库密码
+> ITstudy-v6.2.4-Setup.exe /S /PGNAME=itstudy /PGPASS=你的数据库密码
 > ```
 > 更多封装细节见 [pack/封装说明.md](pack/封装说明.md)。
 
@@ -655,8 +655,8 @@ venv\Scripts\python -m ruff check app tests tools
 | 版本变化、审查修复、功能升级历史 | [docs/审查与升级记录.md](docs/审查与升级记录.md) |
 | 自己重新打安装包 | [pack/封装说明.md](pack/封装说明.md) |
 
-- 当前 Windows 安装包：[ITstudy-v6.2.3-Setup.exe](pack/ITstudy-v6.2.3-Setup.exe)；
-  [SHA256 校验文件](pack/ITstudy-v6.2.3-Setup.exe.sha256)。
+- 当前 Windows 安装包：[ITstudy-v6.2.4-Setup.exe](pack/ITstudy-v6.2.4-Setup.exe)；
+  [SHA256 校验文件](pack/ITstudy-v6.2.4-Setup.exe.sha256)。
 - 详细升级历史、审查修复记录、测试结果：见
   [docs/审查与升级记录.md](docs/审查与升级记录.md)。
 - Copyright (C) 2025-2026 YINJUN。仅供个人学习使用，不得商用；商用请联系 188878477@qq.com。
