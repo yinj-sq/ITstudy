@@ -75,6 +75,9 @@ services:
       - app_question_img:/app/static/question_img  # 题目图片
       - app_data:/app/data
       - app_logs:/app/logs
+      # 学习资源插件（初识物理/化学/生物/地理）：镜像不含子站，按卷挂载后重启生效；
+      # 目录下每个含 plugin.json 的插件会被启动扫描自动注册并加入「学习资源」二级导航。
+      - ./Introduction:/app/Introduction:ro
     restart: unless-stopped
     stop_grace_period: 30s                   # 给 Waitress 收尾/关闭连接留时间
     deploy:

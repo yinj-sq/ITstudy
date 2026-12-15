@@ -1,8 +1,8 @@
-/* 初识化学子站：按需加载平台 AI 助手（懒加载，未启用时不出现按钮）。 */
+/* 初识系列子站：按需加载平台 AI 助手（懒加载，未启用时不出现按钮）。 */
 (function () {
   'use strict';
-  if (window.__CHEM_INTRO_AI_LOADER__) return;
-  window.__CHEM_INTRO_AI_LOADER__ = true;
+  if (window.__ITSTUDY_INTRO_AI_LOADER__) return;
+  window.__ITSTUDY_INTRO_AI_LOADER__ = true;
 
   var AI_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
     'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ' +
@@ -49,10 +49,10 @@
   }
 
   function createLauncher() {
-    if (document.getElementById('chemIntroAiFab')) return;
+    if (document.getElementById('introAiFab')) return;
     var btn = document.createElement('button');
     btn.type = 'button';
-    btn.id = 'chemIntroAiFab';
+    btn.id = 'introAiFab';
     btn.className = 'ai-fab-lazy';
     btn.setAttribute('aria-label', '打开 AI 学习助手');
     btn.title = 'AI 助手';

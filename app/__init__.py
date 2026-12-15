@@ -490,6 +490,12 @@ def create_app():
             )
         return response
 
+    # 学习资源插件（Introduction/ 下的离线子站）：启动时扫描清单并注册
+    from app.services.intro_plugins import (intro_plugin_for_resource,
+                                            load_intro_plugins)
+    load_intro_plugins(app)
+    app.jinja_env.globals['intro_plugin_for'] = intro_plugin_for_resource
+
     # 注册蓝图
     from app.blueprints.auth import auth_bp
     from app.blueprints.resources import resources_bp
@@ -513,7 +519,7 @@ def create_app():
     from app.blueprints.activities import activities_bp
     from app.blueprints.hardware_sim import hardware_sim_bp
     from app.blueprints.chem_lab import chem_lab_bp
-    from app.blueprints.chem_intro import chem_intro_bp
+    from app.blueprints.intro_plugins import register_intro_blueprints
     from app.blueprints.sim_lab import sim_lab_bp
     from app.blueprints.teacher_home import teacher_home_bp
     from app.blueprints.surveys import surveys_bp
@@ -544,7 +550,7 @@ def create_app():
     app.register_blueprint(activities_bp)
     app.register_blueprint(hardware_sim_bp)
     app.register_blueprint(chem_lab_bp)
-    app.register_blueprint(chem_intro_bp)
+    register_intro_blueprints(app)
     app.register_blueprint(sim_lab_bp)
     app.register_blueprint(teacher_home_bp)
     app.register_blueprint(surveys_bp)
@@ -665,13 +671,13 @@ def create_app():
             db.session.rollback()
             app.logger.warning('化学仿真资源种子创建失败（跳过，下次启动重试）',
                                exc_info=True)
-        # 内置资源种子（幂等）：初识化学子网站，默认需管理员按学科授权
+        # 学习资源插件种子（幂等）：检测到的 Introduction 子站自动创建内置资源
         try:
-            from app.blueprints.chem_intro import ensure_chem_intro_resource
-            ensure_chem_intro_resource()
+            from app.services.intro_plugins import ensure_intro_plugin_resources
+            ensure_intro_plugin_resources()
         except Exception:
             db.session.rollback()
-            app.logger.warning('初识化学资源种子创建失败（跳过，下次启动重试）',
+            app.logger.warning('学习资源插件种子创建失败（跳过，下次启动重试）',
                                exc_info=True)
         # 内置资源种子（幂等）：目录 1/ 下的三套信息科技资源 + 采集注入
         try:
@@ -751,8 +757,8 @@ def create_app():
         _is_chem_sketch = _p == '/chem-lab/sketch'
         _is_chem_static = _p.startswith('/static/chem-lab/')
         _is_chem_visual = _p.startswith('/chem-lab/visual-chem/')
-        _is_chem_intro = (_p == '/chem-intro' or _p.startswith('/chem-intro/')
-                          or _p.startswith('/content/lab3d/'))
+        from app.services.intro_plugins import is_intro_plugin_path
+        _is_chem_intro = is_intro_plugin_path(_p)
         # 流程拓扑图画板内置资源：Pyodide 本地 Python 引擎需要 wasm 编译
         _is_flow_lab = _p.startswith('/static/uploads/流程拓扑图画板V4.0/')
         # 应用内帧（Flask 下发，含登录鉴权）：Nginx 直服 /static/ 时
@@ -866,7 +872,7 @@ def create_app():
                 "connect-src 'self';",
                 "connect-src 'self' data: blob:;")
         elif _is_chem_intro:
-            # 初识化学为随包分发的离线子站：需要同源静态资源、3D 单页资源
+            # Introduction 学习资源插件子站：需要同源静态资源、SPA 资源
             # 和平台 AI 接口。这里用 'self' 而不是手写主机：反向代理常用
             # Host 不带端口（如浏览器在 :8081、request.host_url 却是 :80），
             # 手写源会错误拦截浏览器实际使用的 8081 端口。

@@ -201,9 +201,10 @@
      同源 postMessage 或同源脚本注入；上传课件与外部页面则保持隔离。 */
   var LINK_SANDBOX = 'allow-scripts allow-forms allow-modals allow-downloads allow-popups';
   var TRUSTED_LINK_PREFIXES = [
-    '/chem-lab', '/chem-intro', '/content/lab3d', '/sim-lab', '/hardware-sim',
+    '/chem-lab', '/sim-lab', '/hardware-sim',
     '/study/geogebra/', '/study/preview', '/study/link', '/static/'
   ];
+  var INTRO_PLUGIN_PATHS = window.ITSTUDY_INTRO_PLUGIN_PATHS || [];
   /* 管理员内置的四套信息科技资源是受信内容，课堂内需同源运行
      （流程图画板依赖 Pyodide/WebAssembly 与同源文档）。上传资源仍保持 opaque。 */
   var TRUSTED_BUILTIN_UPLOADS = [
@@ -227,6 +228,9 @@
           path.indexOf('/study/courseware-view/') === 0 ||
           path.indexOf('/study/courseware/') === 0 ||
           path.indexOf('/study/lesson/') === 0) return false;
+      if (INTRO_PLUGIN_PATHS.some(function (prefix) {
+            return path === prefix.replace(/\/$/, '') || path.indexOf(prefix) === 0;
+          })) return true;
       return TRUSTED_LINK_PREFIXES.some(function (prefix) {
         return path === prefix || path.indexOf(prefix) === 0;
       });

@@ -31,7 +31,8 @@ def _resource_url(res):
         return url_for('resources.study')
     if (res.url or '').startswith('/chem-lab'):
         return url_for('chem_lab.chem_lab_index')
-    if (res.url or '').startswith('/chem-intro'):
+    from app.services.intro_plugins import plugin_for_resource
+    if plugin_for_resource(res) and res.url:
         return res.url
     if (res.url or '').startswith(('http://', 'https://')):
         return url_for('resources.study_link', url=res.url, title=res.title,

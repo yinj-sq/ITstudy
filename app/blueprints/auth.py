@@ -318,6 +318,7 @@ def enforce_teacher_readonly():
 
     path = request.path or ''
     if request.method in ('GET', 'HEAD', 'OPTIONS'):
+        from app.services.intro_plugins import is_intro_plugin_path
         allowed = (
             path in ('/', '/favicon.ico', '/teacher/login', '/teacher/logout',
                      '/teacher/resource-library', '/teacher/schedule',
@@ -327,12 +328,8 @@ def enforce_teacher_readonly():
             path.startswith('/hardware-sim') or
             # 化学仿真工作台（含离线 Ketcher 编辑器帧，课堂大屏 iframe 共用）
             path.startswith('/chem-lab') or
-            # 初识化学子站（被授权教师在只读课堂中可用；3D 单页资源同前缀）
-            path.startswith('/chem-intro') or
-            path.startswith('/content/lab3d/') or
-            path.startswith('/assets/') or
-            path.startswith('/previews/') or
-            path.startswith('/geography/') or
+            # Introduction 学习资源插件子站（含根级别名资源路径）
+            is_intro_plugin_path(path) or
             path.startswith('/sim-lab') or
             path.startswith('/static/') or
             path.startswith('/study/') or

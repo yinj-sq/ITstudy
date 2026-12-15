@@ -420,10 +420,10 @@ Section "MainSection" SEC01
     File /r /x "uploads" /x "submissions" /x "homework" /x "chunks" /x "question_img" /x "python_files" "..\static\*.*"
     SetOutPath "$INSTDIR\frontend"
     File /r "..\frontend\*.*"
-    ; 初识化学内置子网站（离线静态站，462MB）：随安装包分发。
-    ; 运行期由 Flask 按 /chem-intro/ 鉴权下发，不放入 static 避免 Nginx 直服绕过授权。
-    SetOutPath "$INSTDIR\Introduction-Chemistry"
-    File /r /x "__pycache__" /x "*.pyc" "..\Introduction-Chemistry\*.*"
+    ; 学习资源插件（初识物理/化学/生物/地理）改为单独分发，安装包不再内置；
+    ; 插件放入 $INSTDIR\Introduction\<插件目录>（含 plugin.json）后重启服务即生效。
+    ; 旧版本曾把初识化学放在安装根目录 Introduction-Chemistry\，升级时清理旧路径。
+    RMDir /r "$INSTDIR\Introduction-Chemistry"
     ; 三套信息科技内置资源：预置到 uploads，应用首次启动按实际资源 ID 注入采集器。
     ; 排除 tiku：题库源文档（中文文件名会触发 NSIS 编码失败）不随包分发，
     ; 其解析产物 builtin-it-tiku 单独打包（见下方）。
@@ -472,6 +472,8 @@ Section "MainSection" SEC01
     CreateDirectory "$INSTDIR\logs"
     CreateDirectory "$INSTDIR\instance"
     CreateDirectory "$INSTDIR\venv"
+    ; 学习资源插件目录：单独分发的插件解压到此处，启动时自动扫描检测
+    CreateDirectory "$INSTDIR\Introduction"
     ; 真实上传数据目录：应用的上传根是 static\uploads（资源/网盘/Python 文件），
     ; 作业附件、学生提交等子目录在首次使用时自动创建。这里显式预建，便于运维
     ; 备份与卸载时识别数据位置；不再创建旧版根目录 uploads（非真实数据目录）。
@@ -671,6 +673,8 @@ Section Uninstall
     RMDir /r "$INSTDIR\logs"
     ; 内置资源是程序资产而非运行数据，两个数据选项都应删除；
     ; 此前漏删导致卸载后残留约 650MB 的题库与初识化学目录。
+    ; Introduction\ 下是单独分发的学习资源插件，旧版根目录 Introduction-Chemistry\ 为历史残留。
+    RMDir /r "$INSTDIR\Introduction"
     RMDir /r "$INSTDIR\Introduction-Chemistry"
     RMDir /r "$INSTDIR\builtin-gaokao"
     RMDir /r "$INSTDIR\builtin-it-tiku"

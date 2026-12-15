@@ -4,9 +4,9 @@
 覆盖：
 - 目录 ``1/`` 下三套 Python 课程（源目录，随安装包分发）
 - ``static/uploads/`` 下三套 Python 课程（当前运行副本）
-- ``Introduction-Chemistry/`` 初识化学全部 HTML（随安装包分发）
+- ``Introduction/`` 下全部学习资源插件 HTML（单独分发的离线子站）
 
-服务端还会在 Flask 下发初识化学页面时补一次（见 app/blueprints/chem_intro.py）；
+服务端还会在 Flask 下发插件页面时补一次（见 app/services/intro_plugins.py）；
 两处共用 ``ITSTUDY_COPYRIGHT`` 标记，重复执行或重复注入均不会叠加。
 
 用法（项目根目录）：
@@ -56,7 +56,7 @@ def _targets():
         'python基础', 'Python进阶之爬虫', 'Python进阶之大数据与人工智能')]
     dirs += [ROOT / 'static' / 'uploads' / name for name in (
         'python基础', 'Python进阶之爬虫', 'Python进阶之大数据与人工智能')]
-    dirs.append(ROOT / 'Introduction-Chemistry')
+    dirs.append(ROOT / 'Introduction')
     return [d for d in dirs if d.is_dir()]
 
 

@@ -171,6 +171,24 @@
         </div>
       </div>
 
+      <!-- Introduction 学习资源插件（按启动检测结果自动显示） -->
+      {% if intro_nav_plugins %}
+      <div class="sidebar-card card">
+        <div class="card-header bg-info text-white">
+          <i class="fas fa-graduation-cap me-2"></i>初识系列
+        </div>
+        <div class="p-0">
+          {% for ip in intro_nav_plugins %}
+          <a class="subject-nav-item" href="{{ ip.url_prefix }}" target="_blank" rel="noopener"
+             title="独立打开{{ ip.title }}">
+            <i class="fas {{ ip.icon }} text-info"></i> {{ ip.title }}
+            <span class="badge bg-secondary rounded-pill ms-auto">独立站</span>
+          </a>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
+
       <!-- 学生进度卡片 -->
       {% if session.get('student_id') and not classroom_mode %}
       <div class="sidebar-card card">
@@ -261,7 +279,7 @@
         </div>
 
         {% for rd in group.resources %}
-        {% set res = rd.res %}{% set files = rd.files %}{% set homework = rd.homework_files %}{% set visible = rd.visible_files %}{% set activities = rd.activities %}
+        {% set res = rd.res %}{% set intro_plugin = intro_plugin_for(res) %}{% set files = rd.files %}{% set homework = rd.homework_files %}{% set visible = rd.visible_files %}{% set activities = rd.activities %}
         <div class="resource-card" data-subject="{{ res.subject_id or 'none' }}" data-title="{{ res.title }}">
           <div class="res-header d-flex justify-content-between align-items-center"
                role="button" tabindex="0" aria-expanded="false"
@@ -313,10 +331,10 @@
                   <i class="fas fa-flask-vial me-1"></i>打开化学仿真
                 </a>
                 {% endif %}
-              {% elif res.url and res.url.startswith('/chem-intro') %}
+              {% elif intro_plugin %}
               <a href="{{ res.url }}" target="_blank" rel="noopener"
-                 class="btn btn-primary btn-sm rounded-pill" title="独立打开初识化学（资源自带标题栏，不套平台外壳）">
-                <i class="fas fa-flask-vial me-1"></i>打开初识化学
+                 class="btn btn-primary btn-sm rounded-pill" title="独立打开{{ intro_plugin.title }}（资源自带标题栏，不套平台外壳）">
+                <i class="fas {{ intro_plugin.icon }} me-1"></i>打开{{ intro_plugin.title }}
               </a>
               {% else %}
               {% if rd.is_external_link %}
@@ -332,7 +350,7 @@
               {% endif %}
               <small class="text-muted">
                 {% if res.url and res.url.startswith('/chem-lab') %}<i class="fas fa-flask me-1"></i>化学仿真
-                {% elif res.url and res.url.startswith('/chem-intro') %}<i class="fas fa-flask-vial me-1"></i>初识化学
+                {% elif intro_plugin %}<i class="fas {{ intro_plugin.icon }} me-1"></i>{{ intro_plugin.title }}
                 {% elif rd.is_external_link %}外链试卷
                 {% elif rd.is_file_resource %}<i class="far fa-file me-1"></i><span class="res-file-count" data-file-count-for="{{ res.id }}">{% if rd.file_count is not none %}{{ rd.file_count }}个文件{% else %}文件{% endif %}</span>
                 {% else %}<i class="far fa-file me-1"></i>{{ files|length }}个文件{% endif %}
@@ -360,11 +378,11 @@
                 {% endif %}
               </div>
             </div>
-          {% elif res.url and res.url.startswith('/chem-intro') %}
+          {% elif intro_plugin %}
             <div class="p-3 bg-light rounded-3">
               <div class="d-flex flex-wrap gap-2 align-items-center">
                 <a href="{{ res.url }}" target="_blank" rel="noopener" class="btn btn-primary rounded-pill px-4">
-                  <i class="fas fa-flask-vial me-1"></i>打开初识化学
+                  <i class="fas {{ intro_plugin.icon }} me-1"></i>打开{{ intro_plugin.title }}
                 </a>
                 <span class="small text-muted">独立离线子站，使用资源自带的标题栏与导航，不套平台外壳。</span>
               </div>

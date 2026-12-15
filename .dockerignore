@@ -19,6 +19,9 @@ static/submissions/
 static/homework/
 static/question_img/
 static/chunks/
+# Introduction 学习资源插件（初识系列，单独分发，不进入镜像；容器部署时按卷挂载）
+Introduction/
+
 # 安全审查/复审/专家评审报告不进镜像（漏洞细节与内部风险不落客户机，
 # 与 NSIS 通道排除策略一致）
 docs/*审查*.md

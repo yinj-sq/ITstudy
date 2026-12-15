@@ -524,6 +524,7 @@ def _build_study_resource_data(resources_list, include_files=True):
                 'title': res.title,
                 'url': res.url,
                 'subject_id': res.subject_id,
+                'builtin_key': res.builtin_key,
                 'show_in_student': res.show_in_student,
                 'show_in_classroom': res.show_in_classroom,
                 'quiz_mode': res.quiz_mode or 'inject'
@@ -1241,10 +1242,10 @@ def admin_resource_audience_batch():
 @admin_login_required
 def admin_builtin_restore():
     """恢复被停用（墓碑）的内置资源（重新执行种子）。"""
-    from app.blueprints.builtin_resources import (BUILTIN_LABELS,
+    from app.blueprints.builtin_resources import (builtin_labels,
                                                   restore_builtin)
     key = (request.form.get('key') or '').strip()
-    if key not in BUILTIN_LABELS:
+    if key not in builtin_labels():
         abort(400)
     created = restore_builtin(key)
     _invalidate_audience_caches()
@@ -1785,6 +1786,7 @@ def study():
             SurveyAnswer.survey_id).filter(
             SurveyAnswer.student_id == student_id).all()}
 
+    from app.services.intro_plugins import visible_intro_nav_plugins
     return render_template('study.html',
                            grouped_resources=grouped_list,
                            results_count=results_count,
@@ -1808,7 +1810,8 @@ def study():
                             subject_urls=subject_urls,
                             page_urls=page_urls,
                             clear_url=clear_url,
-                            clear_search_url=clear_search_url)
+                            clear_search_url=clear_search_url,
+                            intro_nav_plugins=visible_intro_nav_plugins())
 
 
 # ════════════════════════════════════════════════════════════════
@@ -2248,9 +2251,10 @@ def study_lesson(resource_id):
     res = db.session.get(Resource, resource_id)
     if not res:
         abort(404)
-    # 初识化学是带自有标题栏/导航的独立子站：直接跳到独立页面，
-    # 不再套平台的课堂页外壳（学生/教师看到的都是资源原貌）。
-    if res.builtin_key == 'chem_intro' and res.url:
+    # Introduction 学习资源插件是带自有标题栏/导航的独立子站：直接跳到
+    # 独立页面，不再套平台的课堂页外壳（学生/教师看到的都是资源原貌）。
+    from app.services.intro_plugins import plugin_for_resource
+    if plugin_for_resource(res) and res.url:
         return redirect(res.url)
     is_teacher = bool(session.get('is_admin') or session.get('is_teacher'))
     classroom_mode = request.args.get('mode') == 'classroom' and is_teacher
@@ -2326,6 +2330,7 @@ def study_lesson(resource_id):
                     TeachingSession.start_time.desc()).first()))
         in_class = rec is not None
 
+    from app.services.intro_plugins import list_intro_plugin_paths
     return render_template('study_lesson.html',
                            res=res,
                            dir_name=_resource_upload_dir(res) or '',
@@ -2334,7 +2339,8 @@ def study_lesson(resource_id):
                            is_teacher=is_teacher,
                            classroom_mode=classroom_mode,
                            in_class=in_class,
-                           lesson_class_id=lesson_class_id)
+                           lesson_class_id=lesson_class_id,
+                           intro_plugin_paths=list_intro_plugin_paths())
 
 
 @resources_bp.route('/study/resource/<int:resource_id>/files')

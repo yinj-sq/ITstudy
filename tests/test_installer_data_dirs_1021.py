@@ -35,9 +35,10 @@ def test_uninstall_keeps_static_uploads_and_cleans_legacy_root():
 
 
 def test_uninstall_removes_bundled_resource_dirs_in_both_branches():
-    """内置题库/初识化学是程序资产，不能因保留运行数据而残留。"""
+    """内置题库/题库产物是程序资产，不能因保留运行数据而残留；
+    Introduction\\ 下单独分发的学习资源插件同样随卸载清理。"""
     src = NSI.read_text(encoding='utf-8')
     prog = src[src.index('  del_prog:'):src.index('    ; ── 删除快捷方式')]
-    for rel in ('Introduction-Chemistry', 'builtin-gaokao',
+    for rel in ('Introduction', 'Introduction-Chemistry', 'builtin-gaokao',
                 'builtin-it-tiku'):
         assert f'RMDir /r "$INSTDIR\\{rel}"' in prog

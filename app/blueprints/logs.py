@@ -322,7 +322,6 @@ _PAGE_LABELS = {
     'surveys.student_survey': '调查问卷',
     'sim_lab.sim_lab': '仿真实验中心',
     'chem_lab.chem_lab_index': '化学仿真',
-    'chem_intro.chem_intro_site': '初识化学',
     'hardware_sim.hardware_sim': '硬件仿真',
     'teacher_home.teacher_dashboard': '教师教学台',
     'resources.admin_resources': '资源管理',
@@ -443,10 +442,13 @@ def admin_account_trail_detail(session_id):
         default_per_page=100, max_per_page=500)
     pages = []
     for page in pagination.items:
+        label = _PAGE_LABELS.get(page.endpoint)
+        if not label and page.endpoint:
+            from app.services.intro_plugins import intro_plugin_label_for_endpoint
+            label = intro_plugin_label_for_endpoint(page.endpoint)
         pages.append({
             'time': page.created_at,
-            'label': _PAGE_LABELS.get(page.endpoint) or page.endpoint
-                     or page.path or '页面',
+            'label': label or page.endpoint or page.path or '页面',
             'path': page.path or '',
         })
     return render_template(

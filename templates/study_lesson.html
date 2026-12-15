@@ -349,6 +349,7 @@
     tree: {{ lesson_tree|tojson }},
     hasCustomTree: {{ lesson_tree_exists|tojson }}
   };
+  window.ITSTUDY_INTRO_PLUGIN_PATHS = {{ intro_plugin_paths|tojson }};
 </script>
 <script src="{{ versioned_static('js/lesson_tools.js') }}"></script>
 <script src="{{ versioned_static('js/ggb-courseware-bridge.js') }}"></script>
