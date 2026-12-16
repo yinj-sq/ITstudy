@@ -1,10 +1,10 @@
-# ITstudy V6.2.5 · 学科教学及测试平台
+# ITstudy V6.3.0 · 学科教学及测试平台
 
 > **一句话介绍**：ITstudy 是装在**学校机房或局域网**里的教学平台。
 > 老师用浏览器上传资料、布置作业、组织考试；学生用浏览器学习、答题、交作业；
 > 管理员用浏览器建班级、管账号、看数据。**老师和学生都不需要安装任何软件。**
 
-当前版本：`V6.2.5` ｜ 适用场景：学校机房、校园局域网、单机试用
+当前版本：`V6.3.0` ｜ 适用场景：学校机房、校园局域网、单机试用
 版权：Copyright (C) 2025-2026 YINJUN，仅供个人学习使用，不得商用；商用请联系 188878477@qq.com。
 
 ---
@@ -65,7 +65,7 @@ ITstudy 运行需要两样东西：
 
 | 需要什么 | 版本要求 | 干什么用 |
 |----------|----------|----------|
-| **Python** | 3.10 ～ 3.14（**推荐 3.11**） | 运行 ITstudy 本体。安装包会自动建虚拟环境；离线安装包（`wheels`）只支持 Python 3.11.x，不支持 3.15+ |
+| **Python** | 3.10 ～ 3.14（**推荐 3.11**；3.13、3.14 已实测） | 运行 ITstudy 本体。安装包会自动建虚拟环境；离线安装包（`wheels`）只支持 Python 3.11.x，不支持 3.15+ |
 | **PostgreSQL** | 12 或更高 | 存所有数据（学生、成绩、作业、资源记录……） |
 
 > 自己重新打安装包才需要 Node.js、NSIS；普通安装可以完全不管。
@@ -100,8 +100,8 @@ pg_isready -h localhost -p 5432
 
 ### 2.2 准备好安装包
 
-- 当前 Windows 安装包：[ITstudy-v6.2.5-Setup.exe](pack/ITstudy-v6.2.5-Setup.exe)
-- [SHA256 校验文件](pack/ITstudy-v6.2.5-Setup.exe.sha256)
+- 当前 Windows 安装包：[ITstudy-v6.3.0-Setup.exe](pack/ITstudy-v6.3.0-Setup.exe)
+- [SHA256 校验文件](pack/ITstudy-v6.3.0-Setup.exe.sha256)
 
 ---
 
@@ -113,7 +113,7 @@ pg_isready -h localhost -p 5432
 
 **这一步在做什么**：双击 exe，按向导点“下一步”，装完后自动把 ITstudy 注册成 Windows 服务并启动。
 
-1. 双击 `ITstudy-v6.2.5-Setup.exe`。
+1. 双击 `ITstudy-v6.3.0-Setup.exe`。
 2. 按向导依次完成：欢迎 → 环境检测 → 同意许可 → 选择安装目录
    → **填写数据库连接信息**（就是 2.1 记下的 5 项）。
 3. 等待安装程序复制文件、创建虚拟环境、安装依赖（第一次较慢，需要联网）。
@@ -123,7 +123,7 @@ pg_isready -h localhost -p 5432
 
 > **批量装很多台机器**（给信息管理员）：
 > ```powershell
-> ITstudy-v6.2.5-Setup.exe /S /PGNAME=itstudy /PGPASS=你的数据库密码
+> ITstudy-v6.3.0-Setup.exe /S /PGNAME=itstudy /PGPASS=你的数据库密码
 > ```
 > 更多封装细节见 [pack/封装说明.md](pack/封装说明.md)。
 
@@ -293,7 +293,7 @@ ADMIN_INIT_PASSWORD='初始管理员口令' \
    ```
 
    > - 安装程序已经预建了 `Introduction\` 目录，没有的话自己新建一个。
-   > - **不要**再放到安装根目录（如 `C:\Program Files\ITstudy\Introduction-Chemistry`），那是旧版的位置。V6.2.5 覆盖安装会自动清理安装根目录残留的旧 `Introduction-Chemistry`，但不会动 `Introduction\` 里的插件。
+   > - **不要**再放到安装根目录（如 `C:\Program Files\ITstudy\Introduction-Chemistry`），那是旧版的位置。V6.3.0 覆盖安装会自动清理安装根目录残留的旧 `Introduction-Chemistry`，但不会动 `Introduction\` 里的插件。
 
 2. **重启 ITstudy 服务**  
    系统会在启动时自动检测 `Introduction\` 下带 `plugin.json` 的插件。任选一种方式重启：
@@ -321,6 +321,7 @@ ADMIN_INIT_PASSWORD='初始管理员口令' \
 2. 填写你的 AI 服务接口地址、API Key、模型名称等信息并保存（支持常见兼容接口，按页面提示填写）；
 3. 按需开启/关闭「学生限本页」：开启后学生端 AI 只能围绕当前页面内容回答，适合课堂防跑题；
 4. 配置完成后，登录后的页面右下角会出现 AI 助手按钮（AI 配置页也有相关开关，未启用时不会显示）。
+5. **内容审核与未成年人模式（可选，默认关闭）**：在「AI 配置」页面底部可按需开启「本地内容审核（敏感词列表）」「未成年人保护模式」与「学生每日提问上限」。多数部署已在上游 AI 服务完成内容审核/未成年人保护，可保持关闭直接沿用上游能力；开启后仅作为本地额外兜底或限流。
 
 - 老师（编辑模式）也可以在 **设置 → AI 配置** 中填入自己的接口，并选择共享给任教班级；
 - 初识系列插件的页面也接入了同一个 AI 助手；
@@ -364,12 +365,12 @@ psql -U postgres -d itstudy < backup.sql
 
 ### 8.2 升级（覆盖安装）
 
-**升级很简单：重新运行新版安装包即可**（例如从旧版升级到 `ITstudy-v6.2.5-Setup.exe`）。
+**升级很简单：重新运行新版安装包即可**（例如从旧版升级到 `ITstudy-v6.3.0-Setup.exe`）。
 
 - 安装器会自动停止旧服务、覆盖程序文件、重新启动服务；
 - **数据库结构和已有数据会保留**，启动时自动补齐新增的表和字段；
 - **`Introduction\` 下你已放好的初识系列插件不会被删除**；
-- V6.2.5 覆盖安装会自动清理旧版遗留在安装根目录的 `Introduction-Chemistry\` 文件夹（位于 `Introduction\` 之外的旧位置），不会碰新位置的插件；
+- V6.3.0 覆盖安装会自动清理旧版遗留在安装根目录的 `Introduction-Chemistry\` 文件夹（位于 `Introduction\` 之外的旧位置），不会碰新位置的插件；
 - 如果从很老的版本（V6.1.0 之前）升级，旧的「铜匠实验室」内置资源会在升级时被移除且不备份，如有需要请先自行导出。
 
 > 升级前建议先按 8.1 做一次备份。
@@ -401,6 +402,7 @@ psql -U postgres -d itstudy < backup.sql
 | 装好了/升级后看不到初识系列 | 确认插件文件夹放在 `安装目录\Introduction\` 下且目录里有 `plugin.json`；重启过服务；管理员已在「内置资源批量授权」按年级×学科授权 |
 | 看不到 AI 助手按钮 | 管理员先在「课堂工具 → AI 配置」填好并启用接口；确认当前账号已登录；刷新页面 |
 | 安装时报“Python 依赖安装失败” | 查看 `logs\install-deps.log`；离线安装需要 Python 3.11.x 且把 `wheels\` 放在安装包同目录；在线安装需要能访问网络/清华镜像 |
+| 安装时报“Python 虚拟环境创建失败 (exit: 9009)” | 通常是 PATH 里的 `python` 命中了微软商店占位程序（`WindowsApps\python.exe`），并非真实 Python。V6.3.0 起的安装器/启动脚本会自动跳过它；旧安装包请在「设置 → 应用 → 高级应用设置 → 应用执行别名」关闭 `python.exe` / `python3.exe`，或安装 Python 3.11 / 3.13 / 3.14（勾选 Add Python to PATH）后重试 |
 | 端口 5000 被占用 | 运行 `netstat -ano | findstr :5000` 查占用程序；关掉冲突程序或改用其他端口 |
 | 其他电脑访问不了 | 确认服务器防火墙放行 5000 端口，访问地址写成 `http://服务器IP:5000/` |
 | 页面能打开但样式/图片全丢（用了 Nginx） | Nginx 的 `/static/` 必须用 `root` 指向安装根目录；上传目录必须代理回应用，详见[技术参考](docs/技术参考.md) |
@@ -422,7 +424,7 @@ psql -U postgres -d itstudy < backup.sql
 | 版本变化、审查修复、功能升级历史 | [docs/审查与升级记录.md](docs/审查与升级记录.md) |
 | 自己重新打安装包 | [pack/封装说明.md](pack/封装说明.md) |
 
-- 当前 Windows 安装包：[ITstudy-v6.2.5-Setup.exe](pack/ITstudy-v6.2.5-Setup.exe)；
-  [SHA256 校验文件](pack/ITstudy-v6.2.5-Setup.exe.sha256)。
+- 当前 Windows 安装包：[ITstudy-v6.3.0-Setup.exe](pack/ITstudy-v6.3.0-Setup.exe)；
+  [SHA256 校验文件](pack/ITstudy-v6.3.0-Setup.exe.sha256)。
 - 详细升级历史、审查修复记录、测试结果见 [docs/审查与升级记录.md](docs/审查与升级记录.md)。
 - Copyright (C) 2025-2026 YINJUN。仅供个人学习使用，不得商用；商用请联系 188878477@qq.com。

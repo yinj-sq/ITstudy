@@ -8,7 +8,7 @@ from urllib.parse import quote_plus
 
 
 # ── 产品版本 ──
-APP_VERSION = '6.2.5'
+APP_VERSION = '6.3.0'
 APP_COPYRIGHT = 'Copyright (C) 2025-2026 YINJUN'
 APP_LICENSE = '仅供个人学习使用，商用请联系权利人 YINJUN（188878477@qq.com）'
 
@@ -498,7 +498,10 @@ class Config:
     CACHE_DIR = (_cache_dir_raw if os.path.isabs(_cache_dir_raw)
                  else os.path.join(BASE_DIR, _cache_dir_raw))
     CACHE_DEFAULT_TIMEOUT = 300
-    CACHE_THRESHOLD = 1000
+    # cachelib SimpleCache 每次 set 超过阈值就按过期时间 sorted() 驱逐：
+    # 1000 在每学生多个短 TTL 键（session:check/touch/learning:summary）
+    # 的 250 并发场景下会被迅速打满，导致共享缓存被反复淘汰重建（惊群）。
+    CACHE_THRESHOLD = 20000
     # mode 参数仅 FileSystemCache 后端支持；SimpleCache 传入会 TypeError
     CACHE_OPTIONS = {'mode': 0o600} if CACHE_TYPE == 'FileSystemCache' else {}
 
