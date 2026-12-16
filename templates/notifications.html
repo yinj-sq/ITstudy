@@ -1,0 +1,86 @@
+{% extends 'base.html' %}
+{% block title %}消息通知{% endblock %}
+{% block content %}
+<div class="container py-4" style="max-width:960px;">
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <h2 class="mb-0">
+      <i class="fas fa-bell me-2"></i>消息通知
+      {% if unread %}<span class="badge bg-danger ms-1">未读 {{ unread }}</span>{% endif %}
+    </h2>
+    {% if unread %}
+    <form method="post" action="{{ url_for('notifications.mark_all_read') }}" style="margin:0;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="btn btn-outline-secondary btn-sm rounded-pill">
+        <i class="fas fa-check-double me-1"></i>全部标为已读
+      </button>
+    </form>
+    {% endif %}
+  </div>
+
+  {% if not notifications %}
+  <div class="alert alert-info">
+    <i class="fas fa-inbox me-1"></i>暂无通知。
+  </div>
+  {% else %}
+  <div class="list-group shadow-sm mb-3">
+    {% for n in notifications %}
+    <div class="list-group-item {% if not n.is_read %}bg-light border-start border-4 border-primary{% endif %}">
+      <div class="d-flex justify-content-between align-items-start gap-2 flex-wrap">
+        <div class="flex-grow-1">
+          <div class="mb-1">
+            {% if n.kind == 'homework' %}
+            <i class="fas fa-tasks text-success me-2"></i>
+            {% elif n.kind == 'grade' %}
+            <i class="fas fa-poll text-primary me-2"></i>
+            {% elif n.kind == 'exam' %}
+            <i class="fas fa-file-alt text-info me-2"></i>
+            {% else %}
+            <i class="fas fa-bullhorn text-secondary me-2"></i>
+            {% endif %}
+            <strong>{{ n.title }}</strong>
+            {% if not n.is_read %}<span class="badge bg-danger ms-1">未读</span>{% endif %}
+          </div>
+          {% if n.body %}
+          <div class="text-muted small" style="white-space: pre-wrap;">{{ n.body }}</div>
+          {% endif %}
+          <div class="text-muted small mt-1">
+            {{ n.created_at.strftime('%Y-%m-%d %H:%M') if n.created_at else '' }}
+          </div>
+        </div>
+        <div class="text-nowrap">
+          {% if n.link and n.link.startswith('/') and not n.link.startswith('//') %}
+          <form method="post" action="{{ url_for('notifications.mark_read', notification_id=n.id) }}" style="margin:0;display:inline;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit" class="btn btn-sm btn-primary rounded-pill">
+              <i class="fas fa-arrow-right me-1"></i>查看
+            </button>
+          </form>
+          {% elif not n.is_read %}
+          <form method="post" action="{{ url_for('notifications.mark_read', notification_id=n.id) }}" style="margin:0;display:inline;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit" class="btn btn-sm btn-outline-secondary rounded-pill">
+              <i class="fas fa-check me-1"></i>标为已读
+            </button>
+          </form>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% if pagination and pagination.pages > 1 %}
+  <nav aria-label="通知分页">
+    <ul class="pagination justify-content-center">
+      <li class="page-item {% if not pagination.has_prev %}disabled{% endif %}">
+        <a class="page-link" href="{{ url_for('notifications.notifications_page', page=pagination.prev_num) if pagination.has_prev else '#' }}">上一页</a>
+      </li>
+      <li class="page-item disabled"><span class="page-link">第 {{ pagination.page }} / {{ pagination.pages }} 页</span></li>
+      <li class="page-item {% if not pagination.has_next %}disabled{% endif %}">
+        <a class="page-link" href="{{ url_for('notifications.notifications_page', page=pagination.next_num) if pagination.has_next else '#' }}">下一页</a>
+      </li>
+    </ul>
+  </nav>
+  {% endif %}
+  {% endif %}
+</div>
+{% endblock %}

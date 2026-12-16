@@ -1644,3 +1644,336 @@ def save_blank_scores(sub_id):
             'success': False,
             'message': '保存失败'
         })
+
+
+# ═══════════════════════════════════════════════════════════════
+#  通用题库导入向导（Excel .xlsx / CSV，支持 5 种客观与简答题型）
+# ═══════════════════════════════════════════════════════════════
+
+_IMPORT_TYPE_ALIASES = {
+    'single': 'single', '单选': 'single', '单选题': 'single',
+    '单项选择题': 'single',
+    'multiple': 'multiple', '多选': 'multiple', '多选题': 'multiple',
+    '多项选择题': 'multiple',
+    'judge': 'judge', '判断': 'judge', '判断题': 'judge',
+    'fill': 'fill', '填空': 'fill', '填空题': 'fill',
+    'short_answer': 'short_answer', '简答': 'short_answer',
+    '简答题': 'short_answer', '解答题': 'short_answer',
+}
+_IMPORT_HEADER_ALIASES = {
+    'type': ('题型', '类型', '题目类型', 'type', 'question_type'),
+    'content': ('题干', '题目', '题目内容', '题干内容', 'content'),
+    'options': ('选项', '选项(竖线|分隔)', '选项(用|分隔)',
+                '选项（竖线|分隔）', 'options'),
+    'answer': ('答案', '正确答案', 'answer'),
+    'analysis': ('解析', '答案解析', 'analysis'),
+    'score': ('分值', '分数', 'score'),
+}
+_IMPORT_MAX_ROWS = 2000
+_IMPORT_MAX_BYTES = 25 * 1024 * 1024
+
+
+def _map_import_headers(header_row):
+    """按首行表头映射字段 → 列索引；识别不到必需字段时返回 None。"""
+    mapping = {}
+    for idx, cell in enumerate(header_row or []):
+        value = str(cell or '').strip().lower()
+        if not value:
+            continue
+        matched = None
+        for key, aliases in _IMPORT_HEADER_ALIASES.items():
+            if value in [a.lower() for a in aliases]:
+                matched = key
+                break
+        if matched is None:
+            if value.startswith('选项'):
+                matched = 'options'
+            elif '解析' in value:
+                matched = 'analysis'
+            elif '分值' in value or '分数' in value:
+                matched = 'score'
+            elif '题干' in value or value.startswith('题目'):
+                matched = 'content'
+            elif '答案' in value:
+                matched = 'answer'
+            elif '题型' in value or '类型' in value:
+                matched = 'type'
+        if matched and matched not in mapping:
+            mapping[matched] = idx
+    if not {'type', 'content', 'answer'} <= set(mapping):
+        return None
+    return mapping
+
+
+def _read_import_rows(filename, raw_bytes):
+    """读取 .xlsx（openpyxl）或 .csv（utf-8-sig/utf-8/gbk）为二维列表。"""
+    name = (filename or '').lower()
+    if name.endswith(('.xlsx', '.xlsm')):
+        wb = openpyxl.load_workbook(BytesIO(raw_bytes), read_only=True,
+                                    data_only=True)
+        try:
+            ws = wb.active
+            rows = []
+            for row in ws.iter_rows(values_only=True):
+                rows.append(list(row))
+                if len(rows) > _IMPORT_MAX_ROWS + 1:
+                    break
+            return rows
+        finally:
+            wb.close()
+    if name.endswith('.csv'):
+        import csv as _csv
+        text = None
+        for enc in ('utf-8-sig', 'utf-8', 'gbk'):
+            try:
+                text = raw_bytes.decode(enc)
+                break
+            except UnicodeDecodeError:
+                continue
+        if text is None:
+            raise ValueError('CSV 编码无法识别，请另存为 UTF-8')
+        return [row for row in _csv.reader(text.splitlines())]
+    raise ValueError('仅支持 .xlsx 或 .csv 文件（旧版 .xls 请另存为 .xlsx）')
+
+
+def _normalize_import_row(rec):
+    """单行数据校验与规范化。返回 (data_dict, None) 或 (None, 错误说明)。"""
+    raw_type = str(rec.get('type') or '').strip()
+    if not raw_type:
+        return None, '题型为空'
+    qtype = (_IMPORT_TYPE_ALIASES.get(raw_type)
+             or _IMPORT_TYPE_ALIASES.get(raw_type.lower()))
+    if not qtype:
+        if raw_type in ('综合题', 'comprehensive', '综合'):
+            return None, '综合题（含小题）请使用组卷页/小题管理单独添加'
+        if raw_type in ('python_fill', 'Python填空题', 'Python填空'):
+            return None, 'Python 填空题请使用「批量导入Python填空题」'
+        return None, f'不支持的题型「{raw_type}」'
+    content = str(rec.get('content') or '').strip()
+    if not content:
+        return None, '题干为空'
+    analysis = str(rec.get('analysis') or '').strip()
+    raw_score = rec.get('score')
+    if raw_score in (None, ''):
+        score = 5.0
+    else:
+        try:
+            score = float(raw_score)
+        except (TypeError, ValueError):
+            return None, '分值不是数字'
+    if not _is_valid_score(score):
+        return None, '分值必须为正数'
+    raw_options = str(rec.get('options') or '').strip()
+    raw_answer = str(rec.get('answer') or '').strip()
+    options = ''
+    answer = ''
+    if qtype in ('single', 'multiple'):
+        if not raw_options:
+            return None, '选择题缺少选项'
+        options = normalize_options(raw_options)
+        parts = [p for p in (options or '').split('|') if p.strip()]
+        if len(parts) < 2:
+            return None, '选项至少需要 2 个（用 | 分隔）'
+        option_letters = {chr(65 + i) for i in range(len(parts))}
+        from app.services.scoring_service import (
+            _normalize_choice_letter, _normalize_multi_answer)
+        if qtype == 'single':
+            letter = _normalize_choice_letter(raw_answer)
+            if len(letter) != 1 or letter not in option_letters:
+                return None, (
+                    f'单选答案「{raw_answer}」应为选项字母'
+                    f'（A-{chr(64 + len(parts))}）')
+            answer = letter
+        else:
+            letters = _normalize_multi_answer(raw_answer)
+            if not letters or any(ch not in option_letters for ch in letters):
+                return None, (
+                    f'多选答案「{raw_answer}」应为一个或多个选项字母'
+                    f'（A-{chr(64 + len(parts))}）')
+            answer = letters
+    elif qtype == 'judge':
+        low = raw_answer.lower()
+        if low in ('正确', '对', 'true', 't', 'yes', '1', '√', '是'):
+            answer = 'true'
+        elif low in ('错误', '错', 'false', 'f', 'no', '0', '×', '否'):
+            answer = 'false'
+        else:
+            return None, f'判断题答案「{raw_answer}」应为 正确/错误（或 true/false）'
+    elif qtype == 'fill':
+        if not raw_answer:
+            return None, '填空题缺少答案'
+        answer = raw_answer[:2000]
+    else:  # short_answer
+        answer = raw_answer[:5000]
+    return {
+        'question_type': qtype,
+        'content': content[:20000],
+        'options': options,
+        'answer': answer,
+        'analysis': analysis[:20000] or None,
+        'score': score,
+    }, None
+
+
+@questions_bp.route('/admin/questions/import_wizard')
+@admin_login_required
+def question_import_wizard():
+    """通用题库导入向导页面。"""
+    return render_template('admin_question_import_wizard.html',
+                           exams=_get_non_link_exams(), result=None)
+
+
+@questions_bp.route('/admin/questions/import_wizard/template')
+@admin_login_required
+def question_import_wizard_template():
+    """下载通用题库导入模板（含示例行与填写说明）。"""
+    wb = Workbook()
+    ws = wb.active
+    ws.title = '通用题库导入'
+    ws.append(['题型', '题干', '选项(竖线|分隔)', '答案', '解析', '分值'])
+    for col, width in zip('ABCDEF', (10, 50, 40, 14, 40, 8)):
+        ws.column_dimensions[col].width = width
+    examples = [
+        ['单选题', '以下哪个是 Python 的内置数据类型？',
+         '列表|字典|元组|以上都是', 'D', '列表、字典、元组都是内置类型。', 2],
+        ['多选题', '以下属于 Web 前端技术的有？',
+         'HTML|CSS|JavaScript|PostgreSQL', 'ABC',
+         'PostgreSQL 是数据库。', 3],
+        ['判断题', 'HTTP 默认使用 80 端口。', '', '正确',
+         'HTTP 默认端口为 80。', 2],
+        ['填空题', '中国的首都是____，最大的城市是____。', '',
+         '北京|上海', '多个空用 | 分隔。', 2],
+        ['简答题', '简述什么是变量。', '', '', '开放作答，教师批改。', 5],
+    ]
+    for row in examples:
+        ws.append(row)
+    notes = wb.create_sheet('填写说明')
+    for line in (
+        '填写说明：',
+        '1. 第一行表头不要修改：题型、题干、选项(竖线|分隔)、答案、解析、分值。',
+        '2. 题型支持：单选题 / 多选题 / 判断题 / 填空题 / 简答题（综合题、Python填空题请用各自入口）。',
+        '3. 单选题/多选题的选项写在「选项」列，多个选项用竖线 | 分隔（可带 A. 前缀，也可不写字母由系统自动补 A/B/C…）。',
+        '4. 单选题答案写选项字母（如 B）；多选题写多个字母（如 ABC 或 A,B,C）。',
+        '5. 判断题答案写 正确 / 错误（也接受 对/错、true/false）。',
+        '6. 填空题多个空用 | 分隔（如 北京|上海）；同一空多个可接受答案用 // 分隔（如 money // m）。',
+        '7. 分值可留空（默认 5 分），必须为正数；解析可留空。',
+        '8. 单次最多导入 2000 行；本页也支持 .csv（UTF-8/GBK）。',
+    ):
+        notes.append([line])
+    notes.column_dimensions['A'].width = 110
+    output = BytesIO()
+    wb.save(output)
+    output.seek(0)
+    return send_file(
+        output, as_attachment=True,
+        download_name='question_import_wizard_template.xlsx',
+        mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+
+
+@questions_bp.route('/admin/questions/import_wizard', methods=['POST'])
+@admin_login_required
+def question_import_wizard_upload():
+    """处理通用题库导入：校验逐行数据，成功行入库并可选择挂入指定试卷。"""
+    exams = _get_non_link_exams()
+    upload = request.files.get('file')
+    if not upload or not upload.filename:
+        flash('请选择要导入的 .xlsx 或 .csv 文件')
+        return render_template('admin_question_import_wizard.html',
+                               exams=exams, result=None)
+    exam_id = request.form.get('exam_id', type=int)
+    exam = None
+    if exam_id:
+        exam = db.session.get(Exam, exam_id)
+        if not exam:
+            flash('所选试卷不存在')
+            return render_template('admin_question_import_wizard.html',
+                                   exams=exams, result=None)
+        if _has_link_question(exam_id):
+            flash('该试卷已设置为外链试卷，不可再添加其他试题')
+            return render_template('admin_question_import_wizard.html',
+                                   exams=exams, result=None)
+        from app.blueprints.exam_management import exam_compose_lock_message
+        lock_msg = exam_compose_lock_message(exam_id)
+        if lock_msg:
+            flash(lock_msg)
+            return render_template('admin_question_import_wizard.html',
+                                   exams=exams, result=None)
+    try:
+        raw = upload.read(_IMPORT_MAX_BYTES + 1)
+        if len(raw) > _IMPORT_MAX_BYTES:
+            flash('文件过大（上限 25MB）')
+            return render_template('admin_question_import_wizard.html',
+                                   exams=exams, result=None)
+        rows = _read_import_rows(upload.filename, raw)
+    except Exception as exc:  # noqa: BLE001 — 解析失败给用户可读提示
+        current_app.logger.warning('通用题库导入读取失败: %s', exc)
+        flash(f'文件读取失败：{exc}')
+        return render_template('admin_question_import_wizard.html',
+                               exams=exams, result=None)
+    if not rows:
+        flash('文件为空')
+        return render_template('admin_question_import_wizard.html',
+                               exams=exams, result=None)
+    header_map = _map_import_headers(rows[0])
+    if not header_map:
+        flash('未识别到表头：第一行需包含 题型、题干、答案（可选 选项、解析、分值）')
+        return render_template('admin_question_import_wizard.html',
+                               exams=exams, result=None)
+
+    success = 0
+    errors = []
+    data_rows = rows[1:]
+    if len(data_rows) > _IMPORT_MAX_ROWS:
+        errors.append(f'超过单次 {_IMPORT_MAX_ROWS} 行上限，仅处理前 {_IMPORT_MAX_ROWS} 行')
+        data_rows = data_rows[:_IMPORT_MAX_ROWS]
+    for offset, row in enumerate(data_rows, 2):
+        if not any(str(c).strip() for c in row if c is not None):
+            continue
+        rec = {}
+        for key, idx in header_map.items():
+            rec[key] = row[idx] if idx < len(row) else None
+        data, err = _normalize_import_row(rec)
+        if err:
+            errors.append(f'第{offset}行：{err}')
+            continue
+        db.session.add(Question(
+            exam_id=exam.id if exam else None,
+            question_type=data['question_type'],
+            content=data['content'],
+            options=data['options'],
+            answer=data['answer'],
+            analysis=data['analysis'],
+            score=data['score']))
+        success += 1
+
+    try:
+        if success:
+            db.session.flush()
+            db.session.add(Log(
+                user_id=0, user_type='admin', action='通用题库导入',
+                detail=(f'试卷: {exam.name if exam else "仅题库"}, '
+                        f'成功: {success}, 失败: {len(errors)}'),
+                time=datetime.now()))
+            db.session.commit()
+            _touch_exam_list_cache()
+            if exam:
+                from app.models import resequence_exam
+                resequence_exam(exam.id)
+                db.session.commit()
+        else:
+            db.session.rollback()
+    except Exception:
+        db.session.rollback()
+        current_app.logger.error('通用题库导入入库失败', exc_info=True)
+        flash('导入失败：数据库写入异常')
+        return render_template('admin_question_import_wizard.html',
+                               exams=exams, result=None)
+
+    result = {
+        'success': success,
+        'errors': errors[:30],
+        'error_total': len(errors),
+        'exam_name': exam.name if exam else '',
+    }
+    return render_template('admin_question_import_wizard.html',
+                           exams=exams, result=result)

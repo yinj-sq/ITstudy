@@ -1,0 +1,73 @@
+{% extends 'base.html' %}
+{% block title %}通用题库导入{% endblock %}
+{% block content %}
+<div class="container py-4" style="max-width:980px;">
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <h2 class="mb-0"><i class="fas fa-file-import me-2"></i>通用题库导入</h2>
+    <div class="d-flex gap-2">
+      <a href="{{ url_for('questions.question_import_wizard_template') }}" class="btn btn-outline-primary btn-sm rounded-pill">
+        <i class="fas fa-file-arrow-down me-1"></i>下载导入模板 (.xlsx)
+      </a>
+      <a href="{{ url_for('questions.admin_questions') }}" class="btn btn-outline-secondary btn-sm rounded-pill">
+        <i class="fas fa-arrow-left me-1"></i>返回题库管理
+      </a>
+    </div>
+  </div>
+
+  {% if result %}
+  <div class="alert {% if result.success %}alert-success{% else %}alert-warning{% endif %}">
+    <div class="fw-bold mb-1">
+      <i class="fas fa-circle-check me-1"></i>导入完成：成功 {{ result.success }} 题
+      {% if result.exam_name %}（已挂入试卷：{{ result.exam_name }}）{% else %}（仅存入题库）{% endif %}
+      {% if result.error_total %}，失败 {{ result.error_total }} 行{% endif %}
+    </div>
+    {% if result.errors %}
+    <div class="small text-danger">错误明细（最多显示 30 条）：</div>
+    <ul class="small mb-0">
+      {% for err in result.errors %}<li>{{ err }}</li>{% endfor %}
+    </ul>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  <div class="card shadow-sm mb-3">
+    <div class="card-header bg-primary text-white"><strong>上传导入文件</strong></div>
+    <div class="card-body">
+      <form method="post" action="{{ url_for('questions.question_import_wizard_upload') }}" enctype="multipart/form-data">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <div class="mb-3">
+          <label class="form-label" for="importFile">选择文件（.xlsx 或 .csv，单次最多 2000 行，≤25MB）</label>
+          <input class="form-control" type="file" id="importFile" name="file" accept=".xlsx,.xlsm,.csv" required>
+        </div>
+        <div class="mb-3">
+          <label class="form-label" for="importExam">导入位置</label>
+          <select class="form-select" id="importExam" name="exam_id">
+            <option value="">仅存入题库（不挂入试卷）</option>
+            {% for e in exams %}
+            <option value="{{ e.id }}">{{ e.name }}{% if e.exam_mode == 'practice' %}（练习）{% endif %}</option>
+            {% endfor %}
+          </select>
+          <div class="form-text">选择试卷后新题按表格顺序追加到该卷末尾；已有成绩/已收卷/在考的试卷不可再导入（与外链卷同样受限）。</div>
+        </div>
+        <button type="submit" class="btn btn-primary rounded-pill"><i class="fas fa-upload me-1"></i>开始导入</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="card shadow-sm">
+    <div class="card-header"><strong>表格格式说明</strong></div>
+    <div class="card-body small">
+      <p class="mb-2">第一行为表头：<code>题型 | 题干 | 选项(竖线|分隔) | 答案 | 解析 | 分值</code>（解析、分值可留空，默认 5 分）。</p>
+      <ul class="mb-2">
+        <li><strong>单选题</strong>：选项用 <code>|</code> 分隔（可写 <code>A.列表|B.字典</code>，也可不写字母由系统自动补）；答案填选项字母（如 <code>B</code>）。</li>
+        <li><strong>多选题</strong>：答案填多个字母（如 <code>ABC</code> 或 <code>A,B,C</code>）。</li>
+        <li><strong>判断题</strong>：答案填 <code>正确</code> / <code>错误</code>（也接受 对/错、true/false）。</li>
+        <li><strong>填空题</strong>：多个空用 <code>|</code> 分隔（如 <code>北京|上海</code>）；同一空多个可接受答案用 <code>//</code> 分隔。</li>
+        <li><strong>简答题</strong>：答案可留空，学生作答后由教师批改；解析会作为参考答案/讲评显示。</li>
+        <li>综合题（含小题）与 Python 填空题请分别使用组卷页小题管理与「批量导入Python填空题」入口。</li>
+      </ul>
+      <p class="mb-0 text-muted">有错误的行会被跳过并在结果中列出行号与原因，其余正确行照常导入。</p>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,119 @@
+{% extends 'base.html' %}
+{% block title %}系统健康{% endblock %}
+{% block content %}
+<div class="container py-4">
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <h2 class="mb-0"><i class="fas fa-heart-pulse me-2"></i>系统健康</h2>
+    <div class="d-flex gap-2">
+      <a href="{{ url_for('admin_dashboard.admin_health') }}" class="btn btn-outline-primary btn-sm rounded-pill">
+        <i class="fas fa-rotate-right me-1"></i>刷新
+      </a>
+      <a href="{{ url_for('admin_dashboard.admin_dashboard') }}" class="btn btn-outline-secondary btn-sm rounded-pill">
+        <i class="fas fa-arrow-left me-1"></i>返回管理总览
+      </a>
+    </div>
+  </div>
+
+  {% if warnings %}
+  <div class="alert alert-danger">
+    <div class="fw-bold mb-1"><i class="fas fa-triangle-exclamation me-1"></i>需要关注</div>
+    <ul class="mb-0">
+      {% for w in warnings %}<li>{{ w }}</li>{% endfor %}
+    </ul>
+  </div>
+  {% else %}
+  <div class="alert alert-success py-2">
+    <i class="fas fa-check-circle me-1"></i>未发现异常。
+  </div>
+  {% endif %}
+
+  <div class="row g-3 mb-3">
+    <div class="col-md-6">
+      <div class="card shadow-sm h-100">
+        <div class="card-header bg-primary text-white"><strong><i class="fas fa-database me-1"></i>数据库</strong></div>
+        <div class="card-body">
+          {% if db_info.ok %}
+          <p class="mb-1"><span class="badge bg-success">正常</span></p>
+          <p class="mb-1">数据库大小：<strong>{{ (db_info.size_bytes / 1024 / 1024)|round(1) }} MB</strong></p>
+          <p class="mb-0 small text-muted">{{ db_info.version }}</p>
+          {% else %}
+          <p class="mb-1"><span class="badge bg-danger">异常</span></p>
+          <p class="mb-0 small text-danger">{{ db_info.error }}</p>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+    <div class="col-md-6">
+      <div class="card shadow-sm h-100">
+        <div class="card-header bg-primary text-white"><strong><i class="fas fa-hard-drive me-1"></i>磁盘空间</strong></div>
+        <div class="card-body">
+          {% if disk.error %}
+          <p class="text-danger mb-0">{{ disk.error }}</p>
+          {% else %}
+          <p class="mb-2">
+            已用 <strong>{{ (disk.used / 1024 / 1024 / 1024)|round(1) }} GB</strong> /
+            共 {{ (disk.total / 1024 / 1024 / 1024)|round(1) }} GB，
+            剩余 <strong>{{ (disk.free / 1024 / 1024 / 1024)|round(1) }} GB</strong>
+          </p>
+          <div class="progress" style="height:20px;">
+            <div class="progress-bar {% if disk.percent >= 90 %}bg-danger{% elif disk.percent >= 75 %}bg-warning{% else %}bg-success{% endif %}"
+                 role="progressbar" style="width: {{ disk.percent }}%;" aria-valuenow="{{ disk.percent }}" aria-valuemin="0" aria-valuemax="100">{{ disk.percent }}%</div>
+          </div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-3 mb-3">
+    <div class="col-md-6">
+      <div class="card shadow-sm h-100">
+        <div class="card-header bg-info text-white"><strong><i class="fas fa-users me-1"></i>在线概况</strong></div>
+        <div class="card-body">
+          <table class="table table-sm mb-0">
+            <tr><td>在线学生（30 分钟内）</td><td><strong>{{ counts.online_students }}</strong> / {{ counts.students }}</td></tr>
+            <tr><td>在线终端（10 分钟内会话）</td><td>{{ counts.active_terminals }}</td></tr>
+            <tr><td>进行中的课堂大屏</td><td>{{ counts.active_classrooms }}</td></tr>
+            <tr><td>教师 / 班级</td><td>{{ counts.teachers }} / {{ counts.classes }}</td></tr>
+          </table>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-6">
+      <div class="card shadow-sm h-100">
+        <div class="card-header bg-secondary text-white"><strong><i class="fas fa-sliders me-1"></i>运行参数</strong></div>
+        <div class="card-body">
+          <table class="table table-sm mb-0">
+            <tr><td>版本</td><td>{{ runtime.app_version }}</td></tr>
+            <tr><td>Waitress 线程数</td><td>{{ runtime.waitress_threads }}</td></tr>
+            <tr><td>缓存后端</td><td>{{ runtime.cache_type }}<span class="small text-muted ms-1">{{ runtime.cache_dir }}</span></td></tr>
+            <tr><td>可信反向代理</td><td>{{ '已启用' if runtime.trust_proxy else '未启用' }}</td></tr>
+            <tr><td>Cookie Secure</td><td>{{ '已启用' if runtime.cookie_secure else '未启用' }}</td></tr>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card shadow-sm">
+    <div class="card-header bg-dark text-white"><strong><i class="fas fa-folder-tree me-1"></i>目录占用（缓存 60 秒）</strong></div>
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead class="table-light">
+          <tr><th>目录</th><th>路径</th><th>文件数</th><th>占用</th></tr>
+        </thead>
+        <tbody>
+          {% for d in dir_rows %}
+          <tr>
+            <td>{{ d.label }}</td>
+            <td><code>{{ d.rel }}</code></td>
+            <td>{{ d.files }}</td>
+            <td>{{ (d.bytes / 1024 / 1024)|round(2) }} MB</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

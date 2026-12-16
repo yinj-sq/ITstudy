@@ -334,6 +334,12 @@
                                     <span class="badge {% if q_stat.correct_rate >= 80 %}bg-success{% elif q_stat.correct_rate >= 60 %}bg-warning{% else %}bg-danger{% endif %} ms-2">
                                         正确率: {{ q_stat.correct_rate }}%
                                     </span>
+                                    {% if q_stat.difficulty is not none %}
+                                    <span class="badge bg-light text-dark border ms-1" title="难度系数 P＝平均得分率，越高越容易">难度 {{ q_stat.difficulty }} · {{ q_stat.difficulty_label }}</span>
+                                    {% endif %}
+                                    {% if q_stat.discrimination is not none %}
+                                    <span class="badge bg-light text-dark border ms-1" title="区分度 D＝高分组得分率−低分组得分率（总分上下 27%）">区分度 {{ q_stat.discrimination }} · {{ q_stat.discrimination_label }}</span>
+                                    {% endif %}
                                 </button>
                             </h2>
                             <div id="collapse{{ q_stat.id }}" class="accordion-collapse collapse" aria-labelledby="heading{{ q_stat.id }}" data-bs-parent="#questionAccordion">
@@ -463,7 +469,10 @@
                                                 <tbody>
                                                     {% for sub_q_stat in q_stat.sub_questions %}
                                                     <tr>
-                                                        <td>小题{{ loop.index }}</td>
+                                                        <td>小题{{ loop.index }}
+                                                            {% if sub_q_stat.difficulty is not none %}<span class="badge bg-light text-dark border ms-1" title="难度系数 P＝平均得分率">难度 {{ sub_q_stat.difficulty }}</span>{% endif %}
+                                                            {% if sub_q_stat.discrimination is not none %}<span class="badge bg-light text-dark border ms-1" title="区分度 D＝高分组−低分组得分率">区分度 {{ sub_q_stat.discrimination }}</span>{% endif %}
+                                                        </td>
                                                         <td>{{ sub_q_stat.correct_rate|round(2) }}%</td>
                                                         <td>
                                                             <div class="progress" style="height: 20px;">

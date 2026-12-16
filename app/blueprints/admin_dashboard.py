@@ -171,3 +171,151 @@ def admin_dashboard():
         active_sessions=active_sessions, active_terminals=active_terminals,
         today_logins=today_logins, missing_static=missing_static,
         free_pct=free_pct, ai_enabled=ai_enabled)
+
+
+def _health_dir_stats(path, cache_ttl=60):
+    """目录占用统计（文件数/字节数），缓存 60s 避免每次刷新全盘遍历。"""
+    from app.extensions import cache
+    key = f'health:dir:{path}'
+    cached = cache.get(key)
+    if cached is not None:
+        return cached
+    total = 0
+    count = 0
+    if os.path.isdir(path):
+        for root, _dirs, files in os.walk(path):
+            for fn in files:
+                try:
+                    st = os.stat(os.path.join(root, fn))
+                    total += st.st_size
+                    count += 1
+                except OSError:
+                    pass
+    data = {'bytes': total, 'files': count}
+    try:
+        cache.set(key, data, timeout=cache_ttl)
+    except Exception:
+        pass
+    return data
+
+
+@admin_dashboard_bp.route('/admin/health')
+@admin_login_required
+def admin_health():
+    """系统健康页：数据库、磁盘、目录占用与在线运行概况。"""
+    from datetime import datetime as _dt
+    from sqlalchemy import or_ as _or_, text as _text
+    from app.extensions import db as _db
+    base_dir = os.path.dirname(current_app.root_path)
+    now = _dt.now()
+
+    db_info = {'ok': False, 'size_bytes': None, 'version': '', 'error': ''}
+    try:
+        row = _db.session.execute(_text(
+            'SELECT pg_database_size(current_database()), version()')).first()
+        if row:
+            db_info = {
+                'ok': True,
+                'size_bytes': int(row[0] or 0),
+                'version': str(row[1] or '').split(',')[0][:80],
+                'error': '',
+            }
+    except Exception as exc:  # noqa: BLE001
+        _db.session.rollback()
+        db_info['error'] = str(exc)[:200]
+
+    try:
+        usage = shutil.disk_usage(base_dir)
+        disk = {
+            'total': usage.total, 'used': usage.used, 'free': usage.free,
+            'percent': round(usage.used / usage.total * 100, 1) if usage.total else 0,
+            'error': '',
+        }
+    except Exception:
+        disk = {'total': 0, 'used': 0, 'free': 0, 'percent': 0,
+                'error': '无法读取磁盘信息'}
+
+    dir_rows = []
+    for label, rel in (
+        ('学习资源上传', 'static/uploads'),
+        ('作业附件', 'static/homework'),
+        ('学生提交', 'static/submissions'),
+        ('题目图片', 'static/question_img'),
+        ('分块临时区', 'static/chunks'),
+        ('日志', 'logs'),
+        ('数据/缓存', 'data'),
+        ('实例配置', 'instance'),
+        ('插件目录', 'Introduction'),
+    ):
+        st = _health_dir_stats(os.path.join(base_dir, rel))
+        dir_rows.append({'label': label, 'rel': rel,
+                         'bytes': st['bytes'], 'files': st['files']})
+
+    cutoff = now - timedelta(minutes=30)
+    online_students = Student.query.filter(_or_(
+        Student.last_seen >= cutoff, Student.login_time >= cutoff)).count()
+    counts = {
+        'students': Student.query.count(),
+        'teachers': Teacher.query.count(),
+        'classes': Class.query.count(),
+        'online_students': online_students,
+        'active_classrooms': ClassroomSession.query.filter_by(
+            is_active=True).count(),
+        'active_terminals': AccountSession.query.filter(
+            AccountSession.logout_at.is_(None),
+            AccountSession.last_seen_at >= now - timedelta(minutes=10)).count(),
+    }
+    runtime = {
+        'waitress_threads': current_app.config.get('WAITRESS_THREADS'),
+        'cache_type': current_app.config.get('CACHE_TYPE'),
+        'cache_dir': current_app.config.get('CACHE_DIR', ''),
+        'trust_proxy': bool(current_app.config.get('TRUST_PROXY_HEADERS')),
+        'cookie_secure': bool(current_app.config.get('SESSION_COOKIE_SECURE')),
+        'app_version': current_app.config.get('APP_VERSION', ''),
+    }
+    warnings = []
+    if not db_info['ok']:
+        warnings.append('数据库连接异常：' + (db_info['error'] or '未知错误'))
+    if disk.get('percent', 0) >= 90:
+        warnings.append(f"磁盘使用率已达 {disk['percent']}%，请尽快清理或扩容")
+    logs_row = next((r for r in dir_rows if r['rel'] == 'logs'), None)
+    if logs_row and logs_row['bytes'] > 500 * 1024 * 1024:
+        warnings.append('logs 目录超过 500MB，建议归档/清理日志')
+    return render_template('admin_health.html', db_info=db_info, disk=disk,
+                           dir_rows=dir_rows, counts=counts,
+                           runtime=runtime, warnings=warnings, now=now)
+
+
+@admin_dashboard_bp.route('/admin/plugins')
+@admin_login_required
+def admin_plugins():
+    """插件管理页：已加载的学习资源插件与休眠（已安装过但当前缺失）插件。"""
+    from app.services import intro_plugins as ip
+    loaded = list(ip.get_intro_plugins())
+    loaded_keys = {p.builtin_key for p in loaded}
+    rows = []
+    for p in sorted(loaded, key=lambda x: (x.order, x.id)):
+        rows.append({
+            'id': p.id, 'builtin_key': p.builtin_key, 'title': p.title,
+            'subject': p.subject, 'url_prefix': p.url_prefix,
+            'directory': p.directory, 'installed': True,
+        })
+    known = ip.known_intro_plugins() or {}
+    for key in sorted(known):
+        if key in loaded_keys:
+            continue
+        info = known.get(key) or {}
+        rows.append({
+            'id': info.get('id') or '',
+            'builtin_key': key,
+            'title': info.get('title') or key,
+            'subject': info.get('subject') or '',
+            'url_prefix': info.get('url_prefix') or '',
+            'directory': '',
+            'installed': False,
+        })
+    base_dir = os.path.dirname(current_app.root_path)
+    intro_dir = os.path.join(base_dir, 'Introduction')
+    return render_template(
+        'admin_plugins.html', rows=rows, intro_dir=intro_dir,
+        intro_dir_exists=os.path.isdir(intro_dir))

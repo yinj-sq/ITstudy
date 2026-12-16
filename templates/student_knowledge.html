@@ -1,0 +1,75 @@
+{% extends 'base.html' %}
+{% block title %}知识点掌握{% endblock %}
+{% block content %}
+<div class="container py-4">
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <h2 class="mb-0"><i class="fas fa-diagram-project me-2"></i>知识点掌握</h2>
+    <div class="d-flex gap-2">
+      <a href="{{ url_for('online_exam.wrong_questions') }}" class="btn btn-outline-secondary btn-sm rounded-pill">
+        <i class="fas fa-bookmark me-1"></i>错题本
+      </a>
+      <a href="{{ url_for('online_exam.exam') }}" class="btn btn-outline-secondary btn-sm rounded-pill">
+        <i class="fas fa-arrow-left me-1"></i>返回在线测试
+      </a>
+    </div>
+  </div>
+
+  {% if not stats %}
+  <div class="alert alert-info">
+    <i class="fas fa-info-circle me-1"></i>暂无知识点数据。参加由高考数学题库组卷的已公布成绩考试或练习后，这里会按知识点统计你的得分率。
+  </div>
+  {% else %}
+  <p class="text-muted small">
+    基于内置高考数学题库的知识点标注，统计你已公布成绩中带知识点题目的得分率（含部分得分）。共覆盖 {{ stats|length }} 个知识点。
+  </p>
+  {% if weak %}
+  <div class="alert alert-warning">
+    <div class="fw-bold mb-1"><i class="fas fa-triangle-exclamation me-1"></i>薄弱知识点（得分率低于 60%）</div>
+    {% for s in weak[:5] %}
+    <span class="badge bg-danger me-1 mb-1">{{ s.name }} · {{ (s.score_rate * 100)|round(0)|int }}%</span>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="alert alert-success py-2">
+    <i class="fas fa-check-circle me-1"></i>目前没有得分率低于 60% 的知识点，继续保持！
+  </div>
+  {% endif %}
+
+  <div class="card shadow-sm">
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th>知识点</th>
+            <th>作答次数</th>
+            <th style="min-width:220px;">得分率</th>
+            <th>错题次数</th>
+            <th>最近作答</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for s in stats %}
+          <tr>
+            <td>
+              <strong>{{ s.name }}</strong>
+              {% if s.path %}<div class="small text-muted">{{ s.path }}</div>{% endif %}
+            </td>
+            <td>{{ s.attempted }}</td>
+            <td>
+              {% set pct = (s.score_rate * 100)|round(0)|int %}
+              <div class="progress" style="height:18px;" title="{{ pct }}%">
+                <div class="progress-bar {% if pct >= 80 %}bg-success{% elif pct >= 60 %}bg-warning{% else %}bg-danger{% endif %}"
+                     role="progressbar" style="width: {{ pct }}%;" aria-valuenow="{{ pct }}" aria-valuemin="0" aria-valuemax="100">{{ pct }}%</div>
+              </div>
+            </td>
+            <td>{{ s.wrong_count }}</td>
+            <td class="small text-muted">{{ s.last_time.strftime('%Y-%m-%d %H:%M') if s.last_time else '-' }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

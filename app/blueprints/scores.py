@@ -38,6 +38,42 @@ def load_python_attempt_set(exam_id):
     return {(sid, qid) for sid, qid in rows}
 
 
+def _finalize_quality(q_stat):
+    """计算单题难度系数与区分度（极端分组法，上下 27%）。
+
+    难度系数 P = 该题平均得分率（0~1，越大越容易）；
+    区分度 D = 高分组平均得分率 − 低分组平均得分率（总分排序上下 27%，
+    样本少于 4 人不计算，返回 None）。
+    """
+    samples = q_stat.pop('_samples', None) or []
+    n = len(samples)
+    if not n:
+        q_stat['difficulty'] = None
+        q_stat['difficulty_label'] = ''
+        q_stat['discrimination'] = None
+        q_stat['discrimination_label'] = ''
+        return
+    avg = sum(r for _t, r in samples) / n
+    q_stat['difficulty'] = round(avg, 2)
+    q_stat['difficulty_label'] = (
+        '容易' if avg >= 0.8 else '适中' if avg >= 0.6
+        else '较难' if avg >= 0.4 else '很难')
+    if n >= 4:
+        ordered = sorted(samples, key=lambda x: x[0])
+        k = max(1, int(round(n * 0.27)))
+        low = ordered[:k]
+        high = ordered[-k:]
+        d = (sum(r for _t, r in high) / k
+             - sum(r for _t, r in low) / k)
+        q_stat['discrimination'] = round(d, 2)
+        q_stat['discrimination_label'] = (
+            '优秀' if d >= 0.4 else '良好' if d >= 0.3
+            else '一般' if d >= 0.2 else '需改进')
+    else:
+        q_stat['discrimination'] = None
+        q_stat['discrimination_label'] = '样本不足'
+
+
 def _trend_exam_allowed(exam):
     """趋势查看权限：管理员全部；教师本人或被学科授权的共享卷。"""
     if session.get('is_admin'):
@@ -219,7 +255,8 @@ def admin_trend(exam_id):
             'content_html': q.content.replace('\n', '<br>') if q.content else '',
             'correct_count': 0,
             'attempt_count': 0,
-            'option_count': {}
+            'option_count': {},
+            '_samples': [],   # [(总分, 本题得分率)] 供难度/区分度计算
         }
 
         # 为判断题初始化选项计数
@@ -236,7 +273,8 @@ def admin_trend(exam_id):
                     'id': sub_q.id,
                     'content': sub_q.content,
                     'correct_count': 0,
-                    'attempt_count': 0
+                    'attempt_count': 0,
+                    '_samples': [],
                 }
                 q_stat['sub_questions'].append(sub_stat)
 
@@ -306,6 +344,7 @@ def admin_trend(exam_id):
         # 计算分数分布（total_score 可能为 None，需兜底避免比较报错）；
         # 统一折算为得分率后按 60/70/80/90 分档，兼容非 100 分满分试卷
         score = result.total_score or 0
+        total_for_rank = score
         score_rate = (score / exam_total_score * 100) if exam_total_score else 0
         for i, threshold in enumerate(score_bins[1:]):
             if score_rate < threshold:
@@ -364,6 +403,10 @@ def admin_trend(exam_id):
 
                         # 更新问题统计
                         q_stats[i]['attempt_count'] += 1
+                        if q.score:
+                            q_stats[i]['_samples'].append((
+                                total_for_rank,
+                                max(0.0, min(float(score) / float(q.score), 1.0))))
                         if is_correct:
                             q_stats[i]['correct_count'] += 1
 
@@ -400,6 +443,10 @@ def admin_trend(exam_id):
                         student_info['question_scores'][question_id] = score
 
                         q_stats[i]['attempt_count'] += 1
+                        if q.score:
+                            q_stats[i]['_samples'].append((
+                                total_for_rank,
+                                max(0.0, min(float(score) / float(q.score), 1.0))))
                         if abs(float(score) - float(q.score)) < 0.01:
                             q_stats[i]['correct_count'] += 1
 
@@ -466,6 +513,10 @@ def admin_trend(exam_id):
                     has_answer = (student.id, int_question_id) in python_attempts
                     if has_answer:
                         q_stats[i]['attempt_count'] += 1
+                        if q.score:
+                            q_stats[i]['_samples'].append((
+                                total_for_rank,
+                                max(0.0, min(float(python_score) / float(q.score), 1.0))))
                         # 修改Python填空题的正确率计算方式，使用原始得分与满分比较
                         if abs(python_score - float(q.score)) < 0.01:
                             q_stats[i]['correct_count'] += 1
@@ -547,6 +598,10 @@ def admin_trend(exam_id):
                         student_info['question_scores'][question_id] = main_score
 
                         q_stats[i]['attempt_count'] += 1
+                        if q.score:
+                            q_stats[i]['_samples'].append((
+                                total_for_rank,
+                                max(0.0, min(float(main_score) / float(q.score), 1.0))))
                         # 综合题按得分率计入正确率：整卷未拿满分的部分得分
                         # 不应显示为 0%（与下方小题得分点分析同口径）。
                         if q.score:
@@ -564,6 +619,10 @@ def admin_trend(exam_id):
 
                                 if j < len(q_stats[i]['sub_questions']):
                                     q_stats[i]['sub_questions'][j]['attempt_count'] += 1
+                                    if sub_q.score:
+                                        q_stats[i]['sub_questions'][j]['_samples'].append((
+                                            total_for_rank,
+                                            max(0.0, min(float(sub_score) / float(sub_q.score), 1.0))))
                                     if abs(float(sub_score) - float(sub_q.score)) < 0.01:
                                         q_stats[i]['sub_questions'][j]['correct_count'] += 1
 
@@ -580,6 +639,7 @@ def admin_trend(exam_id):
         else:
             q_stat['correct_rate'] = 0
 
+        _finalize_quality(q_stat)
         # 处理综合题子问题的正确率
         if q_stat['type'] == 'comprehensive':
             for sub_stat in q_stat['sub_questions']:
@@ -587,6 +647,7 @@ def admin_trend(exam_id):
                     sub_stat['correct_rate'] = round(sub_stat['correct_count'] / sub_stat['attempt_count'] * 100, 2)
                 else:
                     sub_stat['correct_rate'] = 0
+                _finalize_quality(sub_stat)
 
         # 处理Python填空题和填空题填空点的正确率
         elif q_stat['type'] in ['python_fill', 'fill'] and 'detail_rates' in q_stat:
@@ -992,3 +1053,16 @@ def batch_delete_results(exam_id):
         flash('删除成绩失败', 'danger')
 
     return redirect(redirect_url)
+
+
+@scores_bp.route('/admin/exam/<int:exam_id>/knowledge')
+@scores_bp.route('/teacher/exam/<int:exam_id>/knowledge')
+@authenticated_required
+def exam_knowledge(exam_id):
+    """单卷知识点分析（管理员/有权限教师）：各知识点学生平均得分率。"""
+    exam = db.get_or_404(Exam, exam_id)
+    if not _trend_exam_allowed(exam):
+        abort(403)
+    from app.services.kp_analytics import collect_exam_kp_stats
+    stats = collect_exam_kp_stats(exam_id)
+    return render_template('exam_knowledge.html', exam=exam, stats=stats)

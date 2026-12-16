@@ -1,0 +1,94 @@
+/* ============================================================
+   ITstudy 设计 token 与主题（浅色 / 护眼 / 深色 / 焦点样式）
+   与 Jinja 模板、frontend/ SPA 共用：颜色、字体、圆角、阴影变量。
+   ============================================================ */
+:root {
+  --brand-50: #eff6ff;
+  --brand-100: #dbeafe;
+  --brand-500: #3b82f6;
+  --brand-600: #2563eb;
+  --brand-700: #1d4ed8;
+  --neutral-50: #f8fafc;
+  --neutral-100: #f1f5f9;
+  --neutral-200: #e2e8f0;
+  --neutral-500: #64748b;
+  --neutral-700: #334155;
+  --neutral-900: #0f172a;
+  --success-600: #16a34a;
+  --warning-600: #d97706;
+  --danger-600: #dc2626;
+  --info-600: #0284c7;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, .06);
+  --shadow-md: 0 4px 12px rgba(15, 23, 42, .08);
+  --font-sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
+  --font-mono: "Cascadia Code", Consolas, "Courier New", monospace;
+}
+
+body {
+  font-family: var(--font-sans);
+}
+code, pre, kbd, samp {
+  font-family: var(--font-mono);
+}
+
+/* 焦点样式：此前 button[title], a[title] 常驻 2px 蓝框（76 处控件）；
+   改为键盘焦点 (:focus-visible) 才显示，降低视觉噪音并保留可达性 */
+button[title], a[title] {
+  outline: none;
+}
+:focus-visible {
+  outline: 2px solid var(--brand-500);
+  outline-offset: 2px;
+}
+.btn:focus-visible,
+.form-control:focus-visible,
+.form-select:focus-visible,
+.form-check-input:focus-visible {
+  box-shadow: 0 0 0 .2rem rgba(37, 99, 235, .25);
+}
+
+/* 护眼主题：浅绿底 + 深色正文（仍使用 Bootstrap light 变量体系） */
+html[data-itstudy-theme="eye"] {
+  --bs-body-bg: #e8f1e4;
+  --bs-body-color: #1f2a1f;
+}
+html[data-itstudy-theme="eye"] body {
+  background: #e8f1e4 !important;
+  color: #1f2a1f;
+}
+html[data-itstudy-theme="eye"] .card,
+html[data-itstudy-theme="eye"] .dropdown-menu,
+html[data-itstudy-theme="eye"] .modal-content {
+  background-color: #f4faf1;
+}
+html[data-itstudy-theme="eye"] .table {
+  --bs-table-bg: transparent;
+}
+
+/* 深色主题：Bootstrap 5.3 data-bs-theme="dark" + 修正内联浅色背景 */
+html[data-bs-theme="dark"] body {
+  background: #161b22 !important;
+  color: #dee2e6;
+}
+html[data-bs-theme="dark"] .card {
+  background-color: #1f2630;
+  border-color: #2e3743;
+  color: #dee2e6;
+}
+html[data-bs-theme="dark"] .bg-light {
+  background-color: #252d38 !important;
+}
+html[data-bs-theme="dark"] .text-muted {
+  color: #9aa7b5 !important;
+}
+html[data-bs-theme="dark"] .table {
+  color: #dee2e6;
+}
+html[data-bs-theme="dark"] .alert-info {
+  background-color: #12324a;
+  color: #cfe8ff;
+  border-color: #1c4a6b;
+}

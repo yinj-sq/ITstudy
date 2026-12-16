@@ -309,6 +309,10 @@ def _own_exam(exam_id, teacher_id):
 def teacher_builtin_bank_toggle_exam(exam_id):
     teacher_id = _teacher_or_403()
     exam = _own_exam(exam_id, teacher_id)
+    if exam.exam_mode == 'practice':
+        # 练习按班发放（exam_class_access），全局启用对学生列表无效
+        flash('练习卷请使用「按班收发」发给任教班级，不支持全局启用/停用', 'warning')
+        return redirect(url_for('builtin_bank.teacher_builtin_bank'))
     exam.is_enabled = not exam.is_enabled
     db.session.commit()
     flash('试卷状态已更新', 'success')

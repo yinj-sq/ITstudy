@@ -30,7 +30,7 @@
             </button>
           </form>
           {% endif %}
-          <p class="small text-muted"><i class="fas fa-info-circle me-1"></i>备份包含：PostgreSQL SQL 转储 (backup.sql) + 文件目录清单</p>
+          <p class="small text-muted"><i class="fas fa-info-circle me-1"></i>备份包含：PostgreSQL SQL 转储 (backup.sql) + 文件目录清单（<strong>不含上传文件本体</strong>，课件/作业/提交等文件请另行复制备份）</p>
           <form method="post" action="/admin/backup/download" style="margin:0;">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <button type="submit" class="btn btn-primary rounded-pill w-100"><i class="fas fa-download me-1"></i>下载备份 (ZIP)</button>
@@ -43,7 +43,8 @@
         <div class="card-header bg-warning"><strong><i class="fas fa-exclamation-triangle me-1"></i>重要提示</strong></div>
         <div class="card-body small">
           <ul>
-            <li class="mb-2">备份文件为 ZIP 格式，包含 <code>backup.sql</code> 和 <code>backup_info.txt</code></li>
+            <li class="mb-2">备份文件为 ZIP 格式，包含 <code>backup.sql</code> 和 <code>backup_info.txt</code>（仅数据库，不含上传文件）</li>
+            <li class="mb-2 text-danger fw-bold">完整备份 = 本页数据库备份 + 另行复制上传文件目录（static\uploads、static\homework、static\submissions、static\question_img、instance\secret_key），详见 README「八、备份、升级与卸载」</li>
             <li class="mb-2">下载后请妥善保存到安全位置</li>
             <li class="mb-2">恢复命令：<code>psql -U postgres -d itstudy &lt; backup.sql</code></li>
             <li class="mb-2 text-danger fw-bold">恢复操作会覆盖当前数据，请先备份！</li>

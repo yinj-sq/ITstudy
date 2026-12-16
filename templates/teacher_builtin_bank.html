@@ -67,6 +67,12 @@
                 <button class="btn btn-sm btn-outline-primary bank-compose" data-exam="{{ exam.id }}" data-name="{{ exam.name }}">加入所选</button>
                 <div class="d-flex gap-1">
                   <a href="{{ url_for('builtin_bank.teacher_builtin_bank_view_exam', exam_id=exam.id) }}" class="btn btn-sm btn-outline-secondary" title="查看/打印卷面"><i class="fas fa-eye"></i></a>
+                  <form method="post" action="{{ url_for('exam_management.teacher_exam_copy', exam_id=exam.id) }}" class="d-inline" onsubmit="return confirm('复制该试卷为新卷？');">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <input type="hidden" name="back" value="/teacher/builtin-bank">
+                    <button class="btn btn-sm btn-outline-secondary" title="复制试卷"><i class="fas fa-copy"></i></button>
+                  </form>
+                  <a href="{{ url_for('exam_management.teacher_exam_deliver', exam_id=exam.id, back=url_for('builtin_bank.teacher_builtin_bank')) }}" class="btn btn-sm btn-outline-info" title="按任教班级发卷/收卷"><i class="fas fa-paper-plane"></i></a>
                   <button class="btn btn-sm btn-outline-info bank-style" title="试卷样式"
                           data-exam="{{ exam.id }}" data-name="{{ exam.name }}"
                           data-font="{{ exam.paper_font or '宋体' }}" data-size="{{ exam.paper_font_size or '12pt' }}"
@@ -96,7 +102,7 @@
           <div class="small text-muted">还没有试卷。勾选题目后点「新建」，再点「加入所选」即可组卷。</div>
           {% endfor %}
           <div class="small text-muted mt-2">
-            试卷启用后对所有学生可见（与管理员试卷同一考试入口）；有成绩后组卷锁定。
+            考试卷启用后对所有学生可见（与管理员试卷同一考试入口）；练习请使用「按班收发」发给班级；有成绩后组卷锁定。
           </div>
         </div>
       </div>

@@ -1,0 +1,65 @@
+{% extends 'base.html' %}
+{% block title %}知识点分析 - {{ exam.name }}{% endblock %}
+{% block content %}
+<div class="container py-4">
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <h2 class="mb-0"><i class="fas fa-diagram-project me-2"></i>知识点分析</h2>
+    <div class="d-flex gap-2">
+      <a href="{{ url_for('scores.admin_trend', exam_id=exam.id) }}" class="btn btn-outline-primary btn-sm rounded-pill">
+        <i class="fas fa-chart-line me-1"></i>成绩趋势分析
+      </a>
+      <a href="{{ url_for('scores.exam_trends_hub') }}" class="btn btn-outline-secondary btn-sm rounded-pill">
+        <i class="fas fa-arrow-left me-1"></i>返回趋势中心
+      </a>
+    </div>
+  </div>
+  <p class="text-muted mb-3">
+    试卷：<strong>{{ exam.name }}</strong>
+  </p>
+
+  {% if not stats %}
+  <div class="alert alert-info">
+    <i class="fas fa-info-circle me-1"></i>该试卷暂无知识点分析数据：只统计带高考数学题库知识点标注的题目，且需已有学生提交成绩。待人工批改的开放题不计入。
+  </div>
+  {% else %}
+  <p class="text-muted small">
+    基于内置高考数学题库知识点标注（只取主考点），按已提交成绩统计各知识点的平均得分率（含部分得分）。共 {{ stats|length }} 个知识点，按得分率升序排列（最薄弱在前）。
+  </p>
+  <div class="card shadow-sm">
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th>知识点</th>
+            <th>作答学生数</th>
+            <th>作答次数</th>
+            <th style="min-width:220px;">平均得分率</th>
+            <th>失分次数</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for s in stats %}
+          <tr>
+            <td>
+              <strong>{{ s.name }}</strong>
+              {% if s.path %}<div class="small text-muted">{{ s.path }}</div>{% endif %}
+            </td>
+            <td>{{ s.student_count }}</td>
+            <td>{{ s.attempted }}</td>
+            <td>
+              {% set pct = (s.score_rate * 100)|round(0)|int %}
+              <div class="progress" style="height:18px;" title="{{ pct }}%">
+                <div class="progress-bar {% if pct >= 80 %}bg-success{% elif pct >= 60 %}bg-warning{% else %}bg-danger{% endif %}"
+                     role="progressbar" style="width: {{ pct }}%;" aria-valuenow="{{ pct }}" aria-valuemin="0" aria-valuemax="100">{{ pct }}%</div>
+              </div>
+            </td>
+            <td>{{ s.wrong_count }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
