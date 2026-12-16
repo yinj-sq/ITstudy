@@ -17,7 +17,9 @@ from app.utils import (get_client_ip, verify_admin_account, get_local_now,
                        DEFAULT_GRADE_OPTIONS)
 from app.schemas import AdminLogin, validate_form
 from app.decorators import (admin_login_required, authenticated_required,
-                            login_required, teacher_login_required)
+                            teacher_login_required)
+from app.services.password_policy import (validate_password,
+                                          force_password_change_enabled)
 
 auth_bp = Blueprint('auth', __name__, url_prefix='')
 
@@ -387,6 +389,44 @@ def enforce_teacher_readonly():
     return redirect(url_for('resources.study', mode='classroom'))
 
 
+@auth_bp.before_app_request
+def enforce_initial_password_change():
+    """教师/管理员可选首次登录强制改密（SystemConfig 开关，默认关闭）。"""
+    if session.get('student_id'):
+        return
+    if not (session.get('is_admin') or session.get('is_teacher')):
+        return
+    if session.get('is_teacher') and session.get('teacher_mode') == 'readonly':
+        return  # 只读教师使用全校共享访问码，不强制个人改密
+    if not force_password_change_enabled():
+        return
+    need_change = False
+    try:
+        from app.models import AdminAccount
+        if session.get('is_admin') and session.get('admin_account_id'):
+            acct = db.session.get(AdminAccount, session.get('admin_account_id'))
+            need_change = bool(acct and not acct.has_changed_password)
+        elif session.get('is_teacher') and session.get('teacher_id'):
+            teacher = db.session.get(Teacher, session.get('teacher_id'))
+            need_change = bool(teacher and not teacher.has_changed_password)
+    except Exception:
+        return
+    if not need_change:
+        return
+    path = request.path or ''
+    if path.startswith('/static/') or path == '/api/healthz':
+        return
+    if request.endpoint in ('auth.change_password', 'auth.student_logout',
+                            'auth.teacher_logout', 'auth.admin_logout'):
+        return
+    if (path.startswith('/api/')
+            or request.headers.get('X-Requested-With') == 'XMLHttpRequest'
+            or request.accept_mimetypes.best == 'application/json'):
+        return jsonify({'success': False, 'message': '请先修改初始密码',
+                        'code': 403}), 403
+    return redirect(url_for('auth.change_password'))
+
+
 def _authenticate_student_by_field(lookup_field, lookup_value, password, active_class_ids, ip_address):
     """
     统一的学生身份验证逻辑
@@ -746,8 +786,10 @@ def admin_teacher_account():
                 Subject.id.in_(subject_ids)).all() if subject_ids else []
             selected_classes = Class.query.filter(
                 Class.id.in_(class_ids)).all() if class_ids else []
-            if not username or len(password) < 6:
-                flash('用户名不能为空，密码至少6位', 'danger')
+            if not username:
+                flash('用户名不能为空', 'danger')
+            elif not validate_password(password, username=username)[0]:
+                flash(validate_password(password, username=username)[1], 'danger')
             elif not selected_subjects:
                 flash('请至少选择一个所属学科', 'danger')
             elif not grade or not selected_classes:
@@ -756,7 +798,7 @@ def admin_teacher_account():
                 flash('教师用户名已存在', 'danger')
             else:
                 teacher = Teacher(username=username, display_name=display_name or username,
-                                  grade=grade)
+                                  grade=grade, has_changed_password=False)
                 teacher.set_password(password)
                 teacher.subjects = selected_subjects
                 teacher.classes = selected_classes
@@ -810,10 +852,12 @@ def admin_teacher_account():
         elif action == 'password':
             teacher = db.get_or_404(Teacher, request.form.get('teacher_id', type=int))
             password = request.form.get('password', '')
-            if len(password) < 6:
-                flash('新密码至少6位', 'danger')
+            ok_pw, pw_msg = validate_password(password, username=teacher.username)
+            if not ok_pw:
+                flash(pw_msg, 'danger')
             else:
                 teacher.set_password(password)
+                teacher.has_changed_password = False
                 db.session.commit()
                 # 重置密码即时让该教师已登录的旧会话失效（指纹比对，见 load_teacher）
                 from app.extensions import cache as _t_cache
@@ -897,13 +941,17 @@ def admin_accounts():
             username = request.form.get('username', '').strip()
             display_name = request.form.get('display_name', '').strip()
             password = request.form.get('password', '')
-            if not username or len(password) < 6:
-                flash('用户名不能为空，密码至少6位', 'danger')
+            ok_pw, pw_msg = validate_password(password, username=username)
+            if not username:
+                flash('用户名不能为空', 'danger')
+            elif not ok_pw:
+                flash(pw_msg, 'danger')
             elif AdminAccount.query.filter_by(username=username).first():
                 flash('管理员用户名已存在', 'danger')
             else:
                 account = AdminAccount(username=username,
-                                       display_name=display_name or username)
+                                       display_name=display_name or username,
+                                       has_changed_password=False)
                 account.set_password(password)
                 db.session.add(account)
                 db.session.commit()
@@ -913,10 +961,12 @@ def admin_accounts():
                 AdminAccount,
                 request.form.get('account_id', type=int))
             password = request.form.get('password', '')
-            if len(password) < 6:
-                flash('新密码至少6位', 'danger')
+            ok_pw, pw_msg = validate_password(password, username=account.username)
+            if not ok_pw:
+                flash(pw_msg, 'danger')
             else:
                 account.set_password(password)
+                account.has_changed_password = False
                 db.session.commit()
                 from app.extensions import cache as _aa_cache
                 _aa_cache.delete(f'session:admin:{account.id}')
@@ -981,70 +1031,95 @@ def _current_admin_account_id(session_holder):
 
 
 @auth_bp.route('/change-password', methods=['GET', 'POST'])
-@login_required
+@authenticated_required
 def change_password():
-    """学生自主修改密码"""
-    student_id = session.get('student_id')
-    if not student_id:
+    """学生/教师/管理员统一修改密码入口（含首次登录强制改密）。"""
+    from app.models import AdminAccount
+    kind = None
+    account = None
+    username = ''
+    student_number = ''
+    if session.get('student_id'):
+        kind = 'student'
+        account = db.session.get(Student, session.get('student_id'))
+        if account:
+            username = account.name or ''
+            student_number = account.student_number or ''
+    elif session.get('is_admin') and session.get('admin_account_id'):
+        kind = 'admin'
+        account = db.session.get(AdminAccount, session.get('admin_account_id'))
+        if account:
+            username = account.username or ''
+    elif session.get('is_teacher') and session.get('teacher_id'):
+        kind = 'teacher'
+        account = db.session.get(Teacher, session.get('teacher_id'))
+        if account:
+            username = account.username or ''
+    if not account:
+        if session.get('is_admin'):
+            flash('当前管理员为文件账号，请在管理员账号页维护密码', 'warning')
+            return redirect(url_for('admin_dashboard.admin_dashboard'))
         return redirect(url_for('auth.login'))
+    role_label = {'student': '学生', 'teacher': '教师', 'admin': '管理员'}[kind]
 
     if request.method == 'POST':
         old_pw = request.form.get('old_password', '')
         new_pw = request.form.get('new_password', '').strip()
         confirm_pw = request.form.get('confirm_password', '').strip()
 
-        # 旧密码猜测限流（与 API 版 pwd-change 一致）：机房共享电脑场景下
-        # 防止持有会话的攻击者无限次爆破旧密码后接管账号。
-        # 限流键 = student_id + TCP 对端 IP（防 X-Forwarded-For 伪造）。
         from app.utils import admin_login_blocked_seconds, admin_login_register_failure, \
             admin_login_register_success
-        throttle_key = f'pwd:{student_id}:{request.remote_addr or ""}'
+        throttle_key = f'pwd:{kind}:{account.id}:{request.remote_addr or ""}'
         blocked = admin_login_blocked_seconds(throttle_key)
         if blocked:
             flash(f'尝试过于频繁，请 {blocked} 秒后再试', 'danger')
-            return render_template('change_password.html')
+            return render_template('change_password.html', role_label=role_label)
 
         if not old_pw or not new_pw:
             flash('请填写所有字段', 'danger')
-            return render_template('change_password.html')
+            return render_template('change_password.html', role_label=role_label)
 
         if new_pw != confirm_pw:
             flash('两次输入的新密码不一致', 'danger')
-            return render_template('change_password.html')
+            return render_template('change_password.html', role_label=role_label)
 
-        # 与登录端 password.strip() 保持一致：若保留首尾空格，登录时将永远无法匹配（自锁死）。
-        # 上限 50 字符（与 StudentChangePassword schema 的 max_length 一致），
-        # 防止超长输入对 pbkdf2 造成不必要的 CPU 开销。
-        if len(new_pw) < 6:
-            flash('新密码长度至少6位', 'danger')
-            return render_template('change_password.html')
-        if len(new_pw) > 50:
-            flash('新密码长度不能超过50位', 'danger')
-            return render_template('change_password.html')
+        ok_pw, pw_msg = validate_password(
+            new_pw, username=username, student_number=student_number)
+        if not ok_pw:
+            flash(pw_msg, 'danger')
+            return render_template('change_password.html', role_label=role_label)
 
-        student = db.session.get(Student, student_id)
-        if not student or not student.check_password(old_pw):
+        if not account.check_password(old_pw):
             admin_login_register_failure(throttle_key)
             flash('原密码错误', 'danger')
-            return render_template('change_password.html')
+            return render_template('change_password.html', role_label=role_label)
         admin_login_register_success(throttle_key)
 
-        student.set_password(new_pw)
-        student.has_changed_password = True
+        account.set_password(new_pw)
+        if hasattr(account, 'has_changed_password'):
+            account.has_changed_password = True
         db.session.commit()
-        # 改密成功后解除强制改密标记，并失效会话校验缓存（load_student_name 10s TTL）；
-        # 同步本会话的密码指纹——其余持有旧会话者随之失效
+        # 改密成功后解除强制改密标记，并失效会话校验缓存；同步本会话的密码指纹
         session.pop('must_change_password', None)
-        session['pwd_fp'] = password_fingerprint(student.password_hash)
+        session['pwd_fp'] = password_fingerprint(account.password_hash)
         try:
             from app.extensions import cache as _pw_cache
-            _pw_cache.delete(f'session:check:{student.id}')
+            if kind == 'student':
+                _pw_cache.delete(f'session:check:{account.id}')
+            elif kind == 'teacher':
+                _pw_cache.delete(f'session:teacher:{account.id}')
+            else:
+                _pw_cache.delete(f'session:admin:{account.id}')
         except Exception:
             pass
         flash('密码修改成功', 'success')
-        return redirect(url_for('student_home.student_home'))
+        if kind == 'student':
+            return redirect(url_for('student_home.student_home'))
+        if kind == 'teacher':
+            return redirect(url_for('teacher_home.teacher_dashboard'))
+        return redirect(url_for('admin_dashboard.admin_dashboard'))
 
-    return render_template('change_password.html')
+    return render_template('change_password.html', role_label=role_label)
 
 
 @auth_bp.route('/logout', methods=['POST'])

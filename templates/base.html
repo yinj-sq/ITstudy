@@ -79,7 +79,8 @@
 <body>
 {% set embed_view = request.args.get('embed') == '1' %}
 {% if not embed_view %}
-<nav class="navbar navbar-expand-lg navbar-dark bg-primary mb-4">
+<a class="skip-link" href="#main-content">跳到主要内容</a>
+<nav class="navbar navbar-expand-lg navbar-dark bg-primary mb-4" aria-label="主导航">
   <div class="container">
     <a class="navbar-brand" href="/">学科教学及测试平台</a>
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
@@ -258,7 +259,7 @@
   </div>
 </nav>
 {% endif %}
-<div class="container">
+<main id="main-content" class="container" tabindex="-1">
     {% if show_welcome %}
     <div class="alert alert-success alert-dismissible fade show py-2 mt-2" role="alert">
       <i class="fas fa-graduation-cap me-2"></i>
@@ -275,7 +276,7 @@
       {% endif %}
     {% endwith %}
     {% block content %}{% endblock %}
-</div>
+</main>
 <!-- 使用本地Bootstrap JS -->
 <script defer src="{{ versioned_static('bootstrap/js/bootstrap.bundle.min.js') }}"></script>
 <script>

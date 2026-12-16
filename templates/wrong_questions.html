@@ -33,7 +33,7 @@
       </a>
       {% endfor %}
     </div>
-    <div class="small text-muted mt-2">按 1 / 3 / 7 天间隔从错题中抽取：距上次做错越久越优先。重做巩固后可回到错题本继续练习。</div>
+    <div class="small text-muted mt-2">按 1 / 3 / 7 天间隔从错题中抽取：距上次做错越久越优先。重做巩固后可回到错题本继续练习；复习计划已持久化记录，答对会逐步拉长下次复习间隔。</div>
   </div>
   {% endif %}
   <p class="text-muted small">
@@ -53,6 +53,9 @@
               {% for kp_name in item.kp_names or [] %}
               <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">{{ kp_name }}</span>
               {% endfor %}
+              {% if item.next_review_at %}
+              <span class="badge bg-light text-dark border">下次复习 {{ item.next_review_at.strftime('%m-%d') }}</span>
+              {% endif %}
             </div>
             <div class="small text-muted">
               {% if item.last_wrong_time %}{{ item.last_wrong_time.strftime('%Y-%m-%d %H:%M') }}{% endif %}

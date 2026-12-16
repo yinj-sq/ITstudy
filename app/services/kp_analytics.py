@@ -9,11 +9,13 @@
 分值为分段得分（填空题部分得分按比例计入），得分率 = 得分和 / 满分和。
 """
 import json
+from datetime import datetime
 
 from app.models import (Exam, GaokaoKp, GaokaoQuestionKp, Result,
                         exam_questions_flat)
 
 _WEAK_THRESHOLD = 0.6
+_EWMA_ALPHA = 0.35
 
 
 def _load_dict(text):
@@ -107,7 +109,10 @@ def collect_kp_stats(student_id, limit_results=100):
     kp_map = _kp_map_for_sources(source_ids)
 
     stats = {}
-    for r in results:
+    # 按作答时间正序计算 EWMA（指数加权移动平均）掌握度：近期表现权重更高
+    chrono_results = sorted(
+        results, key=lambda r: (r.submit_time or datetime.min, r.id or 0))
+    for r in chrono_results:
         if r.exam_id not in visible:
             continue
         scores = _load_dict(r.scores)
@@ -128,6 +133,7 @@ def collect_kp_stats(student_id, limit_results=100):
             except (TypeError, ValueError):
                 score = 0.0
             score = max(0.0, min(score, max_score))
+            ratio = score / max_score
             # 掌握度只取主考点；无主考点标注时取全部关联考点
             chosen = [x for x in items if x[2]] or items
             for kp_id, _weight, _primary in chosen:
@@ -136,11 +142,16 @@ def collect_kp_stats(student_id, limit_results=100):
                     st = stats[kp_id] = {
                         'kp_id': kp_id, 'name': '', 'path': '', 'level': 0,
                         'attempted': 0, 'score_sum': 0.0, 'max_sum': 0.0,
-                        'wrong_count': 0, 'last_time': None,
+                        'wrong_count': 0, 'last_time': None, 'ewma': None,
                     }
                 st['attempted'] += 1
                 st['score_sum'] += score
                 st['max_sum'] += max_score
+                if st['ewma'] is None:
+                    st['ewma'] = ratio
+                else:
+                    st['ewma'] = (_EWMA_ALPHA * ratio
+                                  + (1 - _EWMA_ALPHA) * st['ewma'])
                 if score < max_score:
                     st['wrong_count'] += 1
                 if r.submit_time and (st['last_time'] is None
@@ -160,6 +171,7 @@ def collect_kp_stats(student_id, limit_results=100):
         st['path'] = kp.path
         st['level'] = kp.level
         st['score_rate'] = (st['score_sum'] / st['max_sum']) if st['max_sum'] else 0.0
+        st['ewma_rate'] = st.pop('ewma', None) or 0.0
         out.append(st)
     out.sort(key=lambda s: (s['score_rate'], -s['attempted'], s['kp_id']))
     return out

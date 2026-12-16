@@ -43,6 +43,35 @@ button[title], a[title] {
   outline: 2px solid var(--brand-500);
   outline-offset: 2px;
 }
+
+/* 无障碍跳转链接：键盘聚焦时显示在左上角，跳过导航直达主内容 */
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 2000;
+  padding: 8px 14px;
+  background: var(--brand-600);
+  color: #fff;
+  border-radius: 0 0 var(--radius-sm) 0;
+  font-weight: 600;
+  text-decoration: none;
+}
+.skip-link:focus {
+  left: 0;
+  color: #fff;
+}
+
+/* 移动端基础适配：触摸目标、表格/卡片换行与图片自适应 */
+img, video { max-width: 100%; height: auto; }
+@media (max-width: 768px) {
+  .navbar-nav .nav-link { padding: .65rem 1rem; }
+  .modal-dialog { margin: .5rem; }
+  .card-header { flex-wrap: wrap; gap: .5rem; }
+  .btn-group { flex-wrap: wrap; }
+  .table th, .table td { white-space: normal; }
+  .dropdown-menu { max-width: calc(100vw - 24px); }
+}
 .btn:focus-visible,
 .form-control:focus-visible,
 .form-select:focus-visible,

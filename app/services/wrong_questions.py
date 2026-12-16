@@ -9,11 +9,11 @@
 - grade_redo_item：复用考试判分 auto_score 即时判分（不落库、不写成绩）。
 """
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from app.extensions import db
-from app.models import (Exam, ExamQuestion, Question, Result, SubQuestion,
-                        exam_questions_flat)
+from app.models import (Exam, ExamQuestion, Question, Result, ReviewItem,
+                        SubQuestion, exam_questions_flat)
 from app.services.kp_analytics import kp_names_for_question
 
 _MAX_RESULTS = 100
@@ -262,3 +262,115 @@ def due_review_items(items, now=None, limit=5):
             due.append(it)
     due.sort(key=lambda it: it.get('last_wrong_time') or datetime.min)
     return due[:limit]
+
+
+def _review_next_time(last_wrong_time, interval_days):
+    if not last_wrong_time:
+        return None
+    return last_wrong_time + timedelta(days=max(1, int(interval_days or 1)))
+
+
+def sync_review_items(student_id, items=None, now=None):
+    """把错题聚合结果同步为 review_item 持久化复习计划。
+
+    返回 {item_key: ReviewItem}。错题错误次数/最近做错时间变化时按 1/3/7
+    天间隔重算下次复习时间；已不再属于错题的旧行会被清理。
+    """
+    if not student_id:
+        return {}
+    if items is None:
+        items = collect_wrong_items(student_id)
+    existing = {r.item_key: r for r in ReviewItem.query.filter_by(
+        student_id=student_id).all()}
+    current_keys = set()
+    for it in items or []:
+        key = it.get('key')
+        if not key:
+            continue
+        current_keys.add(key)
+        wc = int(it.get('wrong_count') or 1)
+        last = it.get('last_wrong_time')
+        row = existing.get(key)
+        interval = _review_interval_days(wc)
+        if row is None:
+            row = ReviewItem(
+                student_id=student_id, item_key=key,
+                kind=it.get('kind') or 'question',
+                question_id=it.get('question_id'),
+                sub_id=it.get('sub_id'),
+                wrong_count=wc, interval_days=interval,
+                last_wrong_time=last,
+                next_review_at=_review_next_time(last, interval))
+            db.session.add(row)
+            existing[key] = row
+        else:
+            if wc != int(row.wrong_count or 0) or last != row.last_wrong_time:
+                row.wrong_count = wc
+                row.interval_days = interval
+                row.last_wrong_time = last
+                row.next_review_at = _review_next_time(last, interval)
+                row.kind = it.get('kind') or row.kind
+                row.question_id = it.get('question_id')
+                row.sub_id = it.get('sub_id')
+            if row.next_review_at is None:
+                row.next_review_at = _review_next_time(
+                    row.last_wrong_time or last, row.interval_days or interval)
+    for key, row in list(existing.items()):
+        if key not in current_keys:
+            db.session.delete(row)
+            existing.pop(key, None)
+    db.session.commit()
+    return existing
+
+
+def sync_and_due_review_items(student_id, items=None, now=None, limit=5):
+    """同步持久化复习计划并返回今日到期错题列表（并回填计划字段到 items）。"""
+    now = now or datetime.now()
+    items = items if items is not None else collect_wrong_items(student_id)
+    review_map = sync_review_items(student_id, items, now=now)
+    for it in items or []:
+        row = review_map.get(it.get('key'))
+        if row is not None:
+            it['next_review_at'] = row.next_review_at
+            it['last_reviewed_at'] = row.last_reviewed_at
+            it['review_interval_days'] = row.interval_days
+    due = []
+    for it in items or []:
+        row = review_map.get(it.get('key'))
+        if row is not None and row.next_review_at is not None \
+                and row.next_review_at <= now:
+            due.append(it)
+    due.sort(key=lambda it: (it.get('next_review_at') or datetime.min,
+                             it.get('last_wrong_time') or datetime.min))
+    return due[:limit], review_map
+
+
+def record_review_result(student_id, item_key, is_correct, now=None):
+    """记录一次错题重练结果并推进复习计划（正确拉长间隔，错误重置为 1 天）。"""
+    if not student_id or not item_key:
+        return None
+    now = now or datetime.now()
+    row = ReviewItem.query.filter_by(
+        student_id=student_id, item_key=item_key).first()
+    if row is None:
+        sync_review_items(student_id)
+        row = ReviewItem.query.filter_by(
+            student_id=student_id, item_key=item_key).first()
+    if row is None:
+        return None
+    row.last_reviewed_at = now
+    if is_correct:
+        cur = int(row.interval_days or 1)
+        if cur <= 1:
+            new_interval = 3
+        elif cur <= 3:
+            new_interval = 7
+        else:
+            new_interval = 14
+        row.interval_days = new_interval
+        row.next_review_at = now + timedelta(days=new_interval)
+    else:
+        row.interval_days = 1
+        row.next_review_at = now + timedelta(days=1)
+    db.session.commit()
+    return row

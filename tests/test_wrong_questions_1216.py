@@ -16,7 +16,7 @@ import pytest
 from app import create_app
 from app.extensions import db
 from app.models import (Class, Exam, ExamAttempt, ExamQuestion, Question,
-                        Result, Student, SubQuestion)
+                        Result, ReviewItem, Student, SubQuestion)
 
 CSRF = 'wrong-q-csrf'
 
@@ -131,6 +131,8 @@ def _setup(app, sfx):
 
 def _cleanup(app, ids):
     with app.app_context():
+        ReviewItem.query.filter(ReviewItem.student_id.in_(
+            [ids['stu1'], ids['stu2']])).delete(synchronize_session=False)
         Result.query.filter(Result.student_id.in_(
             [ids['stu1'], ids['stu2']])).delete(synchronize_session=False)
         ExamAttempt.query.filter(ExamAttempt.exam_id.in_(

@@ -346,6 +346,8 @@ class AdminAccount(db.Model):
     display_name = db.Column(db.String(80))
     password_hash = db.Column(db.String(256), nullable=False)
     is_active = db.Column(db.Boolean, default=True, index=True)
+    # 是否已修改初始密码（v31）：可选「首次登录强制改密」依据；旧账号默认 True
+    has_changed_password = db.Column(db.Boolean, default=True, nullable=False)
     created_at = db.Column(db.DateTime, default=datetime.now)
     last_login_at = db.Column(db.DateTime, nullable=True)
     updated_at = db.Column(db.DateTime, default=datetime.now, onupdate=datetime.now)
@@ -370,6 +372,8 @@ class Teacher(db.Model):
     display_name = db.Column(db.String(80))
     password_hash = db.Column(db.String(256), nullable=False)
     is_active = db.Column(db.Boolean, default=True, index=True)
+    # 是否已修改初始密码（v31）：可选「首次登录强制改密」依据；旧账号默认 True
+    has_changed_password = db.Column(db.Boolean, default=True, nullable=False)
     created_at = db.Column(db.DateTime, default=datetime.now)
     last_login_at = db.Column(db.DateTime, nullable=True)
     # 多学科归属；关联表定义在 Subject 之后
@@ -1468,6 +1472,33 @@ class AttendanceLeave(db.Model):
     class_ = db.relationship('Class', foreign_keys=[class_id])
 
 
+class ReviewItem(db.Model):
+    """错题复习持久化计划（按学生+错题 key 唯一，v32）。"""
+    __tablename__ = 'review_item'
+    __table_args__ = (
+        db.UniqueConstraint('student_id', 'item_key',
+                            name='uq_review_item_student_key'),
+        db.Index('ix_review_item_student_next',
+                 'student_id', 'next_review_at'),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    student_id = db.Column(db.Integer, db.ForeignKey('student.id'),
+                           nullable=False, index=True)
+    item_key = db.Column(db.String(64), nullable=False)
+    kind = db.Column(db.String(16), default='question')  # question/sub
+    question_id = db.Column(db.Integer, nullable=True)
+    sub_id = db.Column(db.Integer, nullable=True)
+    wrong_count = db.Column(db.Integer, default=1)
+    interval_days = db.Column(db.Integer, default=1)
+    last_wrong_time = db.Column(db.DateTime, nullable=True)
+    next_review_at = db.Column(db.DateTime, nullable=True, index=True)
+    last_reviewed_at = db.Column(db.DateTime, nullable=True)
+    created_at = db.Column(db.DateTime, default=datetime.now)
+    updated_at = db.Column(db.DateTime, default=datetime.now,
+                           onupdate=datetime.now)
+
+
 class StudentDriveQuota(db.Model):
     """网盘容量覆盖设置：按学生或按班级覆盖全局默认容量（单位 MB）。
 
@@ -1811,7 +1842,7 @@ def migrate_ai_credentials():
 # 新增表结构变更时：1) 把下方常量递升一版（如 'v5'→'v6'，新迁移逻辑
 # 追加在函数末尾标记写入前，全部语句保持幂等）；2) 存量库自动重跑全量
 # 检测补新列。
-_DB_MIGRATION_VERSION = 'v30'
+_DB_MIGRATION_VERSION = 'v32'
 
 
 def _purge_copper_lab_resources():
@@ -2687,6 +2718,15 @@ def migrate_db():
             'marked_at': 'TIMESTAMP',
         })
 
+        # ── v31：教师/管理员初始密码修改标记（可选首次登录强制改密）──
+        _add_cols('admin_account', {
+            'has_changed_password': 'BOOLEAN DEFAULT TRUE',
+        })
+        _add_cols('teacher', {
+            'has_changed_password': 'BOOLEAN DEFAULT TRUE',
+        })
+
+        # ── v32：错题复习持久化表 review_item（由 create_all 建表）──
         db.session.commit()
         # 全量迁移完成：仅全部可选迁移也成功时写版本标记（下次启动跳过）；
         # 有失败项则保留旧标记，下次启动重试，避免 schema 永久停在半迁移状态

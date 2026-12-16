@@ -16,7 +16,7 @@ from app import create_app
 from app.extensions import db
 from app.models import (AIChatMessage, Class, Exam, ExamQuestion,
                         GaokaoKp, GaokaoPaper, GaokaoQuestion,
-                        GaokaoQuestionKp, Question, Result, Student)
+                        GaokaoQuestionKp, Question, Result, ReviewItem, Student)
 
 CSRF = 'kp-csrf'
 
@@ -155,6 +155,8 @@ def _cleanup(app, ids):
             synchronize_session=False)
         qids = [ids['q_func'], ids['q_set'], ids['q_manual'],
                 ids['q_seq'], ids['q_hidden']]
+        ReviewItem.query.filter_by(student_id=ids['stu']).delete(
+            synchronize_session=False)
         Result.query.filter(Result.student_id == ids['stu']).delete(
             synchronize_session=False)
         ExamQuestion.query.filter(ExamQuestion.exam_id.in_(
@@ -336,5 +338,47 @@ def test_exam_kp_stats_and_teacher_page(app):
                 Student.query.filter_by(id=stu2_id).delete(
                     synchronize_session=False)
                 db.session.commit()
+    finally:
+        _cleanup(app, ids)
+
+
+def test_collect_kp_stats_ewma_recency_weighted(app):
+    from datetime import timedelta
+    from app.services import kp_analytics
+    sfx = uuid.uuid4().hex[:8]
+    ids = _setup(app, sfx)
+    try:
+        with app.app_context():
+            scores = {
+                str(ids['q_func']): 10,
+                str(ids['q_set']): 10,
+                str(ids['q_manual']): 0,
+                str(ids['q_seq']): 10,
+            }
+            manual = {str(ids['q_manual']): {
+                'max_score': 10, 'manual_score': None, 'auto_graded': False,
+                'student_answer': '作答', 'question_type': 'short_answer'}}
+            db.session.add(Result(
+                student_id=ids['stu'], exam_id=ids['exam'],
+                exam_mode='practice', answers='{}',
+                scores=json.dumps(scores), total_score=30,
+                grading_status='pending_review',
+                manual_scores=json.dumps(manual),
+                submit_time=datetime.now() + timedelta(days=1)))
+            db.session.commit()
+            stats = kp_analytics.collect_kp_stats(ids['stu'])
+            by_name = {s['name']: s for s in stats}
+            func = by_name['函数']
+            assert func['attempted'] == 2
+            assert abs(func['score_rate'] - 0.5) < 1e-9
+            # 先 0 后 1：EWMA = 0.35 * 1 + 0.65 * 0 = 0.35
+            assert abs(func['ewma_rate'] - 0.35) < 1e-9
+            seq = by_name['数列']
+            assert abs(seq['score_rate'] - 0.7) < 1e-9
+            # 先 0.4 后 1.0：EWMA = 0.35*1 + 0.65*0.4 = 0.61
+            assert abs(seq['ewma_rate'] - 0.61) < 1e-9
+            page = _client(app, ids['stu']).get('/student/knowledge')
+            assert page.status_code == 200
+            assert 'EWMA' in page.get_data(as_text=True)
     finally:
         _cleanup(app, ids)

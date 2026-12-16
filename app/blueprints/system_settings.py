@@ -19,6 +19,8 @@ SYSTEM_SWITCHES = [
     ('admin_remote_enabled', '远程管理员登录', '关闭后仅本机地址可以打开管理员登录接口'),
     ('class_buttons_enabled', '上课/下课按钮', '关闭后课堂资源仍可访问，但教师不能创建上课/下课记录'),
     ('courseware_public_enabled', '课件公开访问', '开启（默认）后未登录访客可浏览 /study 与课件文件；关闭后课件仅登录用户可见'),
+    ('password_policy_enabled', '密码强度策略（可选）', '开启后设置/修改/重置密码须至少 8 位且包含大写、小写、数字、特殊字符中至少三类，并拒绝常见弱口令；默认关闭'),
+    ('force_password_change_enabled', '教师/管理员首次登录强制改密（可选）', '开启后新创建或被重置密码的教师/管理员首次登录必须先修改密码；默认关闭'),
 ]
 
 # AI 流式并发管理端覆盖值的合法范围（与 ai.py 的 _global_stream_limit 一致）
@@ -83,7 +85,11 @@ def admin_system_settings():
 
     # 远程管理员登录默认关闭（仅本机 127.0.0.1 访问不受影响，
     # __init__.py 的 is_local 已放行），其余开关默认开启
-    default_map = {'admin_remote_enabled': False}
+    default_map = {
+        'admin_remote_enabled': False,
+        'password_policy_enabled': False,
+        'force_password_change_enabled': False,
+    }
     values = {key: SystemConfig.get_bool(key, default_map.get(key, True)) for key, _, _ in SYSTEM_SWITCHES}
 
     # AI 流式并发：管理端覆盖值（空 = 使用 deploy.conf / 环境变量默认）

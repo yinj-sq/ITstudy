@@ -877,7 +877,8 @@ def wrong_questions():
     from app.services import wrong_questions as wq_service
     student_id = session.get('student_id')
     items = wq_service.collect_wrong_items(student_id)
-    due_items = wq_service.due_review_items(items)
+    due_items, _review_map = wq_service.sync_and_due_review_items(
+        student_id, items)
     return render_template('wrong_questions.html', items=items,
                            due_items=due_items,
                            type_labels=QUESTION_TYPE_LABELS)
@@ -923,6 +924,9 @@ def wrong_question_redo(item_key):
         result_score, result_correct = wq_service.grade_redo_item(
             item, submitted_answer)
         show_result = True
+        if result_score is not None:
+            wq_service.record_review_result(
+                student_id, item_key, bool(result_correct))
 
     return render_template(
         'wrong_question_redo.html', item=item, options=options,

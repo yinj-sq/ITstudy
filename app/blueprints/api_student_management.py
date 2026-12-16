@@ -8,12 +8,14 @@ from app.models import (
 )
 from app.decorators import admin_login_required
 from app.utils import (
-    generate_numeric_password, invalidate_lookup_cache, paginate_query,
+    invalidate_lookup_cache, paginate_query,
     parse_int, get_client_ip, student_login_clear_throttle,
 )
 from app.blueprints.api import (
     api_bp, _parse_bool,
 )
+from app.services.password_policy import (validate_password,
+                                          generate_temp_password)
 
 # ──────────────────────────────────────────────
 #  Students Management API
@@ -98,9 +100,11 @@ def api_create_student():
         is_activated=_parse_bool(data.get('is_activated'), True)
     )
     supplied_password = data.get('password', '').strip()
-    password = supplied_password or generate_numeric_password()
-    if len(password) < 6:
-        return jsonify({'success': False, 'message': '密码长度至少6位'}), 400
+    password = supplied_password or generate_temp_password()
+    ok_pw, pw_msg = validate_password(
+        password, username=name, student_number=student_number or '')
+    if not ok_pw:
+        return jsonify({'success': False, 'message': pw_msg}), 400
     student.set_password(password)
     db.session.add(student)
     db.session.commit()
@@ -227,10 +231,11 @@ def api_reset_student_password(student_id):
     student = db.get_or_404(Student, student_id)
     data = request.get_json(force=True, silent=True) or {}
     new_pw = data.get('new_password', '').strip()
-    if len(new_pw) < 6:
-        return jsonify({'success': False, 'message': '密码长度至少6位'}), 400
-    if len(new_pw) > 50:
-        return jsonify({'success': False, 'message': '密码长度不能超过50位'}), 400
+    ok_pw, pw_msg = validate_password(
+        new_pw, username=student.name,
+        student_number=student.student_number or '')
+    if not ok_pw:
+        return jsonify({'success': False, 'message': pw_msg}), 400
     student.set_password(new_pw)
     student.has_changed_password = False
     db.session.commit()
@@ -250,10 +255,9 @@ def api_batch_reset_password():
     new_pw = data.get('new_password', '').strip()
     if not ids:
         return jsonify({'success': False, 'message': '请选择学生'}), 400
-    if len(new_pw) < 6:
-        return jsonify({'success': False, 'message': '密码长度至少6位'}), 400
-    if len(new_pw) > 50:
-        return jsonify({'success': False, 'message': '密码长度不能超过50位'}), 400
+    ok_pw, pw_msg = validate_password(new_pw)
+    if not ok_pw:
+        return jsonify({'success': False, 'message': pw_msg}), 400
     count = 0
     reset_students = []
     for sid in ids:
@@ -290,9 +294,10 @@ def api_import_students():
         return jsonify({'success': False, 'message': '班级不存在'}), 404
 
     imported, skipped = 0, 0
-    batch_password = (data.get('default_password') or '').strip() or generate_numeric_password()
-    if len(batch_password) < 6:
-        return jsonify({'success': False, 'message': '批量初始密码长度至少6位'}), 400
+    batch_password = (data.get('default_password') or '').strip() or generate_temp_password()
+    ok_pw, pw_msg = validate_password(batch_password)
+    if not ok_pw:
+        return jsonify({'success': False, 'message': '批量初始密码不合规：' + pw_msg}), 400
 
     # 性能优化：预加载现有学号（一次查询替代逐行 filter_by 查重）
     existing_numbers = {
@@ -317,7 +322,9 @@ def api_import_students():
             skipped += 1
             continue
         student_password = str(stu.get('password') or '').strip() or batch_password
-        if len(student_password) < 6:
+        ok_sp, _sp_msg = validate_password(
+            student_password, username=name, student_number=number)
+        if not ok_sp:
             skipped += 1
             continue
         pending.append((name, number, student_password))

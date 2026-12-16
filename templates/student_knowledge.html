@@ -38,11 +38,13 @@
   <div class="card shadow-sm">
     <div class="table-responsive">
       <table class="table table-hover align-middle mb-0">
+        <caption class="visually-hidden">知识点掌握统计</caption>
         <thead class="table-light">
           <tr>
             <th>知识点</th>
             <th>作答次数</th>
             <th style="min-width:220px;">得分率</th>
+            <th style="min-width:180px;">掌握度（EWMA）</th>
             <th>错题次数</th>
             <th>最近作答</th>
           </tr>
@@ -61,6 +63,10 @@
                 <div class="progress-bar {% if pct >= 80 %}bg-success{% elif pct >= 60 %}bg-warning{% else %}bg-danger{% endif %}"
                      role="progressbar" style="width: {{ pct }}%;" aria-valuenow="{{ pct }}" aria-valuemin="0" aria-valuemax="100">{{ pct }}%</div>
               </div>
+            </td>
+            <td>
+              {% set ew = (s.ewma_rate * 100)|round(0)|int %}
+              <span class="badge {% if ew >= 85 %}bg-success{% elif ew >= 60 %}bg-warning text-dark{% else %}bg-danger{% endif %}">{{ ew }}%</span>
             </td>
             <td>{{ s.wrong_count }}</td>
             <td class="small text-muted">{{ s.last_time.strftime('%Y-%m-%d %H:%M') if s.last_time else '-' }}</td>

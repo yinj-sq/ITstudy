@@ -11,7 +11,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import joinedload, selectinload
 from app.extensions import db, cache
 from app.models import (Class, Student, StudyGroup, Log, GroupFile, GroupJoinRequest,
-                         Result, Appeal, HomeworkSubmission, PythonAnswer,
+                         Result, Appeal, ReviewItem, HomeworkSubmission, PythonAnswer,
                          ResourceQuizResult, AIChatMessage, StudentAIConfig,
                          SurveyAnswer, SurveyReceipt, AccountSession,
                          AccountPageView, Teacher,
@@ -19,8 +19,10 @@ from app.models import (Class, Student, StudyGroup, Log, GroupFile, GroupJoinReq
                          AttendanceRecord, AttendanceLeave, StudentDriveQuota,
                          ClassroomSetting, TeachingSession)
 from app.decorators import admin_login_required, login_required
+from app.services.password_policy import (validate_password,
+                                          generate_temp_password)
 from app.utils import (get_classes_cached, invalidate_lookup_cache, parse_int,
-                       generate_numeric_password, paginate_query, excel_safe,
+                       paginate_query, excel_safe,
                        get_client_ip, student_login_clear_throttle,
                        DEFAULT_GRADE_OPTIONS)
 from werkzeug.security import generate_password_hash
@@ -334,9 +336,12 @@ def add_student():
         is_activated=True,
         has_changed_password=False
     )
-    pwd = result.password.strip() if result.password else generate_numeric_password()
-    if len(pwd) < 6:
-        flash('初始密码长度至少6位', 'danger')
+    pwd = result.password.strip() if result.password else generate_temp_password()
+    ok_pw, pw_msg = validate_password(
+        pwd, username=result.name,
+        student_number=result.student_number or '')
+    if not ok_pw:
+        flash(pw_msg, 'danger')
         return redirect(url_for('class_management.admin_students'))
     # 初始密码只在本次响应中展示，不落盘保存明文。
     student.set_password(pwd)
@@ -466,6 +471,8 @@ def _cleanup_student_records_batch(student_ids):
     AttendanceRecord.query.filter(AttendanceRecord.student_id.in_(student_ids)).delete(synchronize_session=False)
     # 请假申请（student_id/class_id FK 无级联）
     AttendanceLeave.query.filter(AttendanceLeave.student_id.in_(student_ids)).delete(synchronize_session=False)
+    # 错题复习计划持久化行
+    ReviewItem.query.filter(ReviewItem.student_id.in_(student_ids)).delete(synchronize_session=False)
     # 网盘容量覆盖（学生级，此前遗漏）
     StudentDriveQuota.query.filter(StudentDriveQuota.student_id.in_(student_ids)).delete(synchronize_session=False)
     # 2. 解除 student 作为组长的引用。
@@ -627,7 +634,7 @@ def import_students():
     skipped = 0
     errors = []
     duplicates = []  # 同名同班冲突：{name, student_class, number}
-    batch_password = generate_numeric_password()
+    batch_password = generate_temp_password()
 
     # 预加载现有数据（一次查询替代逐行 filter_by）
     existing_numbers = {
@@ -846,6 +853,12 @@ def reset_student_password(student_id):
     if not ok:
         flash('; '.join(result), 'danger')
         return redirect(url_for('class_management.admin_students'))
+    ok_pw, pw_msg = validate_password(
+        result.new_password, username=student.name,
+        student_number=student.student_number or '')
+    if not ok_pw:
+        flash(pw_msg, 'danger')
+        return redirect(url_for('class_management.admin_students'))
 
     # 密码仅通过服务端一次性通知展示，不写入 Session Cookie 或数据库明文字段。
     student.set_password(result.new_password)
@@ -871,12 +884,9 @@ def batch_reset_student_password():
     if not ids_str:
         flash('请选择要重置密码的学生', 'danger')
         return redirect(url_for('class_management.admin_students'))
-    if len(new_password) < 6:
-        flash('新密码长度至少6位', 'danger')
-        return redirect(url_for('class_management.admin_students'))
-    # 上限 50 字符（与改密/API 版一致）：超长输入对 pbkdf2 造成无谓 CPU 开销
-    if len(new_password) > 50:
-        flash('新密码长度不能超过50位', 'danger')
+    ok_pw, pw_msg = validate_password(new_password)
+    if not ok_pw:
+        flash(pw_msg, 'danger')
         return redirect(url_for('class_management.admin_students'))
 
     ids = _parse_id_csv(ids_str)
@@ -1303,12 +1313,11 @@ def api_change_password(student_id):
     if not student.check_password(old_pw):
         admin_login_register_failure(throttle_key)
         return jsonify({'success': False, 'message': '原密码错误'}), 400
-    if len(new_pw.strip()) < 6:
-        return jsonify({'success': False, 'message': '新密码长度至少6位'}), 400
-    if len(new_pw.strip()) > 50:
-        # 与 schemas.py StudentPasswordReset 的 6-50 约束一致；
-        # 超长密码 pbkdf2 哈希耗时线性增长（自伤性 CPU DoS）
-        return jsonify({'success': False, 'message': '新密码长度不能超过50位'}), 400
+    ok_pw, pw_msg = validate_password(
+        new_pw.strip(), username=student.name,
+        student_number=student.student_number or '')
+    if not ok_pw:
+        return jsonify({'success': False, 'message': pw_msg}), 400
 
     admin_login_register_success(throttle_key)
     student.set_password(new_pw.strip())
