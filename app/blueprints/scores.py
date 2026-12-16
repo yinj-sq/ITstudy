@@ -2,7 +2,8 @@ from flask import Blueprint, request, render_template, redirect, url_for, sessio
 from flask import current_app
 from app.extensions import db
 from app.models import Result, Exam, Question, SubQuestion, Student, PythonAnswer, ExamQuestion, Teacher
-from app.decorators import admin_login_required, login_required, authenticated_required
+from app.decorators import (admin_login_required, login_required,
+                            authenticated_required, teacher_login_required)
 from app.utils import measure_time, get_special_markers, excel_safe
 from app.services.scoring_service import (
     JUDGE_TRUTHY, _normalize_choice_letter, _normalize_multi_answer)
@@ -1063,6 +1064,43 @@ def exam_knowledge(exam_id):
     exam = db.get_or_404(Exam, exam_id)
     if not _trend_exam_allowed(exam):
         abort(403)
-    from app.services.kp_analytics import collect_exam_kp_stats
+    from app.services.kp_analytics import (collect_exam_kp_stats,
+                                          get_mastery_params)
     stats = collect_exam_kp_stats(exam_id)
-    return render_template('exam_knowledge.html', exam=exam, stats=stats)
+    return render_template('exam_knowledge.html', exam=exam, stats=stats,
+                           params=get_mastery_params())
+
+
+@scores_bp.route('/teacher/analytics/settings', methods=['POST'])
+@teacher_login_required
+def save_analytics_settings():
+    """教师/管理员调整 EWMA 与 BKT 掌握度模型参数（全局生效）。"""
+    from app.models import SystemConfig
+    from app.services.kp_analytics import _PARAM_KEYS
+    errors = []
+    updates = []
+    for name, (key, default, lo, hi) in _PARAM_KEYS.items():
+        raw = (request.form.get(name) or '').strip()
+        if raw == '':
+            continue
+        try:
+            value = float(raw)
+        except ValueError:
+            errors.append(f'{name} 必须是数字')
+            continue
+        if not (lo <= value <= hi):
+            errors.append(f'{name} 需在 {lo}–{hi} 之间')
+            continue
+        updates.append((key, f'{value:.4f}'))
+    if errors:
+        for err in errors:
+            flash(err, 'danger')
+        return redirect(url_for('scores.exam_trends_hub'))
+    for key, value in updates:
+        SystemConfig.set(key, value)
+    db.session.commit()
+    flash('掌握度模型参数已保存（EWMA/BKT）', 'success')
+    nxt = (request.form.get('next') or '').strip()
+    if nxt.startswith('/') and not nxt.startswith('//') and '\\' not in nxt:
+        return redirect(nxt)
+    return redirect(url_for('scores.exam_trends_hub'))

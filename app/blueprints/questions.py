@@ -1,12 +1,13 @@
 """
 题库管理 Blueprint
 """
-from flask import Blueprint, request, render_template, redirect, url_for, flash, send_file, jsonify, abort
+from flask import (Blueprint, request, render_template, redirect,
+                   url_for, flash, send_file, jsonify, abort, session)
 from flask import current_app
 from datetime import datetime
 from app.extensions import db
 from app.models import Question, Exam, SubQuestion, PythonFile, PythonAnswer, Log, normalize_options
-from app.decorators import admin_login_required
+from app.decorators import admin_login_required, teacher_edit_required
 from app.utils import (allowed_file, save_file_to_disk, delete_file_from_disk)
 from werkzeug.utils import secure_filename
 from sqlalchemy import func
@@ -45,6 +46,20 @@ def _is_valid_score(value):
     except (TypeError, ValueError):
         return False
     return math.isfinite(s) and s > 0
+
+
+def _parse_difficulty_input(raw):
+    """解析难度输入（空/0~1 浮点）。返回 (ok, value_or_none, message)。"""
+    text = str(raw if raw is not None else '').strip()
+    if not text:
+        return True, None, ''
+    try:
+        value = float(text)
+    except (TypeError, ValueError):
+        return False, None, '难度必须是数字（0–1，越大越容易）'
+    if not (0 <= value <= 1):
+        return False, None, '难度需在 0–1 之间'
+    return True, value, ''
 
 
 def _question_has_result(question):
@@ -210,6 +225,14 @@ def add_question():
         options = request.form.get('options', '')
         answer = request.form.get('answer', '').strip()
         score = request.form.get('score', type=float, default=1.0)
+        knowledge_point = (request.form.get('knowledge_point') or '').strip()[:200] or None
+        diff_ok, difficulty, diff_msg = _parse_difficulty_input(
+            request.form.get('difficulty'))
+        if not diff_ok:
+            if is_ajax:
+                return jsonify({'success': False, 'msg': diff_msg}), 400
+            flash(diff_msg)
+            return redirect(url_for('questions.add_question'))
 
         # 分值校验：NaN/Infinity/负数/0 会污染成绩统计与总分计算，拒绝保存
         if not _is_valid_score(score):
@@ -251,12 +274,14 @@ def add_question():
         try:
             # 创建题目
             question = Question(
-            exam_id=exam_id,
+                exam_id=exam_id,
                 question_type=question_type,
                 content=content,
                 options=normalize_options(options),
                 answer=answer,
-                score=score
+                score=score,
+                knowledge_point=knowledge_point,
+                difficulty=difficulty,
             )
 
             # 处理选项图片
@@ -429,6 +454,15 @@ def edit_question(question_id):
         options = request.form.get('options', '')
         answer = request.form.get('answer', '').strip()
         score = request.form.get('score', type=float, default=1.0)
+        knowledge_point = (request.form.get('knowledge_point') or '').strip()[:200] or None
+        diff_ok, difficulty, diff_msg = _parse_difficulty_input(
+            request.form.get('difficulty'))
+        if not diff_ok:
+            if is_ajax:
+                return jsonify({'success': False, 'msg': diff_msg}), 400
+            flash(diff_msg)
+            return redirect(url_for('questions.edit_question',
+                                    question_id=question_id))
 
         # 分值校验：NaN/Infinity/负数/0 会污染成绩统计与总分计算，拒绝保存
         if not _is_valid_score(score):
@@ -499,6 +533,8 @@ def edit_question(question_id):
             question.options = normalize_options(options)
             question.answer = answer
             question.score = score
+            question.knowledge_point = knowledge_point
+            question.difficulty = difficulty
 
             # 综合题父题分值强制=子题分值之和：组卷总分按 sum(question.score)
             # 汇总，考试页/判分按子题求和——此前编辑页允许改父题分值导致
@@ -1668,6 +1704,8 @@ _IMPORT_HEADER_ALIASES = {
     'answer': ('答案', '正确答案', 'answer'),
     'analysis': ('解析', '答案解析', 'analysis'),
     'score': ('分值', '分数', 'score'),
+    'knowledge_point': ('知识点', '考点', '知识点标签', 'knowledge_point'),
+    'difficulty': ('难度', '难度系数', 'difficulty'),
 }
 _IMPORT_MAX_ROWS = 2000
 _IMPORT_MAX_BYTES = 25 * 1024 * 1024
@@ -1690,6 +1728,10 @@ def _map_import_headers(header_row):
                 matched = 'options'
             elif '解析' in value:
                 matched = 'analysis'
+            elif '知识点' in value or '考点' in value:
+                matched = 'knowledge_point'
+            elif '难度' in value:
+                matched = 'difficulty'
             elif '分值' in value or '分数' in value:
                 matched = 'score'
             elif '题干' in value or value.startswith('题目'):
@@ -1753,6 +1795,16 @@ def _normalize_import_row(rec):
     if not content:
         return None, '题干为空'
     analysis = str(rec.get('analysis') or '').strip()
+    knowledge_point = str(rec.get('knowledge_point') or '').strip()[:200] or None
+    raw_difficulty = rec.get('difficulty')
+    difficulty = None
+    if raw_difficulty not in (None, ''):
+        try:
+            difficulty = float(raw_difficulty)
+        except (TypeError, ValueError):
+            return None, '难度不是数字（0–1，越大越容易）'
+        if not (0 <= difficulty <= 1):
+            return None, '难度需在 0–1 之间'
     raw_score = rec.get('score')
     if raw_score in (None, ''):
         score = 5.0
@@ -1812,55 +1864,80 @@ def _normalize_import_row(rec):
         'answer': answer,
         'analysis': analysis[:20000] or None,
         'score': score,
+        'knowledge_point': knowledge_point,
+        'difficulty': difficulty,
     }, None
 
 
-@questions_bp.route('/admin/questions/import_wizard')
-@admin_login_required
-def question_import_wizard():
-    """通用题库导入向导页面。"""
-    return render_template('admin_question_import_wizard.html',
-                           exams=_get_non_link_exams(), result=None)
+def _admin_wizard_context():
+    return {
+        'exams': _get_non_link_exams(), 'result': None,
+        'form_action': url_for('questions.question_import_wizard_upload'),
+        'template_url': url_for('questions.question_import_wizard_template'),
+        'back_url': url_for('questions.admin_questions'),
+        'back_label': '返回题库管理',
+        'heading': '通用题库导入',
+        'exam_placeholder': '仅存入题库（不挂入试卷）',
+    }
 
 
-@questions_bp.route('/admin/questions/import_wizard/template')
-@admin_login_required
-def question_import_wizard_template():
-    """下载通用题库导入模板（含示例行与填写说明）。"""
+def _teacher_wizard_context(teacher_id):
+    return {
+        'exams': _teacher_non_link_exams(teacher_id), 'result': None,
+        'form_action': url_for('questions.teacher_question_import_wizard_upload'),
+        'template_url': url_for('questions.teacher_question_import_wizard_template'),
+        'back_url': url_for('questions.teacher_questions'),
+        'back_label': '返回我的题库',
+        'heading': '个人题库导入',
+        'exam_placeholder': '仅存入我的个人题库（不挂入试卷）',
+    }
+
+
+def _render_import_wizard(template_ctx, result=None):
+    ctx = dict(template_ctx)
+    ctx['result'] = result
+    return render_template('admin_question_import_wizard.html', **ctx)
+
+
+def _import_template_response():
     wb = Workbook()
     ws = wb.active
     ws.title = '通用题库导入'
-    ws.append(['题型', '题干', '选项(竖线|分隔)', '答案', '解析', '分值'])
-    for col, width in zip('ABCDEF', (10, 50, 40, 14, 40, 8)):
+    ws.append(['题型', '题干', '选项(竖线|分隔)', '答案', '解析', '分值',
+               '知识点(可选)', '难度(可选)'])
+    for col, width in zip('ABCDEFGH', (10, 50, 40, 14, 40, 8, 20, 12)):
         ws.column_dimensions[col].width = width
     examples = [
         ['单选题', '以下哪个是 Python 的内置数据类型？',
-         '列表|字典|元组|以上都是', 'D', '列表、字典、元组都是内置类型。', 2],
+         '列表|字典|元组|以上都是', 'D', '列表、字典、元组都是内置类型。',
+         2, 'Python 程序设计', 0.7],
         ['多选题', '以下属于 Web 前端技术的有？',
          'HTML|CSS|JavaScript|PostgreSQL', 'ABC',
-         'PostgreSQL 是数据库。', 3],
+         'PostgreSQL 是数据库。', 3, '网络与互联网', 0.6],
         ['判断题', 'HTTP 默认使用 80 端口。', '', '正确',
-         'HTTP 默认端口为 80。', 2],
+         'HTTP 默认端口为 80。', 2, '网络与互联网', 0.8],
         ['填空题', '中国的首都是____，最大的城市是____。', '',
-         '北京|上海', '多个空用 | 分隔。', 2],
-        ['简答题', '简述什么是变量。', '', '', '开放作答，教师批改。', 5],
+         '北京|上海', '多个空用 | 分隔。', 2, '', ''],
+        ['简答题', '简述什么是变量。', '', '', '开放作答，教师批改。', 5, '', ''],
     ]
     for row in examples:
         ws.append(row)
     notes = wb.create_sheet('填写说明')
     for line in (
         '填写说明：',
-        '1. 第一行表头不要修改：题型、题干、选项(竖线|分隔)、答案、解析、分值。',
+        '1. 第一行表头不要修改：题型、题干、选项(竖线|分隔)、答案、解析、分值、知识点(可选)、难度(可选)。',
         '2. 题型支持：单选题 / 多选题 / 判断题 / 填空题 / 简答题（综合题、Python填空题请用各自入口）。',
         '3. 单选题/多选题的选项写在「选项」列，多个选项用竖线 | 分隔（可带 A. 前缀，也可不写字母由系统自动补 A/B/C…）。',
         '4. 单选题答案写选项字母（如 B）；多选题写多个字母（如 ABC 或 A,B,C）。',
         '5. 判断题答案写 正确 / 错误（也接受 对/错、true/false）。',
         '6. 填空题多个空用 | 分隔（如 北京|上海）；同一空多个可接受答案用 // 分隔（如 money // m）。',
         '7. 分值可留空（默认 5 分），必须为正数；解析可留空。',
-        '8. 单次最多导入 2000 行；本页也支持 .csv（UTF-8/GBK）。',
+        '8. 知识点(可选)：多个知识点用顿号/逗号分隔（如 Python 程序设计、算法与数据结构），用于知识点掌握统计。',
+        '9. 难度(可选)：0–1 数字，越大越容易（如 0.7）；用于自动组卷难度配比。',
+        '10. 单次最多导入 2000 行；本页也支持 .csv（UTF-8/GBK）。',
     ):
         notes.append([line])
-    notes.column_dimensions['A'].width = 110
+    notes.column_dimensions['A'].width = 120
     output = BytesIO()
     wb.save(output)
     output.seek(0)
@@ -1870,55 +1947,71 @@ def question_import_wizard_template():
         mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
 
 
+@questions_bp.route('/admin/questions/import_wizard')
+@admin_login_required
+def question_import_wizard():
+    """通用题库导入向导页面。"""
+    return _render_import_wizard(_admin_wizard_context())
+
+
+@questions_bp.route('/admin/questions/import_wizard/template')
+@admin_login_required
+def question_import_wizard_template():
+    """下载通用题库导入模板（含示例行与填写说明）。"""
+    return _import_template_response()
+
+
 @questions_bp.route('/admin/questions/import_wizard', methods=['POST'])
 @admin_login_required
 def question_import_wizard_upload():
     """处理通用题库导入：校验逐行数据，成功行入库并可选择挂入指定试卷。"""
-    exams = _get_non_link_exams()
+    return _run_import_wizard(_admin_wizard_context())
+
+
+def _run_import_wizard(template_ctx, owner_teacher_id=None,
+                       allowed_exam_ids=None):
+    def _render(result=None):
+        return _render_import_wizard(template_ctx, result=result)
+
     upload = request.files.get('file')
     if not upload or not upload.filename:
         flash('请选择要导入的 .xlsx 或 .csv 文件')
-        return render_template('admin_question_import_wizard.html',
-                               exams=exams, result=None)
+        return _render(None)
     exam_id = request.form.get('exam_id', type=int)
     exam = None
     if exam_id:
+        if allowed_exam_ids is not None and exam_id not in allowed_exam_ids:
+            flash('只能选择自己创建的试卷')
+            return _render(None)
         exam = db.session.get(Exam, exam_id)
         if not exam:
             flash('所选试卷不存在')
-            return render_template('admin_question_import_wizard.html',
-                                   exams=exams, result=None)
+            return _render(None)
         if _has_link_question(exam_id):
             flash('该试卷已设置为外链试卷，不可再添加其他试题')
-            return render_template('admin_question_import_wizard.html',
-                                   exams=exams, result=None)
+            return _render(None)
         from app.blueprints.exam_management import exam_compose_lock_message
         lock_msg = exam_compose_lock_message(exam_id)
         if lock_msg:
             flash(lock_msg)
-            return render_template('admin_question_import_wizard.html',
-                                   exams=exams, result=None)
+            return _render(None)
     try:
         raw = upload.read(_IMPORT_MAX_BYTES + 1)
         if len(raw) > _IMPORT_MAX_BYTES:
             flash('文件过大（上限 25MB）')
-            return render_template('admin_question_import_wizard.html',
-                                   exams=exams, result=None)
+            return _render(None)
         rows = _read_import_rows(upload.filename, raw)
     except Exception as exc:  # noqa: BLE001 — 解析失败给用户可读提示
         current_app.logger.warning('通用题库导入读取失败: %s', exc)
         flash(f'文件读取失败：{exc}')
-        return render_template('admin_question_import_wizard.html',
-                               exams=exams, result=None)
+        return _render(None)
     if not rows:
         flash('文件为空')
-        return render_template('admin_question_import_wizard.html',
-                               exams=exams, result=None)
+        return _render(None)
     header_map = _map_import_headers(rows[0])
     if not header_map:
-        flash('未识别到表头：第一行需包含 题型、题干、答案（可选 选项、解析、分值）')
-        return render_template('admin_question_import_wizard.html',
-                               exams=exams, result=None)
+        flash('未识别到表头：第一行需包含 题型、题干、答案（可选 选项、解析、分值、知识点、难度）')
+        return _render(None)
 
     success = 0
     errors = []
@@ -1943,14 +2036,20 @@ def question_import_wizard_upload():
             options=data['options'],
             answer=data['answer'],
             analysis=data['analysis'],
-            score=data['score']))
+            score=data['score'],
+            owner_teacher_id=owner_teacher_id,
+            knowledge_point=data['knowledge_point'],
+            difficulty=data['difficulty']))
         success += 1
 
     try:
         if success:
             db.session.flush()
+            action = '个人题库导入' if owner_teacher_id else '通用题库导入'
             db.session.add(Log(
-                user_id=0, user_type='admin', action='通用题库导入',
+                user_id=owner_teacher_id or 0,
+                user_type='teacher' if owner_teacher_id else 'admin',
+                action=action,
                 detail=(f'试卷: {exam.name if exam else "仅题库"}, '
                         f'成功: {success}, 失败: {len(errors)}'),
                 time=datetime.now()))
@@ -1966,8 +2065,7 @@ def question_import_wizard_upload():
         db.session.rollback()
         current_app.logger.error('通用题库导入入库失败', exc_info=True)
         flash('导入失败：数据库写入异常')
-        return render_template('admin_question_import_wizard.html',
-                               exams=exams, result=None)
+        return _render(None)
 
     result = {
         'success': success,
@@ -1975,5 +2073,155 @@ def question_import_wizard_upload():
         'error_total': len(errors),
         'exam_name': exam.name if exam else '',
     }
-    return render_template('admin_question_import_wizard.html',
-                           exams=exams, result=result)
+    return _render(result)
+
+
+def _teacher_own_exams(teacher_id):
+    return Exam.query.filter_by(teacher_id=teacher_id).order_by(
+        Exam.id.desc()).all()
+
+
+def _teacher_non_link_exams(teacher_id):
+    return [e for e in _teacher_own_exams(teacher_id)
+            if not _has_link_question(e.id)]
+
+
+@questions_bp.route('/teacher/questions')
+@teacher_edit_required
+def teacher_questions():
+    """教师个人题库：列表、筛选与导入入口。"""
+    teacher_id = session.get('teacher_id')
+    if not teacher_id:
+        abort(403)
+    from app.utils import paginate_query
+    query = Question.query.filter_by(owner_teacher_id=teacher_id)
+    qtype = (request.args.get('question_type') or '').strip()
+    if qtype:
+        query = query.filter_by(question_type=qtype)
+    keyword = (request.args.get('q') or '').strip()
+    if keyword:
+        query = query.filter(Question.content.contains(keyword, autoescape=True))
+    pagination = paginate_query(
+        query.order_by(Question.id.desc()), default_per_page=20,
+        max_per_page=100)
+    exams = _teacher_own_exams(teacher_id)
+    exam_id = request.args.get('exam_id', type=int)
+    linked_ids = set()
+    if exam_id:
+        from app.models import ExamQuestion
+        linked_ids = {qid for (qid,) in db.session.query(
+            ExamQuestion.question_id).filter_by(exam_id=exam_id).all()}
+    return render_template(
+        'teacher_questions.html', questions=pagination.items,
+        pagination=pagination, exams=exams, qtype=qtype, keyword=keyword,
+        linked_ids=linked_ids, selected_exam_id=exam_id)
+
+
+@questions_bp.route('/teacher/questions/import_wizard')
+@teacher_edit_required
+def teacher_question_import_wizard():
+    teacher_id = session.get('teacher_id')
+    if not teacher_id:
+        abort(403)
+    return _render_import_wizard(_teacher_wizard_context(teacher_id))
+
+
+@questions_bp.route('/teacher/questions/import_wizard/template')
+@teacher_edit_required
+def teacher_question_import_wizard_template():
+    if not session.get('teacher_id'):
+        abort(403)
+    return _import_template_response()
+
+
+@questions_bp.route('/teacher/questions/import_wizard', methods=['POST'])
+@teacher_edit_required
+def teacher_question_import_wizard_upload():
+    teacher_id = session.get('teacher_id')
+    if not teacher_id:
+        abort(403)
+    ctx = _teacher_wizard_context(teacher_id)
+    allowed = {e.id for e in ctx['exams']}
+    return _run_import_wizard(ctx, owner_teacher_id=teacher_id,
+                              allowed_exam_ids=allowed)
+
+
+@questions_bp.route('/teacher/questions/add_to_exam', methods=['POST'])
+@teacher_edit_required
+def teacher_questions_add_to_exam():
+    """教师把个人题库题目挂入自己创建的试卷。"""
+    teacher_id = session.get('teacher_id')
+    if not teacher_id:
+        abort(403)
+    exam_id = request.form.get('exam_id', type=int)
+    raw_ids = request.form.getlist('question_ids')
+    qids = [int(x) for x in raw_ids if str(x).isdigit()]
+    if not exam_id or not qids:
+        flash('请选择试卷与要加入的题目', 'warning')
+        return redirect(url_for('questions.teacher_questions'))
+    exam = db.session.get(Exam, exam_id)
+    if not exam or exam.teacher_id != teacher_id:
+        abort(403)
+    if _has_link_question(exam_id):
+        flash('该试卷已设置为外链试卷，不可再添加其他试题', 'danger')
+        return redirect(url_for('questions.teacher_questions'))
+    from app.blueprints.exam_management import exam_compose_lock_message
+    lock_msg = exam_compose_lock_message(exam_id)
+    if lock_msg:
+        flash(lock_msg, 'danger')
+        return redirect(url_for('questions.teacher_questions'))
+    owned = {q.id for q in Question.query.filter(
+        Question.id.in_(qids),
+        Question.owner_teacher_id == teacher_id).all()}
+    if not owned:
+        flash('所选题目不在你的个人题库中', 'danger')
+        return redirect(url_for('questions.teacher_questions'))
+    from app.models import link_questions_to_exam_bulk, resequence_exam
+    added = link_questions_to_exam_bulk(sorted(owned), exam_id)
+    resequence_exam(exam_id)
+    db.session.commit()
+    _touch_exam_list_cache()
+    flash(f'已把 {added} 道题加入试卷「{exam.name}」', 'success')
+    return redirect(url_for('questions.teacher_questions', exam_id=exam_id))
+
+
+@questions_bp.route('/teacher/questions/<int:question_id>/delete',
+                    methods=['POST'])
+@teacher_edit_required
+def teacher_question_delete(question_id):
+    teacher_id = session.get('teacher_id')
+    if not teacher_id:
+        abort(403)
+    question = db.get_or_404(Question, question_id)
+    if question.owner_teacher_id != teacher_id:
+        abort(403)
+    if _question_has_result(question):
+        flash('该题关联试卷已有学生成绩，不能删除；请先删除相关成绩', 'danger')
+        return redirect(url_for('questions.teacher_questions'))
+    lock_msg = _question_lock_message(question, include_collected=True)
+    if lock_msg:
+        flash(lock_msg, 'danger')
+        return redirect(url_for('questions.teacher_questions'))
+    orphan_paths = []
+    _unlink_question_from_all_exams(question.id)
+    python_files = PythonFile.query.filter_by(question_id=question_id).all()
+    for pf in python_files:
+        if pf.file_path:
+            orphan_paths.append(pf.file_path)
+        db.session.delete(pf)
+    py_answers = PythonAnswer.query.filter_by(question_id=question_id).all()
+    for pa in py_answers:
+        if pa.file_path:
+            orphan_paths.append(pa.file_path)
+    PythonAnswer.query.filter_by(question_id=question_id).delete(
+        synchronize_session=False)
+    db.session.delete(question)
+    db.session.commit()
+    for rel_path in orphan_paths:
+        try:
+            delete_file_from_disk(rel_path)
+        except Exception:
+            current_app.logger.debug('删除题目关联文件失败（忽略）: %s', rel_path)
+    _touch_exam_list_cache()
+    flash('题目已从个人题库删除', 'success')
+    return redirect(url_for('questions.teacher_questions'))

@@ -1,0 +1,130 @@
+{% extends 'base.html' %}
+{% block title %}我的题库{% endblock %}
+{% block content %}
+<div class="container py-4">
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <div>
+      <h2 class="mb-1"><i class="fas fa-book-open me-2"></i>我的题库</h2>
+      <div class="small text-muted">教师个人题库：导入的题目仅自己可见/可用，可加入自己创建的试卷</div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+      <a href="{{ url_for('questions.teacher_question_import_wizard') }}" class="btn btn-primary btn-sm rounded-pill">
+        <i class="fas fa-file-import me-1"></i>导入题目
+      </a>
+      <a href="{{ url_for('questions.teacher_question_import_wizard_template') }}" class="btn btn-outline-primary btn-sm rounded-pill">
+        <i class="fas fa-file-arrow-down me-1"></i>下载导入模板
+      </a>
+      <a href="{{ url_for('exam_management.teacher_auto_compose') }}" class="btn btn-outline-success btn-sm rounded-pill">
+        <i class="fas fa-wand-magic-sparkles me-1"></i>自动组卷
+      </a>
+      <a href="{{ url_for('teacher_home.teacher_dashboard') }}" class="btn btn-outline-secondary btn-sm rounded-pill">
+        <i class="fas fa-arrow-left me-1"></i>返回教学台
+      </a>
+    </div>
+  </div>
+
+  <div class="card shadow-sm mb-3">
+    <div class="card-body">
+      <form method="get" class="row g-2 align-items-end">
+        <div class="col-md-3">
+          <label class="form-label small mb-1" for="tqType">题型</label>
+          <select class="form-select form-select-sm" id="tqType" name="question_type">
+            <option value="">全部题型</option>
+            {% for key, label in [('single','单选题'),('multiple','多选题'),('judge','判断题'),('fill','填空题'),('short_answer','简答题')] %}
+            <option value="{{ key }}" {% if qtype == key %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small mb-1" for="tqSearch">关键词</label>
+          <input type="text" class="form-control form-control-sm" id="tqSearch" name="q" value="{{ keyword }}" placeholder="题干关键词">
+        </div>
+        <div class="col-md-3">
+          <button class="btn btn-sm btn-outline-primary rounded-pill"><i class="fas fa-search me-1"></i>筛选</button>
+          <a href="{{ url_for('questions.teacher_questions') }}" class="btn btn-sm btn-outline-secondary rounded-pill">重置</a>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <form id="addToExamForm" method="post" action="{{ url_for('questions.teacher_questions_add_to_exam') }}"
+        class="card shadow-sm mb-3">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="card-body d-flex flex-wrap gap-2 align-items-end">
+      <div>
+        <label class="form-label small mb-1" for="tqExam">加入我的试卷</label>
+        <select class="form-select form-select-sm" id="tqExam" name="exam_id">
+          <option value="">选择试卷…</option>
+          {% for e in exams %}<option value="{{ e.id }}" {% if selected_exam_id == e.id %}selected{% endif %}>{{ e.name }}</option>{% endfor %}
+        </select>
+      </div>
+      <button type="submit" class="btn btn-sm btn-success rounded-pill"><i class="fas fa-plus me-1"></i>加入所选题目</button>
+      <span class="small text-muted">勾选下方题目后统一加入所选试卷；已有成绩/已收卷/在考或外链卷不可调整。</span>
+    </div>
+  </form>
+
+  <div class="card shadow-sm">
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <caption class="visually-hidden">教师个人题库列表</caption>
+        <thead class="table-light">
+          <tr>
+            <th style="width:32px;"></th>
+            <th>题型</th>
+            <th>题干</th>
+            <th>知识点 / 难度</th>
+            <th>创建时间</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for q in questions %}
+          <tr>
+            <td>
+              <input type="checkbox" name="question_ids" value="{{ q.id }}" form="addToExamForm"
+                     aria-label="选择题目 {{ q.id }}">
+            </td>
+            <td><span class="badge bg-secondary">{{ q.question_type }}</span></td>
+            <td>
+              <div style="max-height:90px;overflow:hidden;">{{ q.content|sanitize_rich_text }}</div>
+              {% if selected_exam_id and q.id in linked_ids %}
+              <span class="badge bg-success mt-1">已在该试卷</span>
+              {% endif %}
+            </td>
+            <td class="small">
+              {% for kp in (q.knowledge_point or '').replace(',', '、').split('、') if kp.strip() %}
+              <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">{{ kp.strip() }}</span>
+              {% endfor %}
+              {% if q.difficulty is not none %}<div class="text-muted mt-1">难度 {{ '%.2f'|format(q.difficulty) }}</div>{% endif %}
+            </td>
+            <td class="small text-muted">{{ q.created_at.strftime('%Y-%m-%d %H:%M') if q.created_at else '-' }}</td>
+            <td>
+              <form method="post" action="{{ url_for('questions.teacher_question_delete', question_id=q.id) }}"
+                    onsubmit="return confirm('确定从个人题库删除该题？');">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill"><i class="fas fa-trash"></i> 删除</button>
+              </form>
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="6" class="text-center text-muted py-4">暂无个人题库题目，点击右上角「导入题目」开始使用</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% if pagination and pagination.pages > 1 %}
+  <nav aria-label="个人题库分页" class="mt-3">
+    <ul class="pagination justify-content-center">
+      <li class="page-item {% if not pagination.has_prev %}disabled{% endif %}">
+        <a class="page-link" href="{{ url_for('questions.teacher_questions', page=pagination.prev_num, question_type=qtype, q=keyword) if pagination.has_prev else '#' }}">上一页</a>
+      </li>
+      <li class="page-item disabled"><span class="page-link">第 {{ pagination.page }} / {{ pagination.pages }} 页</span></li>
+      <li class="page-item {% if not pagination.has_next %}disabled{% endif %}">
+        <a class="page-link" href="{{ url_for('questions.teacher_questions', page=pagination.next_num, question_type=qtype, q=keyword) if pagination.has_next else '#' }}">下一页</a>
+      </li>
+    </ul>
+  </nav>
+  {% endif %}
+</div>
+{% endblock %}

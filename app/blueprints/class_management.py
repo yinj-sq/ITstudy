@@ -16,8 +16,8 @@ from app.models import (Class, Student, StudyGroup, Log, GroupFile, GroupJoinReq
                          SurveyAnswer, SurveyReceipt, AccountSession,
                          AccountPageView, Teacher,
                          StudentWork, WorkEvaluation, StudentDriveFile, ExamAttempt,
-                         AttendanceRecord, AttendanceLeave, StudentDriveQuota,
-                         ClassroomSetting, TeachingSession)
+                         AttendanceRecord, AttendanceLeave, AttendancePeriodMark,
+                         StudentDriveQuota, ClassroomSetting, TeachingSession)
 from app.decorators import admin_login_required, login_required
 from app.services.password_policy import (validate_password,
                                           generate_temp_password)
@@ -194,6 +194,7 @@ def delete_class(class_id):
                 GroupJoinRequest.query.filter(GroupJoinRequest.group_id == gid).delete(synchronize_session=False)
         StudyGroup.query.filter_by(class_id=class_id).delete()
         AttendanceLeave.query.filter(AttendanceLeave.class_id == class_id).delete(synchronize_session=False)
+        AttendancePeriodMark.query.filter(AttendancePeriodMark.class_id == class_id).delete(synchronize_session=False)
         AttendanceRecord.query.filter(AttendanceRecord.class_id == class_id).delete(synchronize_session=False)
         StudentDriveQuota.query.filter(StudentDriveQuota.class_id == class_id).delete(synchronize_session=False)
         from app.models import TeacherAIShare
@@ -471,6 +472,8 @@ def _cleanup_student_records_batch(student_ids):
     AttendanceRecord.query.filter(AttendanceRecord.student_id.in_(student_ids)).delete(synchronize_session=False)
     # 请假申请（student_id/class_id FK 无级联）
     AttendanceLeave.query.filter(AttendanceLeave.student_id.in_(student_ids)).delete(synchronize_session=False)
+    # 节次考勤人工标注
+    AttendancePeriodMark.query.filter(AttendancePeriodMark.student_id.in_(student_ids)).delete(synchronize_session=False)
     # 错题复习计划持久化行
     ReviewItem.query.filter(ReviewItem.student_id.in_(student_ids)).delete(synchronize_session=False)
     # 网盘容量覆盖（学生级，此前遗漏）

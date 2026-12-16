@@ -152,6 +152,10 @@ def schedule_import(app):
             current_app.logger.exception('信息科技题库数据更正失败')
         if not _complete():
             _start(app)
+        try:
+            backfill_knowledge_points()
+        except Exception:
+            current_app.logger.exception('信息科技题库知识点标签补全失败')
 
 
 def retry_import():
@@ -195,6 +199,31 @@ def apply_bank_corrections():
     return changed
 
 
+_KP_VERSION_KEY = 'it_bank_kp_version'
+_KP_VERSION = '1'
+
+
+def backfill_knowledge_points():
+    """为已导入的信息科技内置题补全通用知识点标签（幂等、带版本标记）。"""
+    if _config(_KP_VERSION_KEY) == _KP_VERSION:
+        return 0
+    from app.services.kp_classifier import classify_knowledge_point
+    changed = 0
+    rows = bank_query({}).filter(
+        db.or_(Question.knowledge_point.is_(None),
+               Question.knowledge_point == '')).all()
+    for q in rows:
+        text = (q.content or '') + ' ' + (q.background or '') + ' ' + ' '.join(
+            (s.content or '') for s in (q.sub_questions or []))
+        kp = classify_knowledge_point(text)
+        if kp:
+            q.knowledge_point = kp
+            changed += 1
+    SystemConfig.set(_KP_VERSION_KEY, _KP_VERSION)
+    db.session.commit()
+    return changed
+
+
 def _copy_asset(src, dest):
     if dest.is_file() and dest.read_bytes() == src.read_bytes():
         return
@@ -226,15 +255,21 @@ def question_values(item, seen_images):
     def media(value):
         return _IMG.sub(image, value) if value else value
 
+    from app.services.kp_classifier import classify_knowledge_point
+    content = media(item['content'])
+    kp_text = classify_knowledge_point(
+        (item.get('content') or '') + ' ' + (item.get('background') or '')
+        + ' ' + ' '.join(str(s.get('content') or '') for s in item.get('subs', [])))
     fields = dict(
         question_type=item['kind'],
-        content=media(item['content']),
+        content=content,
         options=media(item.get('options')),
         answer=item.get('answer'),
         score=item['score'],
         analysis=item.get('analysis'),
         background=item['background'],
         is_builtin=True,
+        knowledge_point=kp_text or None,
     )
     subs = []
     for s in item.get('subs', []):

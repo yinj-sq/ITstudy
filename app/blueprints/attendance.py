@@ -19,14 +19,20 @@ attendance_bp = Blueprint('attendance', __name__, url_prefix='')
 @admin_login_required
 def admin_attendance():
     """签到管理页面"""
-    from app.models import AttendanceLeave
+    from app.models import AttendanceLeave, Schedule
     classes = get_classes_cached()
     class_id = request.args.get('class_id', '', type=str)
     pending_leaves = AttendanceLeave.query.filter_by(status='pending').count()
+    period_names = [
+        row[0] for row in db.session.query(Schedule.period_name).filter_by(
+            is_active=True).order_by(Schedule.sort_order, Schedule.id).all()]
+    if not period_names:
+        period_names = [f'第{i}节' for i in range(1, 9)]
     return render_template('admin_attendance.html',
                            classes=classes,
                            class_id=class_id,
                            pending_leaves=pending_leaves,
+                           period_names=period_names,
                            today=date.today().strftime('%Y-%m-%d'))
 
 
@@ -283,3 +289,76 @@ def admin_attendance_mark():
     flash('考勤状态已更新', 'success')
     return redirect(url_for('attendance.admin_attendance',
                             class_id=class_id, date=date_str, tab='history'))
+
+
+@attendance_bp.route('/admin/attendance/period-data')
+@admin_login_required
+def attendance_period_data():
+    """按节次考勤标注数据：名单、状态与节次统计汇总。"""
+    from app.services.attendance_service import (period_marks_overview,
+                                                 period_summary)
+    from app.models import Class
+    date_str = request.args.get('date', '')
+    class_id = parse_int(request.args.get('class_id'))
+    period_name = (request.args.get('period') or '').strip()
+    try:
+        query_date = datetime.strptime(date_str, '%Y-%m-%d').date() \
+            if date_str else date.today()
+    except ValueError:
+        return jsonify({'success': False, 'message': '日期格式无效'}), 400
+    if not class_id or not db.session.get(Class, class_id):
+        return jsonify({'success': False, 'message': '请选择班级'}), 400
+    if not period_name:
+        return jsonify({'success': False, 'message': '请选择节次'}), 400
+    rows, stats = period_marks_overview(query_date, class_id, period_name)
+    summaries = period_summary(query_date, class_id)
+    return jsonify({'success': True, 'data': {
+        'date': query_date.isoformat(), 'period': period_name,
+        'stats': stats, 'rows': rows, 'summaries': summaries,
+    }})
+
+
+@attendance_bp.route('/admin/attendance/period-mark', methods=['POST'])
+@admin_login_required
+def attendance_period_mark():
+    """按节次手动标注考勤状态。"""
+    from app.services.attendance_service import (STATUS_LABELS,
+                                                 mark_period_attendance)
+    wants_json = (request.headers.get('X-Requested-With') == 'XMLHttpRequest'
+                  or request.accept_mimetypes.best == 'application/json')
+    date_str = (request.form.get('date') or '').strip()
+    period_name = (request.form.get('period') or '').strip()
+    try:
+        record_date = datetime.strptime(date_str, '%Y-%m-%d').date()
+    except ValueError:
+        if wants_json:
+            return jsonify({'success': False, 'message': '日期格式无效'}), 400
+        flash('日期格式无效', 'danger')
+        return redirect(url_for('attendance.admin_attendance'))
+    class_id = parse_int(request.form.get('class_id'))
+    student_id = parse_int(request.form.get('student_id'))
+    status = (request.form.get('status') or '').strip()
+    note = (request.form.get('note') or '').strip()[:200]
+    if not class_id or not student_id or status not in STATUS_LABELS \
+            or not period_name:
+        if wants_json:
+            return jsonify({'success': False, 'message': '参数无效'}), 400
+        flash('参数无效', 'danger')
+        return redirect(url_for('attendance.admin_attendance'))
+    try:
+        mark_period_attendance(
+            record_date, class_id, student_id, period_name, status,
+            note=note, marked_by=session.get('admin_name') or '管理员')
+    except ValueError as exc:
+        if wants_json:
+            return jsonify({'success': False, 'message': str(exc)}), 400
+        flash(str(exc), 'danger')
+        return redirect(url_for('attendance.admin_attendance',
+                                class_id=class_id, date=date_str,
+                                period=period_name, tab='period'))
+    if wants_json:
+        return jsonify({'success': True, 'message': '节次考勤已更新'})
+    flash('节次考勤已更新', 'success')
+    return redirect(url_for('attendance.admin_attendance',
+                            class_id=class_id, date=date_str,
+                            period=period_name, tab='period'))

@@ -256,6 +256,99 @@ def mark_attendance(record_date, class_id, student_id, status, note='',
     return rec
 
 
+def period_marks_overview(record_date, class_id, period_name):
+    """按节次考勤名单与统计：未标注学生默认未签到。"""
+    from app.models import AttendancePeriodMark, Student
+    students = Student.query.filter_by(class_id=class_id).order_by(
+        Student.student_number, Student.name).all()
+    marks = {m.student_id: m for m in AttendancePeriodMark.query.filter_by(
+        record_date=record_date, class_id=class_id,
+        period_name=period_name).all()}
+    counts = {key: 0 for key in STATUS_LABELS}
+    rows = []
+    for s in students:
+        mark = marks.get(s.id)
+        status = mark.status if mark and mark.status in STATUS_LABELS else 'offline'
+        counts[status] += 1
+        rows.append({
+            'student_id': s.id,
+            'student_number': s.student_number or '',
+            'name': s.name,
+            'status': status,
+            'status_label': STATUS_LABELS[status],
+            'note': (mark.note or '') if mark else '',
+            'marked_by': (mark.marked_by or '') if mark else '',
+            'marked_at': mark.marked_at.strftime('%Y-%m-%d %H:%M:%S')
+            if mark and mark.marked_at else '',
+        })
+    stats = {'total': len(rows), **counts}
+    return rows, stats
+
+
+def period_summary(record_date, class_id):
+    """按节次统计：返回各节次状态计数（未标注计入未签到）。"""
+    from sqlalchemy import func
+    from app.models import AttendancePeriodMark, Schedule, Student
+    total = Student.query.filter_by(class_id=class_id).count()
+    grouped = db.session.query(
+        AttendancePeriodMark.period_name, AttendancePeriodMark.status,
+        func.count(AttendancePeriodMark.id)).filter(
+        AttendancePeriodMark.record_date == record_date,
+        AttendancePeriodMark.class_id == class_id).group_by(
+        AttendancePeriodMark.period_name,
+        AttendancePeriodMark.status).all()
+    by_period = {}
+    for period_name, status, count in grouped:
+        entry = by_period.setdefault(period_name, {
+            'period_name': period_name, 'total': total,
+            **{key: 0 for key in STATUS_LABELS}})
+        if status in STATUS_LABELS:
+            entry[status] += count
+    for entry in by_period.values():
+        marked = sum(entry[key] for key in STATUS_LABELS if key != 'offline')
+        explicit_offline = entry['offline']
+        entry['offline'] = explicit_offline + max(
+            0, total - marked - explicit_offline)
+    names = [row[0] for row in db.session.query(Schedule.period_name).filter_by(
+        is_active=True).order_by(Schedule.sort_order, Schedule.id).all()]
+    ordered = []
+    for name in names:
+        if name in by_period:
+            ordered.append(by_period.pop(name))
+    for name in sorted(by_period):
+        ordered.append(by_period[name])
+    return ordered
+
+
+def mark_period_attendance(record_date, class_id, student_id, period_name,
+                           status, note='', marked_by=''):
+    """人工标注某学生某天某节次的考勤状态（upsert）。"""
+    from app.models import AttendancePeriodMark, Student
+    if status not in STATUS_LABELS:
+        raise ValueError('无效的考勤状态')
+    period_name = (period_name or '').strip()[:50]
+    if not period_name:
+        raise ValueError('节次不能为空')
+    student = db.session.get(Student, student_id)
+    if not student or student.class_id != class_id:
+        raise ValueError('学生不在该班级')
+    mark = AttendancePeriodMark.query.filter_by(
+        record_date=record_date, class_id=class_id, student_id=student_id,
+        period_name=period_name).first()
+    now = datetime.now()
+    if mark is None:
+        mark = AttendancePeriodMark(
+            record_date=record_date, class_id=class_id,
+            student_id=student_id, period_name=period_name)
+        db.session.add(mark)
+    mark.status = status
+    mark.note = (note or '').strip()[:200] or None
+    mark.marked_by = (marked_by or '')[:80] or None
+    mark.marked_at = now
+    db.session.commit()
+    return mark
+
+
 def apply_approved_leave(leave, reviewer=''):
     """请假审批通过：把当天考勤标记为请假（人工状态）。"""
     type_label = LEAVE_TYPE_LABELS.get(leave.leave_type, leave.leave_type or '请假')

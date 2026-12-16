@@ -1,15 +1,15 @@
 {% extends 'base.html' %}
-{% block title %}通用题库导入{% endblock %}
+{% block title %}{{ heading if heading is defined else '通用题库导入' }}{% endblock %}
 {% block content %}
 <div class="container py-4" style="max-width:980px;">
   <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-    <h2 class="mb-0"><i class="fas fa-file-import me-2"></i>通用题库导入</h2>
+    <h2 class="mb-0"><i class="fas fa-file-import me-2"></i>{{ heading if heading is defined else '通用题库导入' }}</h2>
     <div class="d-flex gap-2">
-      <a href="{{ url_for('questions.question_import_wizard_template') }}" class="btn btn-outline-primary btn-sm rounded-pill">
+      <a href="{{ template_url if template_url is defined else url_for('questions.question_import_wizard_template') }}" class="btn btn-outline-primary btn-sm rounded-pill">
         <i class="fas fa-file-arrow-down me-1"></i>下载导入模板 (.xlsx)
       </a>
-      <a href="{{ url_for('questions.admin_questions') }}" class="btn btn-outline-secondary btn-sm rounded-pill">
-        <i class="fas fa-arrow-left me-1"></i>返回题库管理
+      <a href="{{ back_url if back_url is defined else url_for('questions.admin_questions') }}" class="btn btn-outline-secondary btn-sm rounded-pill">
+        <i class="fas fa-arrow-left me-1"></i>{{ back_label if back_label is defined else '返回题库管理' }}
       </a>
     </div>
   </div>
@@ -33,7 +33,7 @@
   <div class="card shadow-sm mb-3">
     <div class="card-header bg-primary text-white"><strong>上传导入文件</strong></div>
     <div class="card-body">
-      <form method="post" action="{{ url_for('questions.question_import_wizard_upload') }}" enctype="multipart/form-data">
+      <form method="post" action="{{ form_action if form_action is defined else url_for('questions.question_import_wizard_upload') }}" enctype="multipart/form-data">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <div class="mb-3">
           <label class="form-label" for="importFile">选择文件（.xlsx 或 .csv，单次最多 2000 行，≤25MB）</label>
@@ -42,7 +42,7 @@
         <div class="mb-3">
           <label class="form-label" for="importExam">导入位置</label>
           <select class="form-select" id="importExam" name="exam_id">
-            <option value="">仅存入题库（不挂入试卷）</option>
+            <option value="">{{ exam_placeholder if exam_placeholder is defined else '仅存入题库（不挂入试卷）' }}</option>
             {% for e in exams %}
             <option value="{{ e.id }}">{{ e.name }}{% if e.exam_mode == 'practice' %}（练习）{% endif %}</option>
             {% endfor %}
@@ -57,7 +57,7 @@
   <div class="card shadow-sm">
     <div class="card-header"><strong>表格格式说明</strong></div>
     <div class="card-body small">
-      <p class="mb-2">第一行为表头：<code>题型 | 题干 | 选项(竖线|分隔) | 答案 | 解析 | 分值</code>（解析、分值可留空，默认 5 分）。</p>
+      <p class="mb-2">第一行为表头：<code>题型 | 题干 | 选项(竖线|分隔) | 答案 | 解析 | 分值 | 知识点(可选) | 难度(可选)</code>（解析、分值可留空，默认 5 分；知识点用于掌握度统计，难度 0–1 用于自动组卷）。</p>
       <ul class="mb-2">
         <li><strong>单选题</strong>：选项用 <code>|</code> 分隔（可写 <code>A.列表|B.字典</code>，也可不写字母由系统自动补）；答案填选项字母（如 <code>B</code>）。</li>
         <li><strong>多选题</strong>：答案填多个字母（如 <code>ABC</code> 或 <code>A,B,C</code>）。</li>

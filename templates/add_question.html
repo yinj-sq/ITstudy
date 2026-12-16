@@ -122,6 +122,18 @@
                 </div>
             </div>
             
+            <div class="row g-2 mb-3">
+                <div class="col-md-8">
+                    <label class="form-label" for="questionKp">知识点标签（可选）</label>
+                    <input type="text" name="knowledge_point" id="questionKp" class="form-control" maxlength="200" placeholder="如：Python 程序设计、算法与数据结构（多个用顿号分隔）">
+                    <div class="form-text">用于学生知识点掌握度与自动组卷覆盖度统计。</div>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="questionDifficulty">难度系数（可选 0–1）</label>
+                    <input type="number" name="difficulty" id="questionDifficulty" class="form-control" step="0.01" min="0" max="1" placeholder="如 0.7（越大越容易）">
+                </div>
+            </div>
+
             <!-- 选择题和判断题的选项 -->
             <div id="choiceFields" class="mb-3">
                 <label class="form-label">选项 <span class="text-muted">（选择题用竖线|分隔，支持图片）</span></label>

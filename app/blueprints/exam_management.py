@@ -761,3 +761,79 @@ def teacher_exam_copy(exam_id):
         return redirect(back)
     return redirect(url_for('exam_management.teacher_exam_deliver',
                             exam_id=new_exam.id))
+
+
+def _auto_compose_context(teacher_id=None):
+    from app.models import GaokaoKp, Question
+    from app.services.auto_compose import available_sources
+    from app.services.kp_classifier import split_knowledge_points
+    generic = set()
+    for (kp_text,) in db.session.query(Question.knowledge_point).filter(
+            Question.knowledge_point.isnot(None)).all():
+        generic.update(split_knowledge_points(kp_text))
+    return {
+        'source_options': available_sources(teacher_id),
+        'gaokao_kps': GaokaoKp.query.order_by(
+            GaokaoKp.level, GaokaoKp.path).all(),
+        'generic_kps': sorted(generic),
+        'back_url': (url_for('questions.teacher_questions') if teacher_id
+                     else url_for('exam_management.admin_exams')),
+        'form_action': (url_for('exam_management.teacher_auto_compose')
+                        if teacher_id else
+                        url_for('exam_management.admin_auto_compose')),
+    }
+
+
+def _handle_auto_compose(teacher_id=None):
+    from app.services.auto_compose import compose_exam
+    context = _auto_compose_context(teacher_id)
+    if request.method == 'POST':
+        name = (request.form.get('name') or '').strip()
+        source = (request.form.get('source') or '').strip()
+        counts = {
+            'easy': request.form.get('easy_count', 0, type=int) or 0,
+            'medium': request.form.get('medium_count', 0, type=int) or 0,
+            'hard': request.form.get('hard_count', 0, type=int) or 0,
+        }
+        target_kps = [f'k:{x}' for x in request.form.getlist('kp_ids')
+                      if str(x).isdigit()]
+        target_kps += [f'g:{x.strip()}' for x in
+                       request.form.getlist('generic_kps') if x.strip()]
+        cover_all = request.form.get('cover_all') == '1'
+        subject_id = None
+        if teacher_id:
+            from app.services.resource_access import teacher_subject_ids
+            sids = sorted(teacher_subject_ids(teacher_id))
+            subject_id = sids[0] if sids else None
+        ok, msg, exam, _report = compose_exam(
+            name, source, counts, target_kps=target_kps,
+            cover_all=cover_all, teacher_id=teacher_id,
+            exam_mode=request.form.get('exam_mode', 'exam'),
+            duration=request.form.get('duration', 60),
+            subject_id=subject_id)
+        flash(msg, 'success' if ok else 'danger')
+        if ok and exam:
+            _invalidate_exam_list_cache()
+            if teacher_id:
+                return redirect(url_for('questions.teacher_questions',
+                                        exam_id=exam.id))
+            return redirect(url_for('questions.admin_questions',
+                                    exam_id=exam.id))
+    return render_template('auto_compose.html', **context)
+
+
+@exam_mgmt_bp.route('/admin/exams/auto_compose', methods=['GET', 'POST'])
+@admin_login_required
+def admin_auto_compose():
+    """管理员按知识点覆盖度与难度配比自动组卷。"""
+    return _handle_auto_compose(teacher_id=None)
+
+
+@exam_mgmt_bp.route('/teacher/auto_compose', methods=['GET', 'POST'])
+@teacher_edit_required
+def teacher_auto_compose():
+    """教师使用可用题库（个人/授权内置库）自动组卷。"""
+    teacher_id = session.get('teacher_id')
+    if not teacher_id:
+        abort(403)
+    return _handle_auto_compose(teacher_id=teacher_id)

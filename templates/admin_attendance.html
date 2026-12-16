@@ -28,6 +28,11 @@
                 <i class="fas fa-history me-1"></i>历史记录
             </button>
         </li>
+        <li class="nav-item">
+            <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabPeriod" type="button" id="periodTabBtn">
+                <i class="fas fa-clock me-1"></i>节次标注
+            </button>
+        </li>
     </ul>
     <div class="tab-content">
     <div class="tab-pane fade show active" id="tabRealtime">
@@ -193,6 +198,52 @@
             </div>
         </div>
     </div><!-- /tabHistory -->
+
+    <!-- ═══ 节次标注 ═══ -->
+    <div class="tab-pane fade" id="tabPeriod">
+        <div class="card mb-4">
+            <div class="card-body">
+                <div class="row g-3 align-items-end">
+                    <div class="col-md-2">
+                        <label class="form-label" for="periodDate">日期</label>
+                        <input type="date" class="form-control" id="periodDate" value="{{ today }}">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label" for="periodClass">班级</label>
+                        <select class="form-select" id="periodClass">
+                            <option value="">选择班级</option>
+                            {% for c in classes %}
+                            <option value="{{ c.id }}">{{ c.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label" for="periodName">节次</label>
+                        <select class="form-select" id="periodName">
+                            {% for pn in period_names %}<option value="{{ pn }}">{{ pn }}</option>{% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-3 d-flex gap-2">
+                        <button class="btn btn-primary" onclick="loadPeriod()"><i class="fas fa-search me-1"></i>查询</button>
+                    </div>
+                    <div class="col-md-2" id="periodStats"></div>
+                </div>
+                <div id="periodSummary" class="mt-3 d-flex flex-wrap gap-2"></div>
+            </div>
+        </div>
+        <div class="card">
+            <div class="card-header bg-dark text-white"><h5 class="mb-0">节次考勤名单</h5></div>
+            <div class="table-responsive">
+                <table class="table table-hover mb-0">
+                    <caption class="visually-hidden">按节次考勤名单</caption>
+                    <thead>
+                        <tr><th>学号</th><th>姓名</th><th>状态</th><th>备注</th><th>标注人</th><th style="min-width:280px;">标注</th></tr>
+                    </thead>
+                    <tbody id="periodBody"><tr><td colspan="6" class="text-center py-4 text-muted">请选择日期、班级与节次后查询</td></tr></tbody>
+                </table>
+            </div>
+        </div>
+    </div><!-- /tabPeriod -->
     </div><!-- /tab-content -->
 </div>
 
@@ -291,6 +342,71 @@ function saveMark(ev, form) {
     return false;
 }
 
+function loadPeriod() {
+    var d = document.getElementById('periodDate').value;
+    var cid = document.getElementById('periodClass').value;
+    var pn = document.getElementById('periodName').value;
+    if (!d || !cid || !pn) { alert('请选择日期、班级与节次'); return; }
+    var body = document.getElementById('periodBody');
+    body.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-muted"><i class="fas fa-spinner fa-spin me-2"></i>查询中...</td></tr>';
+    fetch('/admin/attendance/period-data?date=' + encodeURIComponent(d) + '&class_id=' + encodeURIComponent(cid) + '&period=' + encodeURIComponent(pn), {credentials: 'same-origin'})
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+            if (!j.success) { alert(j.message); body.innerHTML = ''; return; }
+            var data = j.data;
+            var st = data.stats;
+            document.getElementById('periodStats').innerHTML =
+                '<span class="badge bg-success">已签到 ' + st.online + '/' + st.total + '</span> ' +
+                '<span class="badge bg-warning text-dark">迟到 ' + st.late + '</span> ' +
+                '<span class="badge bg-info text-dark">请假 ' + st.leave + '</span>';
+            var sumHtml = '';
+            (data.summaries || []).forEach(function (sm) {
+                sumHtml += '<span class="badge border text-dark bg-light">' + escapeHtml(sm.period_name) +
+                    '：到 ' + sm.online + ' / 迟到 ' + sm.late + ' / 请假 ' + sm.leave +
+                    ' / 缺勤 ' + sm.absent + ' / 未签到 ' + sm.offline + '</span>';
+            });
+            document.getElementById('periodSummary').innerHTML = sumHtml;
+            if (!data.rows.length) {
+                body.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-muted">该班暂无学生</td></tr>';
+                return;
+            }
+            var html = '';
+            data.rows.forEach(function (r) {
+                var options = '';
+                ['online', 'offline', 'late', 'leave', 'absent'].forEach(function (key) {
+                    options += '<option value="' + key + '"' + (r.status === key ? ' selected' : '') + '>' + STATUS_LABELS[key] + '</option>';
+                });
+                html += '<tr>' +
+                    '<td>' + escapeHtml(r.student_number || '-') + '</td>' +
+                    '<td><strong>' + escapeHtml(r.name) + '</strong></td>' +
+                    '<td>' + statusBadge(r.status, r.status_label, false, '') + '</td>' +
+                    '<td class="small text-muted">' + escapeHtml(r.note || '-') + '</td>' +
+                    '<td class="small text-muted">' + escapeHtml(r.marked_by || '-') + '</td>' +
+                    '<td><form class="d-flex gap-1 align-items-center period-mark-form" onsubmit="return savePeriodMark(event, this)">' +
+                    '<input type="hidden" name="date" value="' + escapeHtml(d) + '">' +
+                    '<input type="hidden" name="class_id" value="' + escapeHtml(cid) + '">' +
+                    '<input type="hidden" name="period" value="' + escapeHtml(pn) + '">' +
+                    '<input type="hidden" name="student_id" value="' + escapeHtml(r.student_id) + '">' +
+                    '<select name="status" class="form-select form-select-sm" style="width:auto;">' + options + '</select>' +
+                    '<input type="text" name="note" class="form-control form-control-sm" style="max-width:130px;" maxlength="200" placeholder="备注" value="' + escapeHtml(r.note || '') + '">' +
+                    '<button type="submit" class="btn btn-sm btn-outline-primary">保存</button></form></td></tr>';
+            });
+            body.innerHTML = html;
+        })
+        .catch(function () { alert('查询失败'); });
+}
+
+function savePeriodMark(ev, form) {
+    ev.preventDefault();
+    fetch('/admin/attendance/period-mark', {
+        method: 'POST', body: new FormData(form), credentials: 'same-origin',
+        headers: {'X-CSRFToken': CSRF_TOKEN, 'X-Requested-With': 'XMLHttpRequest'}
+    }).then(function (r) { return r.json(); })
+      .then(function (j) { if (j.success) loadPeriod(); else alert(j.message || '保存失败'); })
+      .catch(function () { alert('保存失败'); });
+    return false;
+}
+
 function handleAttendanceQuery() {
     var params = new URLSearchParams(window.location.search);
     var cid = params.get('class_id');
@@ -308,6 +424,23 @@ function handleAttendanceQuery() {
             btn.click();
         }
         if (document.getElementById('historyClass').value) loadHistory();
+    } else if (params.get('tab') === 'period') {
+        var pbtn = document.getElementById('periodTabBtn');
+        if (window.bootstrap && bootstrap.Tab) {
+            bootstrap.Tab.getOrCreateInstance(pbtn).show();
+        } else {
+            pbtn.click();
+        }
+        var pcid = params.get('class_id');
+        if (pcid) document.getElementById('periodClass').value = pcid;
+        var pdate = params.get('date');
+        if (pdate) document.getElementById('periodDate').value = pdate;
+        var psel = document.getElementById('periodName');
+        var pname = params.get('period');
+        if (pname && psel && Array.prototype.some.call(psel.options, function (o) { return o.value === pname; })) {
+            psel.value = pname;
+        }
+        if (document.getElementById('periodClass').value) loadPeriod();
     }
 }
 

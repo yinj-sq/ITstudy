@@ -2,7 +2,12 @@
 {% block title %}试卷管理{% endblock %}
 {% block content %}
 <div class="container py-4">
-  <h2 class="mb-4"><i class="fas fa-file-alt me-2"></i>试卷管理</h2>
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+    <h2 class="mb-0"><i class="fas fa-file-alt me-2"></i>试卷管理</h2>
+    <a href="/admin/exams/auto_compose" class="btn btn-outline-primary btn-sm rounded-pill">
+      <i class="fas fa-wand-magic-sparkles me-1"></i>自动组卷
+    </a>
+  </div>
 
   <div class="card shadow-sm mb-4">
     <div class="card-body">

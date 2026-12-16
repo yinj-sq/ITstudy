@@ -17,13 +17,51 @@
     试卷：<strong>{{ exam.name }}</strong>
   </p>
 
+  <div class="card shadow-sm mb-3">
+    <div class="card-header"><strong><i class="fas fa-sliders me-1"></i>掌握度模型参数（EWMA / BKT，全局生效）</strong></div>
+    <div class="card-body">
+      <form method="post" action="{{ url_for('scores.save_analytics_settings') }}" class="row g-2 align-items-end">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="next" value="{{ request.full_path }}">
+        <div class="col-6 col-md-2">
+          <label class="form-label small mb-1" for="kpEwmaAlpha">EWMA alpha</label>
+          <input type="number" step="0.01" min="0.05" max="0.95" class="form-control form-control-sm" id="kpEwmaAlpha" name="ewma_alpha" value="{{ '%.2f'|format(params.ewma_alpha) }}">
+        </div>
+        <div class="col-6 col-md-2">
+          <label class="form-label small mb-1" for="kpBktInit">BKT 初始 L0</label>
+          <input type="number" step="0.01" min="0.01" max="0.99" class="form-control form-control-sm" id="kpBktInit" name="p_init" value="{{ '%.2f'|format(params.p_init) }}">
+        </div>
+        <div class="col-6 col-md-2">
+          <label class="form-label small mb-1" for="kpBktLearn">BKT 学习率 T</label>
+          <input type="number" step="0.01" min="0.01" max="0.99" class="form-control form-control-sm" id="kpBktLearn" name="p_learn" value="{{ '%.2f'|format(params.p_learn) }}">
+        </div>
+        <div class="col-6 col-md-2">
+          <label class="form-label small mb-1" for="kpBktSlip">BKT 失误率 S</label>
+          <input type="number" step="0.01" min="0.01" max="0.49" class="form-control form-control-sm" id="kpBktSlip" name="p_slip" value="{{ '%.2f'|format(params.p_slip) }}">
+        </div>
+        <div class="col-6 col-md-2">
+          <label class="form-label small mb-1" for="kpBktGuess">BKT 猜测率 G</label>
+          <input type="number" step="0.01" min="0.01" max="0.49" class="form-control form-control-sm" id="kpBktGuess" name="p_guess" value="{{ '%.2f'|format(params.p_guess) }}">
+        </div>
+        <div class="col-6 col-md-2">
+          <label class="form-label small mb-1" for="kpBktSuccess">答对判定得分率</label>
+          <input type="number" step="0.05" min="0.1" max="1" class="form-control form-control-sm" id="kpBktSuccess" name="success_ratio" value="{{ '%.2f'|format(params.success_ratio) }}">
+        </div>
+        <div class="col-12">
+          <button type="submit" class="btn btn-sm btn-primary rounded-pill"><i class="fas fa-save me-1"></i>保存参数</button>
+          <span class="small text-muted ms-2">调整后立即影响学生知识点页的 EWMA 与 BKT 掌握度计算。</span>
+        </div>
+      </form>
+    </div>
+  </div>
+
   {% if not stats %}
   <div class="alert alert-info">
-    <i class="fas fa-info-circle me-1"></i>该试卷暂无知识点分析数据：只统计带高考数学题库知识点标注的题目，且需已有学生提交成绩。待人工批改的开放题不计入。
+    <i class="fas fa-info-circle me-1"></i>该试卷暂无知识点分析数据：只统计带高考数学题库知识点标注或通用知识点标签（信息科技题库/教师个人题库）的题目，且需已有学生提交成绩。待人工批改的开放题不计入。
   </div>
   {% else %}
   <p class="text-muted small">
-    基于内置高考数学题库知识点标注（只取主考点），按已提交成绩统计各知识点的平均得分率（含部分得分）。共 {{ stats|length }} 个知识点，按得分率升序排列（最薄弱在前）。
+    基于高考数学题库知识点标注（只取主考点）或题目通用知识点标签，按已提交成绩统计各知识点的平均得分率（含部分得分）。共 {{ stats|length }} 个知识点，按得分率升序排列（最薄弱在前）。
   </p>
   <div class="card shadow-sm">
     <div class="table-responsive">

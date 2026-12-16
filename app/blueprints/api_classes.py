@@ -80,7 +80,8 @@ def api_update_class(class_id):
 def api_delete_class(class_id):
     """删除班级（与 Web 端 delete_class 的清理逻辑保持一致，先删子表再删主表）"""
     from app.models import (GroupFile, GroupJoinRequest, AttendanceRecord,
-                            AttendanceLeave, StudentDriveQuota, ClassroomSetting)
+                            AttendanceLeave, AttendancePeriodMark,
+                            StudentDriveQuota, ClassroomSetting)
     cls = db.get_or_404(Class, class_id)
     if Student.query.filter_by(class_id=class_id).count() > 0:
         return jsonify({'success': False, 'message': '该班级下还有学生，请先移除'}), 400
@@ -96,6 +97,7 @@ def api_delete_class(class_id):
             GroupJoinRequest.query.filter(GroupJoinRequest.group_id.in_(group_ids)).delete(synchronize_session=False)
         StudyGroup.query.filter_by(class_id=class_id).delete()
         AttendanceLeave.query.filter(AttendanceLeave.class_id == class_id).delete(synchronize_session=False)
+        AttendancePeriodMark.query.filter(AttendancePeriodMark.class_id == class_id).delete(synchronize_session=False)
         AttendanceRecord.query.filter(AttendanceRecord.class_id == class_id).delete(synchronize_session=False)
         StudentDriveQuota.query.filter(StudentDriveQuota.class_id == class_id).delete(synchronize_session=False)
         # 作业-班级多对多关联表（ORM 无级联，需手动清理）

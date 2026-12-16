@@ -563,6 +563,13 @@ class Question(db.Model):
     gaokao_source_id = db.Column(db.Integer, nullable=True, index=True)
     # 答案解析（内置题库复制时写入；管理端/教师预览展示，判分不涉及）
     analysis = db.Column(db.Text)
+    # 教师个人题库归属（v33；为空=管理员公共题库/内置题）
+    owner_teacher_id = db.Column(
+        db.Integer, db.ForeignKey('teacher.id'), nullable=True, index=True)
+    # 通用知识点标签（v33；逗号/顿号分隔；高考题走 gaokao_q_kp 关联）
+    knowledge_point = db.Column(db.String(200), nullable=True, index=True)
+    # 难度系数（v33；0~1，越大越容易；空=未标注，按中等处理）
+    difficulty = db.Column(db.Float, nullable=True)
 
     # 来源卷关系（溯源用；不再 backref questions——卷内题目关系见 Exam.questions）
     exam = db.relationship('Exam')
@@ -1472,6 +1479,30 @@ class AttendanceLeave(db.Model):
     class_ = db.relationship('Class', foreign_keys=[class_id])
 
 
+class AttendancePeriodMark(db.Model):
+    """按节次考勤人工标注（日期 + 班级 + 学生 + 节次唯一，v33）。"""
+    __tablename__ = 'attendance_period_mark'
+    __table_args__ = (
+        db.UniqueConstraint('record_date', 'class_id', 'student_id',
+                            'period_name',
+                            name='uq_attendance_period_mark'),
+        db.Index('ix_attendance_period_date_class_period',
+                 'record_date', 'class_id', 'period_name'),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    record_date = db.Column(db.Date, nullable=False, index=True)
+    class_id = db.Column(db.Integer, db.ForeignKey('classes.id'),
+                         nullable=False, index=True)
+    student_id = db.Column(db.Integer, db.ForeignKey('student.id'),
+                           nullable=False, index=True)
+    period_name = db.Column(db.String(50), nullable=False)
+    status = db.Column(db.String(10), nullable=False, default='offline')
+    note = db.Column(db.String(200), nullable=True)
+    marked_by = db.Column(db.String(80), nullable=True)
+    marked_at = db.Column(db.DateTime, default=datetime.now)
+
+
 class ReviewItem(db.Model):
     """错题复习持久化计划（按学生+错题 key 唯一，v32）。"""
     __tablename__ = 'review_item'
@@ -1842,7 +1873,7 @@ def migrate_ai_credentials():
 # 新增表结构变更时：1) 把下方常量递升一版（如 'v5'→'v6'，新迁移逻辑
 # 追加在函数末尾标记写入前，全部语句保持幂等）；2) 存量库自动重跑全量
 # 检测补新列。
-_DB_MIGRATION_VERSION = 'v32'
+_DB_MIGRATION_VERSION = 'v33'
 
 
 def _purge_copper_lab_resources():
@@ -2727,6 +2758,12 @@ def migrate_db():
         })
 
         # ── v32：错题复习持久化表 review_item（由 create_all 建表）──
+        # ── v33：教师个人题库/通用知识点/难度 + 节次考勤表（表由 create_all 创建）──
+        _add_cols('question', {
+            'owner_teacher_id': 'INTEGER',
+            'knowledge_point': 'VARCHAR(200)',
+            'difficulty': 'DOUBLE PRECISION',
+        })
         db.session.commit()
         # 全量迁移完成：仅全部可选迁移也成功时写版本标记（下次启动跳过）；
         # 有失败项则保留旧标记，下次启动重试，避免 schema 永久停在半迁移状态

@@ -208,6 +208,16 @@
                 </div>
             </div>
             
+            <div class="row g-2 mb-3">
+                <div class="col-md-8">
+                    <label class="form-label" for="editQuestionKp">知识点标签（可选）</label>
+                    <input type="text" name="knowledge_point" id="editQuestionKp" class="form-control" maxlength="200" value="{{ question.knowledge_point or '' }}" placeholder="如：Python 程序设计、算法与数据结构（多个用顿号分隔）">
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="editQuestionDifficulty">难度系数（可选 0–1）</label>
+                    <input type="number" name="difficulty" id="editQuestionDifficulty" class="form-control" step="0.01" min="0" max="1" value="{{ question.difficulty if question.difficulty is not none else '' }}" placeholder="如 0.7（越大越容易）">
+                </div>
+            </div>
             <div class="mb-3" id="scoreGroup">
                 <label class="form-label">分值</label>
                 {% if question.question_type == 'comprehensive' %}
