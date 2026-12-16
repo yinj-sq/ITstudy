@@ -87,3 +87,6 @@ static/question_img/builtin-it/
 
 # 安装包构建日志
 pack/build-log-*.txt
+# 硬件仿真 ESP32-S3 内置演示基准数据（应用运行所需，不能被 data/ 规则忽略）
+!static/hardware-sim/esp32-s3/data/
+!static/hardware-sim/esp32-s3/data/**

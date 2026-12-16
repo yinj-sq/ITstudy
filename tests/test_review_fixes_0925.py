@@ -519,7 +519,8 @@ def test_python_log_clear_keeps_other_lines(app, tmp_path, monkeypatch):
 def test_all_precompressed_gz_match_sources():
     """nginx gzip_static 只要 .gz 存在就直接下发：改了源文件没重建 .gz，
     浏览器拿到的就是旧脚本（本轮实测 5 个陈旧，含 PPTist 入口页）。
-    修复后改静态资源须跑 tools/precompress_static.py --refresh-only。"""
+    修复后改静态资源须跑 tools/precompress_static.py --refresh-only。
+    文本按 LF 行尾比较，兼容 Windows CRLF / Linux LF 检出差异。"""
     import gzip
     import pathlib
     stale = []
@@ -528,7 +529,12 @@ def test_all_precompressed_gz_match_sources():
         if gz.relative_to(static_dir).parts[0] in ('uploads', 'chunks'):
             continue   # 用户上传内容，不是版本化静态资源
         src = pathlib.Path(str(gz)[:-3])
-        if not src.exists() or gzip.decompress(gz.read_bytes()) != src.read_bytes():
+        if not src.exists():
+            stale.append(str(gz.relative_to(_ROOT)))
+            continue
+        gz_bytes = gzip.decompress(gz.read_bytes()).replace(bytes([13, 10]), bytes([10]))
+        src_bytes = src.read_bytes().replace(bytes([13, 10]), bytes([10]))
+        if gz_bytes != src_bytes:
             stale.append(str(gz.relative_to(_ROOT)))
     assert not stale, f'陈旧的预压缩副本（请运行 precompress_static.py --refresh-only）: {stale}'
 

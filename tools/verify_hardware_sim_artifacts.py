@@ -55,10 +55,22 @@ FORBIDDEN_BUNDLE_PATTERNS = [
 
 
 def sha256(path):
+    """文件哈希（文本统一按 LF 行尾计算，Windows/Linux 检出结果一致）。"""
     h = hashlib.sha256()
+    carry = b''
     with path.open('rb') as f:
-        for chunk in iter(lambda: f.read(1024 * 1024), b''):
-            h.update(chunk)
+        while True:
+            chunk = f.read(1024 * 1024)
+            if not chunk:
+                break
+            chunk = carry + chunk
+            carry = b''
+            if chunk.endswith(bytes([13])):
+                carry = chunk[-1:]
+                chunk = chunk[:-1]
+            h.update(chunk.replace(bytes([13, 10]), bytes([10])))
+    if carry:
+        h.update(carry)
     return h.hexdigest()
 
 

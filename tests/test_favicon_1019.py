@@ -18,5 +18,5 @@ def test_static_favicon_is_served():
     client = app.test_client()
     resp = client.get('/static/favicon.ico')
     assert resp.status_code == 200
-    assert resp.mimetype == 'image/x-icon'
+    assert resp.mimetype in ('image/x-icon', 'image/vnd.microsoft.icon')
     resp.close()

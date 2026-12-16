@@ -2,6 +2,7 @@
 """安全遗留收尾回归（2026-12-16）：CSP nonce/哈希、插件 sandbox、备份加密。"""
 import base64
 import hashlib
+import json
 import os
 import subprocess
 import sys
@@ -18,8 +19,28 @@ SQL_BYTES = b'-- dump\nCREATE TABLE t (x text);\n'
 
 
 @pytest.fixture(scope='module')
-def app():
-    return create_app()
+def app(tmp_path_factory):
+    """用临时最小插件目录替代本地 ignored 的 Introduction/，保证纯源码环境可测。"""
+    root = tmp_path_factory.mktemp('sandbox_plugins')
+    plugin_dir = root / 'Introduction-Chemistry'
+    plugin_dir.mkdir()
+    (plugin_dir / 'plugin.json').write_text(json.dumps({
+        'id': 'chemistry', 'builtin_key': 'chem_intro', 'title': '初识化学',
+        'subject': '化学', 'icon': 'fa-flask-vial',
+        'url_prefix': '/chem-intro/', 'order': 20, 'entry': 'index.html',
+    }, ensure_ascii=False), encoding='utf-8')
+    (plugin_dir / 'index.html').write_text(
+        '<!doctype html><html><head><title>初识化学</title></head>'
+        '<body><h1>沙箱插件演示</h1></body></html>', encoding='utf-8')
+    old = os.environ.get('ITSTUDY_INTRO_PLUGINS_DIR')
+    os.environ['ITSTUDY_INTRO_PLUGINS_DIR'] = str(root)
+    try:
+        return create_app()
+    finally:
+        if old is None:
+            os.environ.pop('ITSTUDY_INTRO_PLUGINS_DIR', None)
+        else:
+            os.environ['ITSTUDY_INTRO_PLUGINS_DIR'] = old
 
 
 def _hash(value):

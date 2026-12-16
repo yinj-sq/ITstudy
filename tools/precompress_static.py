@@ -58,8 +58,13 @@ def find_candidates(min_size):
     return candidates
 
 
+def _normalized(data):
+    """统一文本行尾为 LF，避免 Windows CRLF / Linux LF 检出差异导致误判陈旧。"""
+    return data.replace(bytes([13, 10]), bytes([10]))
+
+
 def is_fresh(fp):
-    """.gz 存在且解压后与源文件逐字节一致。
+    """.gz 存在且解压后与源文件（忽略 CRLF/LF 行尾差异）逐字节一致。
 
     不能按 mtime 判断：git checkout / 解包会重置时间戳，源文件被改过而 .gz
     未重建时 mtime 仍可能显示 .gz 更新——2026-09-25 实测 5 个 .gz 陈旧，其中
@@ -70,7 +75,8 @@ def is_fresh(fp):
     if not gz_path.exists():
         return False
     try:
-        return gzip.decompress(gz_path.read_bytes()) == fp.read_bytes()
+        return (_normalized(gzip.decompress(gz_path.read_bytes()))
+                == _normalized(fp.read_bytes()))
     except (OSError, EOFError, gzip.BadGzipFile):
         return False
 
@@ -84,7 +90,8 @@ def precompress(fp, dry_run=False, verbose=False):
         return 'would'
     try:
         # mtime=0：输出只取决于内容，重复运行不产生无意义的二进制差异
-        gz_path.write_bytes(gzip.compress(fp.read_bytes(), compresslevel=9, mtime=0))
+        gz_path.write_bytes(gzip.compress(
+            _normalized(fp.read_bytes()), compresslevel=9, mtime=0))
         return 'done'
     except OSError as e:
         print(f'  失败: {fp} ({e})', file=sys.stderr)

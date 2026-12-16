@@ -564,6 +564,15 @@ def test_teacher_compose_style_and_export(app):
                     teacher_subject.c.teacher_id == t.id))
                 db.session.execute(teacher_class.delete().where(
                     teacher_class.c.teacher_id == t.id))
+            other_ids = [t.id for t in others]
+            if other_ids:
+                other_exam_ids = [eid for (eid,) in db.session.query(
+                    Exam.id).filter(Exam.teacher_id.in_(other_ids))]
+                if other_exam_ids:
+                    db.session.execute(ExamQuestion.__table__.delete().where(
+                        ExamQuestion.exam_id.in_(other_exam_ids)))
+                    Exam.query.filter(Exam.id.in_(other_exam_ids)).delete(
+                        synchronize_session=False)
             for t in others:
                 Teacher.query.filter_by(id=t.id).delete(
                     synchronize_session=False)
