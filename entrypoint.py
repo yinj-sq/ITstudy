@@ -31,13 +31,46 @@ def wait_db(max_wait=120):
     sys.exit(1)
 
 
-if __name__ == '__main__':
+def _install_shutdown_handlers(server):
+    """SIGTERM/SIGINT 触达时关闭 Waitress 服务器，让在途请求收尾后退出。
+
+    作为 PID 1 的 Python 进程对未注册处理器的 SIGTERM 不执行默认终止；
+    docker stop 会等到 stop_grace_period 结束再 SIGKILL，在途交卷/
+    分块合并被硬切。注册处理器后 server.close() 使 server.run() 返回。
+    """
+    import signal
+
+    def _handle(signum, frame):
+        print(f'[entrypoint] 收到信号 {signum}，正在优雅关闭…', flush=True)
+        try:
+            server.close()
+        except Exception:
+            pass
+
+    for name in ('SIGTERM', 'SIGINT'):
+        sig = getattr(signal, name, None)
+        if sig is None:
+            continue
+        try:
+            signal.signal(sig, _handle)
+        except (ValueError, OSError):
+            pass
+
+
+def main():
     wait_db()
     from app import create_app
     app = create_app()
-    from waitress import serve
+    from waitress import create_server
     port = int(os.environ.get('PORT', '8000'))
     print(f'[entrypoint] Serving on 0.0.0.0:{port}', flush=True)
-    serve(app, host='0.0.0.0', port=port,
-          threads=app.config['WAITRESS_THREADS'],
-          connection_limit=400, channel_timeout=120)
+    server = create_server(
+        app, host='0.0.0.0', port=port,
+        threads=app.config['WAITRESS_THREADS'],
+        connection_limit=400, channel_timeout=120)
+    _install_shutdown_handlers(server)
+    server.run()
+
+
+if __name__ == '__main__':
+    main()

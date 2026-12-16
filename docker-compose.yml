@@ -79,6 +79,7 @@ services:
       # 目录下每个含 plugin.json 的插件会被启动扫描自动注册并加入「学习资源」二级导航。
       - ./Introduction:/app/Introduction:ro
     restart: unless-stopped
+    init: true                              # PID 1 信号转发：SIGTERM 触达 Python 后由 entrypoint 优雅关闭
     stop_grace_period: 30s                   # 给 Waitress 收尾/关闭连接留时间
     deploy:
       resources:

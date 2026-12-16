@@ -1,11 +1,11 @@
 ; ============================================================
-; ITstudy v6.2.5 安装脚本 (NSIS)
+; ITstudy v6.3.0 安装脚本 (NSIS)
 ; 版权所有 (C) 2025-2026 YINJUN
 ; 仅供个人使用，不得商用
 ; ============================================================
 
 !define PRODUCT_NAME "ITstudy"
-!define PRODUCT_VERSION "6.2.5"
+!define PRODUCT_VERSION "6.3.0"
 !define PRODUCT_PUBLISHER "YINJUN"
 !define PRODUCT_DIR_REGKEY "Software\Microsoft\Windows\CurrentVersion\App Paths\ITstudy"
 !define PRODUCT_UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}"
@@ -35,11 +35,11 @@ ShowUnInstDetails show
 RequestExecutionLevel admin
 
 ; ── 文件版本资源（Setup.exe 属性可见）──
-VIProductVersion "6.2.5.0"
+VIProductVersion "6.3.0.0"
 VIAddVersionKey /LANG=2052 "ProductName" "ITstudy"
 VIAddVersionKey /LANG=2052 "FileDescription" "ITstudy 学科教学及测试平台安装程序"
-VIAddVersionKey /LANG=2052 "FileVersion" "6.2.5"
-VIAddVersionKey /LANG=2052 "ProductVersion" "6.2.5"
+VIAddVersionKey /LANG=2052 "FileVersion" "6.3.0"
+VIAddVersionKey /LANG=2052 "ProductVersion" "6.3.0"
 VIAddVersionKey /LANG=2052 "CompanyName" "YINJUN"
 VIAddVersionKey /LANG=2052 "LegalCopyright" "Copyright (C) 2025-2026 YINJUN"
 
@@ -89,6 +89,12 @@ Var PG_FOUND
 Var PY_VER
 Var PY_VER_OK  ; 0 or 1, result of ${VersionCompare} (≥3.10 在线 / ==3.11.x 离线 wheels)
 Var WHEELS_MODE  ; 0 or 1, $EXEDIR\wheels 存在时为 1（离线依赖模式，门槛 3.11.x）
+; 解析出的真实 python.exe 绝对路径：PATH 中的 WindowsApps\python.exe 是微软商店
+; “应用执行别名”占位程序（带参数运行提示未找到并返回 9009），裸 python 可能
+; 命中它导致 `python -m venv` 直接失败（2026-12-16 实测 Python 3.14 用户报告）。
+Var PY_EXE
+Var PY_FALLBACK_EXE
+Var PY_FALLBACK_VER
 Var CHK_PY_LBL
 Var CHK_PG_LBL
 Var CHK_WARN_LBL
@@ -118,7 +124,7 @@ Function .onInit
     StrCpy $PG_PASS "@@"
 
     ; 命令行覆盖：/PGHOST= /PGPORT= /PGNAME= /PGUSER= /PGPASS=
-    ; 例：ITstudy-v6.2.5-Setup.exe /S /PGNAME=itstudy_x /PGPASS=secret
+    ; 例：ITstudy-v6.3.0-Setup.exe /S /PGNAME=itstudy_x /PGPASS=secret
     ; （值不能含空格；密码含空格/等号时请在页面上手工填写）
     ${GetOptions} $CMDLINE "/PGHOST=" $R0
     ${IfNot} ${Errors}
@@ -143,6 +149,120 @@ Function .onInit
 FunctionEnd
 
 ; ============================================================
+; 解析真实可用的 Python 解释器（写入 $PY_EXE / $PY_VER / $PY_FOUND）
+; ============================================================
+; 为什么不能直接用裸 `python`：Windows 默认在用户 PATH 中把
+; %LOCALAPPDATA%\Microsoft\WindowsApps 排在前面，其中的 python.exe 是微软商店
+; “应用执行别名”占位程序——执行 `python -m venv` 时它提示未找到 Python 并
+; 以 9009 退出，安装报“虚拟环境创建失败 (exit: 9009)”，而真实解释器（如
+; Python 安装管理器装到 %LOCALAPPDATA%\Python\bin\python.exe 的 3.14）明明存在。
+; 做法：遍历 `where python` 输出，跳过含 WindowsApps 的路径，逐个用
+; `--version` 验证；优先选受支持区间 [3.10, 3.15) 的解释器，没有则记录首个
+; 可用解释器供界面/安装段给出准确版本警告；再回退 `py -3` 解析出的路径。
+Function ResolvePython
+    StrCpy $PY_FOUND "0"
+    StrCpy $PY_VER ""
+    StrCpy $PY_EXE ""
+    StrCpy $PY_FALLBACK_EXE ""
+    StrCpy $PY_FALLBACK_VER ""
+
+    Delete "$TEMP\itstudy_py_candidates.txt"
+    nsExec::ExecToStack 'cmd.exe /c "where python 2>NUL | findstr /V /I /C:WindowsApps > "$TEMP\itstudy_py_candidates.txt""'
+    Pop $0
+    Pop $1
+
+    ClearErrors
+    FileOpen $R9 "$TEMP\itstudy_py_candidates.txt" r
+    ${If} $R9 != ""
+        ${Do}
+            FileRead $R9 $R8
+            ${If} $R8 == ""
+                ${ExitDo}
+            ${EndIf}
+            ${TrimNewLines} "$R8" $R8
+            ${If} $R8 == ""
+                ${Continue}
+            ${EndIf}
+            StrCpy $R5 "$R8"
+            nsExec::ExecToStack '"$R5" --version'
+            Pop $R0
+            Pop $R1
+            ${If} $R0 != "0"
+                ${Continue}
+            ${EndIf}
+            ${TrimNewLines} "$R1" $R2
+            StrLen $R3 "Python "
+            StrCpy $R4 "$R2" $R3
+            ${If} $R4 != "Python "
+                ${Continue}
+            ${EndIf}
+            StrCpy $R6 "$R2" "" $R3
+            ${VersionCompare} "$R6" "3.10" $R0
+            ${VersionCompare} "$R6" "3.15" $R1
+            ${If} $R0 != 2
+            ${AndIf} $R1 == 2
+                StrCpy $PY_EXE "$R5"
+                StrCpy $PY_VER "$R6"
+                StrCpy $PY_FOUND "1"
+                ${ExitDo}
+            ${Else}
+                ${If} $PY_FALLBACK_EXE == ""
+                    StrCpy $PY_FALLBACK_EXE "$R5"
+                    StrCpy $PY_FALLBACK_VER "$R6"
+                ${EndIf}
+            ${EndIf}
+        ${Loop}
+        FileClose $R9
+    ${EndIf}
+    Delete "$TEMP\itstudy_py_candidates.txt"
+
+    ; 回退：py 启动器解析出的解释器（官方启动器 / Python 安装管理器）
+    ${If} $PY_FOUND != "1"
+        nsExec::ExecToStack 'cmd.exe /c py -3 -c "import sys;print(sys.executable)" 2>NUL'
+        Pop $0
+        Pop $1
+        ${If} $0 == "0"
+            ${TrimNewLines} "$1" $R2
+            ${If} $R2 != ""
+            ${AndIf} ${FileExists} "$R2"
+                nsExec::ExecToStack '"$R2" --version'
+                Pop $R0
+                Pop $R1
+                ${If} $R0 == "0"
+                    ${TrimNewLines} "$R1" $R3
+                    StrLen $R4 "Python "
+                    StrCpy $R5 "$R3" $R4
+                    ${If} $R5 == "Python "
+                        StrCpy $R6 "$R3" "" $R4
+                        ${VersionCompare} "$R6" "3.10" $R0
+                        ${VersionCompare} "$R6" "3.15" $R1
+                        ${If} $R0 != 2
+                        ${AndIf} $R1 == 2
+                            StrCpy $PY_EXE "$R2"
+                            StrCpy $PY_VER "$R6"
+                            StrCpy $PY_FOUND "1"
+                        ${Else}
+                            ${If} $PY_FALLBACK_EXE == ""
+                                StrCpy $PY_FALLBACK_EXE "$R2"
+                                StrCpy $PY_FALLBACK_VER "$R6"
+                            ${EndIf}
+                        ${EndIf}
+                    ${EndIf}
+                ${EndIf}
+            ${EndIf}
+        ${EndIf}
+    ${EndIf}
+
+    ; 没有受支持版本但有可用解释器：返回它，让后续界面与安装段给出准确版本提示
+    ${If} $PY_FOUND != "1"
+    ${AndIf} $PY_FALLBACK_EXE != ""
+        StrCpy $PY_EXE "$PY_FALLBACK_EXE"
+        StrCpy $PY_VER "$PY_FALLBACK_VER"
+        StrCpy $PY_FOUND "1"
+    ${EndIf}
+FunctionEnd
+
+; ============================================================
 ; 环境依赖检测页面（安装第一步，显著提醒）
 ; ============================================================
 Function pgPrerequisites
@@ -159,26 +279,18 @@ Function pgPrerequisites
     Pop $0
 
     ; ── 检测 Python ──
-    StrCpy $PY_FOUND "0"
+    ; 用 ResolvePython 解析真实解释器绝对路径（跳过 WindowsApps 商店占位别名）
     StrCpy $PY_VER_OK "0"
-    ClearErrors
-    nsExec::ExecToStack 'cmd.exe /c python --version 2>&1'
-    Pop $0  ; exit code
-    Pop $1  ; stdout (redirected from stderr)
-    ${If} $0 == 0
-        ; 剥离 "Python " 前缀 (7 字符)，仅保留版本号如 "3.11.5"
-        ${TrimNewLines} "$1" $PY_VER
-        StrLen $R0 "Python "
-        StrCpy $PY_VER $PY_VER "" $R0
-        StrCpy $PY_FOUND "1"
+    StrCpy $WHEELS_MODE "0"
+    ${If} ${FileExists} "$EXEDIR\wheels\*.*"
+        StrCpy $WHEELS_MODE "1"
+    ${EndIf}
+    Call ResolvePython
+    ${If} $PY_FOUND == "1"
         ; 版本门槛：离线 wheels 中的二进制包（psycopg2/pywin32/pillow/lxml/
         ; brotli/greenlet 等）全部为 cp311 专用——非 3.11 解释器 pip 找不到
         ; 兼容 wheel，--no-index 下必然报错中止。检测到安装包同目录 wheels\
-        ; 时收紧为 3.11.x；在线安装（无 wheels）仍允许 3.10+。
-        StrCpy $WHEELS_MODE "0"
-        ${If} ${FileExists} "$EXEDIR\wheels\*.*"
-            StrCpy $WHEELS_MODE "1"
-        ${EndIf}
+        ; 时收紧为 3.11.x；在线安装（无 wheels）仍允许 3.10–3.14（3.14 已实测）。
         ${If} $WHEELS_MODE == "1"
             ; VersionCompare 返回 0=相等 / 1=前者更新 / 2=后者更新（不是 -1/0/1）。
             ; 3.11 ≤ $PY_VER < 3.12：对 3.11 不返回 2，对 3.12 返回 2。
@@ -212,7 +324,7 @@ Function pgPrerequisites
     StrCpy $PG_FOUND "0"
     ${If} $PY_FOUND == "1"
         ClearErrors
-        nsExec::ExecToStack "python -c $\"import socket;socket.create_connection(('localhost',5432),3)$\""
+        nsExec::ExecToStack "$\"$PY_EXE$\" -c $\"import socket;socket.create_connection(('localhost',5432),3)$\""
         Pop $0
         Pop $1
         ${If} $0 == 0
@@ -512,8 +624,29 @@ Section "MainSection" SEC01
     FileWrite $0 "user=$PG_USER$\r$\n"
     FileWrite $0 "password=$PG_PASS$\r$\n"
     FileClose $0
-    
+    ; 收紧含明文数据库口令的配置文件 ACL（Program Files 默认 Users 可读；
+    ; 本机任意标准用户都能借此直连数据库）。instance 目录同步收紧，使
+    ; 运行期生成的 deploy.conf（含 proxy_secret 等）继承受限权限。
+    ExecWait 'icacls "$INSTDIR\postgresql.txt" /inheritance:r /grant:r SYSTEM:F Administrators:F' $0
+    ExecWait 'icacls "$INSTDIR\instance" /inheritance:r /grant:r SYSTEM:(OI)(CI)F Administrators:(OI)(CI)F' $0
+    ExecWait 'icacls "$INSTDIR\logs" /inheritance:r /grant:r SYSTEM:(OI)(CI)F Administrators:(OI)(CI)F' $0
+
     ; ── 创建虚拟环境并安装依赖 ──
+    ; 静默安装（/S）跳过环境检测页，这里重新解析真实 Python 绝对路径
+    ; （已跳过 WindowsApps 商店占位别名），保证 GUI 与静默路径口径一致。
+    Call ResolvePython
+    StrCpy $WHEELS_MODE "0"
+    ${If} ${FileExists} "$EXEDIR\wheels\*.*"
+        StrCpy $WHEELS_MODE "1"
+    ${EndIf}
+    ${If} $PY_FOUND != "1"
+        CreateDirectory "$INSTDIR\logs"
+        FileOpen $9 "$INSTDIR\logs\install-deps.log" a
+        FileWrite $9 "=== 未找到可用的 Python ===$\r$\n未在 PATH 中找到可用 Python（已跳过 WindowsApps 商店占位别名，并尝试 py -3 回退）。请安装 Python 3.11/3.13 并勾选 Add Python to PATH 后重试。$\r$\n"
+        FileClose $9
+        MessageBox MB_ICONSTOP "未检测到可用的 Python（PATH 中的 python 可能只是微软商店占位程序）。$\n请安装 Python 3.10–3.14（推荐 3.11 或 3.13）并勾选 Add Python to PATH 后重试。$\n安装日志：$INSTDIR\logs\install-deps.log" /SD IDOK
+        Abort "未找到可用 Python。"
+    ${EndIf}
     ; 版本硬门槛：Python 3.15+ 当前锁定依赖无预编译包；离线 wheels 仅 cp311。
     ; 在下载/创建 venv 前中止，避免长时间等待后失败。
     ${If} $PY_FOUND == "1"
@@ -547,11 +680,12 @@ it_bank_online_deps:
     ; 安装阶段日志统一落盘到 $INSTDIR\logs\install-deps.log：
     ; 失败时用户可把该文件发给维护者，不再依赖安装窗口的临时详情面板。
     DetailPrint "正在创建 Python 虚拟环境..."
+    DetailPrint "解释器：$PY_EXE (Python $PY_VER)"
     DetailPrint "安装日志：$INSTDIR\logs\install-deps.log"
-    ExecWait '"$SYSDIR\cmd.exe" /c "python --version > "$INSTDIR\logs\install-deps.log" 2>&1 & where python >> "$INSTDIR\logs\install-deps.log" 2>&1"' $0
-    ExecWait '"$SYSDIR\cmd.exe" /c "python -m venv "$INSTDIR\venv" >> "$INSTDIR\logs\install-deps.log" 2>&1"' $0
+    ExecWait '"$SYSDIR\cmd.exe" /c ""$PY_EXE" --version > "$INSTDIR\logs\install-deps.log" 2>&1 & echo Selected-Python: $PY_EXE >> "$INSTDIR\logs\install-deps.log" & where python >> "$INSTDIR\logs\install-deps.log" 2>&1"' $0
+    ExecWait '"$SYSDIR\cmd.exe" /c ""$PY_EXE" -m venv "$INSTDIR\venv" >> "$INSTDIR\logs\install-deps.log" 2>&1"' $0
     ${If} $0 != "0"
-        MessageBox MB_ICONSTOP "Python 虚拟环境创建失败 (exit: $0)。$\n请确认已安装 Python 3.10+ 并在 PATH 中，然后重新运行安装程序。$\n安装日志：$INSTDIR\logs\install-deps.log" /SD IDOK
+        MessageBox MB_ICONSTOP "Python 虚拟环境创建失败 (exit: $0)。$\n已选解释器：$PY_EXE$\n请确认该解释器可正常运行（Python 3.10+），然后重新运行安装程序。$\n安装日志：$INSTDIR\logs\install-deps.log" /SD IDOK
         Abort "安装已中止。"
     ${EndIf}
 
@@ -585,6 +719,12 @@ it_bank_online_deps:
     ${If} $0 != "0"
         MessageBox MB_ICONEXCLAMATION "服务启动失败 (exit: $0)。$\n程序文件已就绪，可稍后在 services.msc 启动 ${PRODUCT_SERVICE_NAME}，$\n或查看 $INSTDIR\logs\app.log 排查。" /SD IDOK
     ${EndIf}
+
+    ; ── 防火墙放行 5000 端口（仅专用/域网络）：安装器默认不建规则，
+    ;    本机浏览器能开但局域网其他电脑访问被拦（小白装机最常见问题） ──
+    DetailPrint "正在配置 Windows 防火墙（放行 TCP 5000，专用/域网络）..."
+    ExecWait 'netsh advfirewall firewall delete rule name="ITstudy HTTP 5000" >NUL 2>&1' $0
+    ExecWait 'netsh advfirewall firewall add rule name="ITstudy HTTP 5000" dir=in action=allow protocol=TCP localport=5000 profile=private,domain' $0
     
     ; ── 创建快捷方式 ──
     CreateDirectory "$SMPROGRAMS\${PRODUCT_NAME}"
@@ -624,7 +764,10 @@ Section Uninstall
     ExecWait 'net stop ${PRODUCT_SERVICE_NAME}' $0
     DetailPrint "正在删除 Windows 服务..."
     ExecWait '"$SYSDIR\cmd.exe" /c ""$INSTDIR\venv\Scripts\python.exe" "$INSTDIR\itstudy_service.py" remove"' $0
-    
+
+    ; ── 删除防火墙规则 ──
+    ExecWait 'netsh advfirewall firewall delete rule name="ITstudy HTTP 5000" >NUL 2>&1' $0
+
     ; ── 删除文件 ──
     ; 数据保留选项：instance（密钥/配置）、data（缓存）、static（真实上传数据
     ; 位于 static\uploads/homework/submissions/question_img/chunks）——保留便于
@@ -637,6 +780,7 @@ Section Uninstall
     ; `uninst.exe /S` 使用）；未指定才弹窗，且静默缺省「否」= 保留
     ; （/SD IDNO：无人值守卸载绝不擅自删数据）
     StrCpy $R9 ""
+    StrCpy $R8 "0"   ; 1 = 保留数据分支（同时保留根目录账号/数据库配置文件）
     ${GetOptions} $CMDLINE "/DELDATA=" $R9
     ${If} $R9 == "1"
         Goto del_data
@@ -644,7 +788,7 @@ Section Uninstall
     ${If} $R9 == "0"
         Goto keep_data
     ${EndIf}
-    MessageBox MB_YESNO|MB_ICONQUESTION "是否同时删除运行数据？$\n$\n「是」：删除 instance（密钥/配置）、data、backups、static（含 static\uploads 等全部上传数据）、旧版 uploads（如存在）$\n「否」：保留 instance、data、static（含 static\uploads 等上传数据）（推荐，重装后数据无损）$\n$\n注：backups（日志归档）两个选项都会清理" /SD IDNO IDYES del_data
+    MessageBox MB_YESNO|MB_ICONQUESTION "是否同时删除运行数据？$\n$\n「是」：删除 instance（密钥/配置）、data、backups、static（含 static\uploads 等全部上传数据）、旧版 uploads（如存在）$\n「否」：保留 instance、data、static（含 static\uploads 等上传数据）及根目录账号/数据库配置文件（推荐，重装后数据与管理员密码无损）$\n$\n注：Introduction\ 插件目录、内置题库与 backups（日志归档）两个选项都会清理" /SD IDNO IDYES del_data
     Goto keep_data
   del_data:
     RMDir /r "$INSTDIR\instance"
@@ -662,6 +806,21 @@ Section Uninstall
     ; 旧版根目录 uploads 若为空则移除，若含历史 .url 外链文件则原样保留
     RMDir "$INSTDIR\uploads"
     RMDir /r "$INSTDIR\backups"
+    ; 根目录的账号文件与数据库连接配置同属运行数据：先备份进保留的
+    ; instance 目录，del_prog 清理根目录后再恢复到原位——此前被
+    ; Delete "$INSTDIR\*.*" 一并删掉，重装后改过的管理员密码失效、
+    ; 数据库连接需重填（README 只提示保留 instance/data/static）。
+    StrCpy $R8 "1"
+    CreateDirectory "$INSTDIR\instance"
+    ${If} ${FileExists} "$INSTDIR\admin_account.txt"
+        CopyFiles /SILENT "$INSTDIR\admin_account.txt" "$INSTDIR\instance\admin_account.txt"
+    ${EndIf}
+    ${If} ${FileExists} "$INSTDIR\admin_account.initial.txt"
+        CopyFiles /SILENT "$INSTDIR\admin_account.initial.txt" "$INSTDIR\instance\admin_account.initial.txt"
+    ${EndIf}
+    ${If} ${FileExists} "$INSTDIR\postgresql.txt"
+        CopyFiles /SILENT "$INSTDIR\postgresql.txt" "$INSTDIR\instance\postgresql.txt"
+    ${EndIf}
   del_prog:
     Delete "$INSTDIR\*.*"
     RMDir /r "$INSTDIR\app"
@@ -672,6 +831,21 @@ Section Uninstall
     RMDir /r "$INSTDIR\tools"
     RMDir /r "$INSTDIR\venv"
     RMDir /r "$INSTDIR\logs"
+    ; 保留数据分支：恢复账号与数据库配置文件到根目录并清理 instance 内副本
+    ${If} $R8 == "1"
+        ${If} ${FileExists} "$INSTDIR\instance\admin_account.txt"
+            CopyFiles /SILENT "$INSTDIR\instance\admin_account.txt" "$INSTDIR\admin_account.txt"
+            Delete "$INSTDIR\instance\admin_account.txt"
+        ${EndIf}
+        ${If} ${FileExists} "$INSTDIR\instance\admin_account.initial.txt"
+            CopyFiles /SILENT "$INSTDIR\instance\admin_account.initial.txt" "$INSTDIR\admin_account.initial.txt"
+            Delete "$INSTDIR\instance\admin_account.initial.txt"
+        ${EndIf}
+        ${If} ${FileExists} "$INSTDIR\instance\postgresql.txt"
+            CopyFiles /SILENT "$INSTDIR\instance\postgresql.txt" "$INSTDIR\postgresql.txt"
+            Delete "$INSTDIR\instance\postgresql.txt"
+        ${EndIf}
+    ${EndIf}
     ; 内置资源是程序资产而非运行数据，两个数据选项都应删除；
     ; 此前漏删导致卸载后残留约 650MB 的题库与初识化学目录。
     ; Introduction\ 下是单独分发的学习资源插件，旧版根目录 Introduction-Chemistry\ 为历史残留。

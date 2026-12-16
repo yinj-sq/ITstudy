@@ -69,6 +69,18 @@ def _clear_cache_between_tests():
         cache.clear()
     except Exception:
         pass
+    # 释放各测试模块 create_app() 建出的连接池：每个 app 自带独立引擎
+    # （默认池 5+10），120+ 个模块累计不释放会把 PostgreSQL max_connections
+    # （默认 100）打满，整轮后段报 "too many clients already"（全量运行时
+    # test_work_preview 等用例因此报错）。dispose 只关空闲连接，下次复用重建。
+    try:
+        from app.extensions import db as _db
+        for _app_key in list(_db._app_engines.keys()):
+            engines = _db._app_engines.get(_app_key) or {}
+            for _engine in list(engines.values()):
+                _engine.dispose()
+    except Exception:
+        pass
 
 
 def _ensure_test_db():

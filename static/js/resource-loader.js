@@ -89,11 +89,9 @@ const MIRROR_SOURCES = {
   xlsx: {
     local: '/static/xlsx/xlsx.full.min.js',
     mirrors: [
-      'https://cdn.bootcdn.net/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',
-      'https://cdn.staticfile.org/xlsx/0.18.5/xlsx.full.min.js',
-      'https://lib.baomitu.com/xlsx/0.18.5/xlsx.full.min.js',
-      'https://npm.elemecdn.com/xlsx@0.18.5/dist/xlsx.full.min.js',
-      'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'
+      // SheetJS 0.20.x 仅通过官方 CDN 分发（npm 停留在受 CVE-2023-30533
+      // 影响的 0.18.5），不再回退到各镜像站的 0.18.5
+      'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js'
     ]
   },
   tailwind: {
@@ -213,7 +211,7 @@ const SRI_BY_TYPE = {
   jquery: 'sha256-/JqT3SQfawRcv/BIHPThkBvs0OEvtFFmqPF/lYI/Cxo=',
   bootstrap_icons: 'sha384-XGjxtQfXaH2tnPFa9x+ruJTuLE3Aa6LhHSWRr1XeTyhezb4abCG4ccI5AkVDxqC+',
   chart_js: 'sha384-DhxhYObIMeMNGyAG7iK11OHzBIKyEIeRL0ad1iFPAOwZB8iirUlTT0O/WJJUk8+o',
-  xlsx: 'sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw',
+  xlsx: 'sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT',
   vue: 'sha384-xivezcHTLn8ZURcEJQ/odnHkFWiOcnxHS8wNwls4xv0RZ+dSzIjp//XKDplVo2Al',
   vue_router: 'sha384-eq5CW++D0xoh2OmiKCJVhTcQaAXXPS/hgn9dixIxUrpjxdeieFs5pcOskicFcXQ9',
   axios: 'sha384-I4Qw/vWb/sK/7VwepTtkaq636YLYClbEgEwKp3ueUCvjiLFrcoKUFAY5mOl40Fj3',

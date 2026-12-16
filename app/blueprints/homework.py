@@ -788,6 +788,17 @@ def admin_homework_grade(hw_id, sub_id):
         sub.graded_at = datetime.now()
         # 记录批改者（Teacher.id）；旧版 FK 曾错误指向 student 表导致无法写入
         sub.graded_by = session.get('teacher_id') or None
+        # 站内通知：批改完成提醒学生（随业务事务一并提交，失败不影响批改）
+        try:
+            from app.services.notifications import add_notification
+            body_parts = [f'等级：{grade or "已批阅"}']
+            if sub.feedback:
+                body_parts.append(f'评语：{sub.feedback[:80]}')
+            add_notification('student', sub.student_id, 'homework',
+                             f'作业已批改：{hw.title}',
+                             '，'.join(body_parts), '/student/homework')
+        except Exception:
+            current_app.logger.debug('作业批改通知写入失败', exc_info=True)
         db.session.commit()
         flash(f'已批改: {sub.grade}')
         return redirect(url_for('homework.admin_homework_submissions', hw_id=hw_id))
@@ -1807,8 +1818,15 @@ def admin_backup():
 @homework_bp.route('/admin/backup/download', methods=['POST'])
 @admin_login_required
 def admin_backup_download():
-    """下载数据库备份（ZIP含 PostgreSQL 转储 SQL + 目录清单）"""
+    """下载数据库备份（ZIP含 PostgreSQL 转储 SQL + 目录清单）
+
+    转储直接以二进制流写入临时文件（不整库读入内存、不做文本解码）：
+    pg_dump 在中文 Windows 上的输出是 UTF-8，此前 text=True 按 locale(cp936)
+    严格解码会让含中文数据的备份随机 500 或产生乱码；大库也会触发 120s
+    超时。显式 PGCLIENTENCODING=UTF8 + 二进制落盘 + 600s 超时。
+    """
     import subprocess  # nosec B404 - 固定参数列表调用管理员配置的 pg_dump
+    import tempfile
     from app.config import Config
 
     base_dir = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
@@ -1818,39 +1836,63 @@ def admin_backup_download():
     if not pg_dump:
         return '服务器未安装 pg_dump，无法创建数据库备份', 503
 
-    # 执行 pg_dump
     pg_pass = Config.DB_PASS
+    fd, dump_path = tempfile.mkstemp(prefix='itstudy_backup_', suffix='.sql')
+    os.close(fd)
+
+    def _remove_dump():
+        try:
+            os.remove(dump_path)
+        except OSError:
+            pass
+
     try:
-        result = subprocess.run([  # nosec B603 - 无 shell，参数均为独立 argv
-            pg_dump, '-h', Config.DB_HOST, '-p', Config.DB_PORT,
-            '-U', Config.DB_USER, '-d', Config.DB_NAME,
-            '--no-owner', '--no-acl', '--format=plain'
-        ], capture_output=True, text=True, timeout=120,
-           env={**os.environ, 'PGPASSWORD': pg_pass})
-    except subprocess.TimeoutExpired:
-        current_app.logger.error('pg_dump 执行超时')
-        return '数据库备份超时，请稍后重试', 504
+        with open(dump_path, 'wb') as out_f:
+            try:
+                result = subprocess.run([  # nosec B603 - 无 shell，参数均为独立 argv
+                    pg_dump, '-h', Config.DB_HOST, '-p', Config.DB_PORT,
+                    '-U', Config.DB_USER, '-d', Config.DB_NAME,
+                    '--no-owner', '--no-acl', '--format=plain'
+                ], stdout=out_f, stderr=subprocess.PIPE, timeout=600,
+                   env={**os.environ, 'PGPASSWORD': pg_pass,
+                        'PGCLIENTENCODING': 'UTF8'})
+            except subprocess.TimeoutExpired:
+                current_app.logger.error('pg_dump 执行超时')
+                _remove_dump()
+                return '数据库备份超时，请稍后重试', 504
 
-    if result.returncode != 0:
-        current_app.logger.error('pg_dump 失败，退出码=%s: %s',
-                                 result.returncode, (result.stderr or '')[:500])
-        return '数据库备份失败，请检查 PostgreSQL 工具和连接配置', 500
-    dump_sql = result.stdout or ''
+        if result.returncode != 0:
+            err_text = (result.stderr or b'').decode('utf-8', 'replace')
+            current_app.logger.error('pg_dump 失败，退出码=%s: %s',
+                                     result.returncode, err_text[:500])
+            _remove_dump()
+            return '数据库备份失败，请检查 PostgreSQL 工具和连接配置', 500
 
-    def _build(zf):
-        zf.writestr('backup.sql', dump_sql)
-        # 目录清单
-        listing = []
-        for d in ['static/uploads', 'static/homework', 'static/submissions', 'static/question_img']:
-            dp = os.path.join(base_dir, d)
-            if os.path.isdir(dp):
-                for root, _, files in os.walk(dp):
-                    for f in files:
-                        rel = os.path.relpath(os.path.join(root, f), base_dir)
-                        listing.append(rel.replace('\\', '/'))
-        info = f"Backup time: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n"
-        info += f"Database: {Config.DB_NAME}\nHost: {Config.DB_HOST}:{Config.DB_PORT}\n\n"
-        info += "File listing:\n" + '\n'.join(sorted(listing))
-        zf.writestr('backup_info.txt', info)
+        def _build(zf):
+            try:
+                # 二进制直写：保留 pg_dump 原始 UTF-8 字节，不经过 str 编解码
+                zf.write(dump_path, 'backup.sql')
+                # 目录清单
+                listing = []
+                for d in ['static/uploads', 'static/homework', 'static/submissions', 'static/question_img']:
+                    dp = os.path.join(base_dir, d)
+                    if os.path.isdir(dp):
+                        for root, _, files in os.walk(dp):
+                            for f in files:
+                                rel = os.path.relpath(os.path.join(root, f), base_dir)
+                                listing.append(rel.replace('\\', '/'))
+                info = f"Backup time: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n"
+                info += f"Database: {Config.DB_NAME}\nHost: {Config.DB_HOST}:{Config.DB_PORT}\n\n"
+                info += "File listing:\n" + '\n'.join(sorted(listing))
+                zf.writestr('backup_info.txt', info)
+            finally:
+                _remove_dump()
 
-    return send_temp_zip(_build, f'backup_{datetime.now().strftime("%Y%m%d_%H%M%S")}.zip')
+        try:
+            return send_temp_zip(_build, f'backup_{datetime.now().strftime("%Y%m%d_%H%M%S")}.zip')
+        except Exception:
+            _remove_dump()
+            raise
+    except Exception:
+        _remove_dump()
+        raise

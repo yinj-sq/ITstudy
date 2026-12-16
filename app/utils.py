@@ -590,7 +590,7 @@ GGB_LOCAL_DEPLOY_URL = '/static/geogebra/GeoGebra/deployggb.js'
 
 
 def _courseware_abs_to_rel(url, doc_dir_parts, dir_root, *, directory=False):
-    core = unquote(re.split(r'[?#]', url, 1)[0])
+    core = unquote(re.split(r'[?#]', url, maxsplit=1)[0])
     if (not core or core == '/' or not core.startswith('/') or '//' in core
             or re.search(r'[\x00-\x1f\x7f]', core)
             or has_dot_segment(core) or has_win_path_alias(core)):
@@ -615,7 +615,7 @@ def _courseware_url_rewriter(dir_root, doc_rel_path, dir_name, target_root):
     original_root = f'/static/uploads/{dir_name}/'
 
     def rewrite(url, *, directory=False):
-        core = re.split(r'[?#]', url, 1)[0]
+        core = re.split(r'[?#]', url, maxsplit=1)[0]
         decoded = unquote(core)
         if decoded.startswith(original_root):
             rel = decoded[len(original_root):]

@@ -18,16 +18,46 @@ echo.
 :: -- 1. detect Python --
 echo [1/7] Checking Python ...
 
-python --version >nul 2>&1
-if errorlevel 1 (
+:: %LOCALAPPDATA%\Microsoft\WindowsApps\python.exe is a Microsoft Store alias stub
+:: (returns exit 9009 for "python -m venv"). Skip WindowsApps in "where python",
+:: verify candidates with --version, then fall back to the interpreter reported by "py -3".
+set "PYTHON_EXE="
+for /f "delims=" %%p in ('where python 2^>nul ^| findstr /V /I /C:WindowsApps') do (
+    if not defined PYTHON_EXE (
+        "%%p" --version >nul 2>&1
+        if not errorlevel 1 set "PYTHON_EXE=%%p"
+    )
+)
+if not defined PYTHON_EXE (
+    for /f "delims=" %%p in ('py -3 -c "import sys;print(sys.executable)" 2^>nul') do (
+        if not defined PYTHON_EXE if exist "%%p" set "PYTHON_EXE=%%p"
+    )
+)
+if not defined PYTHON_EXE (
     echo   [ERROR] Python not found.
-    echo   Please install Python 3.10+: https://www.python.org/downloads/
+    echo   If "python" only opens Microsoft Store, install Python 3.10-3.14 from python.org
+    echo   and tick "Add python.exe to PATH": https://www.python.org/downloads/
     pause
     exit /b 1
 )
 
-for /f "tokens=2" %%v in ('python --version 2^>^&1') do set "PYVER=%%v"
-echo   Python %PYVER% - OK
+set "PYVER="
+for /f "tokens=2" %%v in ('""!PYTHON_EXE!" --version 2^>^&1"') do set "PYVER=%%v"
+if not defined PYVER (
+    for /f "usebackq tokens=*" %%v in (`"!PYTHON_EXE!" -c "import sys;print('.'.join(map(str,sys.version_info[:3])))" 2^>nul`) do set "PYVER=%%v"
+)
+set "PY_COMPAT=1"
+for /f "tokens=1,2 delims=." %%a in ("!PYVER!") do (
+    if not "%%a"=="3" set "PY_COMPAT=0"
+    if %%b LSS 10 set "PY_COMPAT=0"
+    if %%b GTR 14 set "PY_COMPAT=0"
+)
+if "!PY_COMPAT!"=="0" (
+    echo   [ERROR] Python !PYVER! is not supported. Need Python 3.10-3.14 ^(3.11 recommended^).
+    pause
+    exit /b 1
+)
+echo   Python !PYVER! - OK (!PYTHON_EXE!)
 
 :: -- 2. detect PostgreSQL --
 echo.
@@ -77,9 +107,8 @@ echo.
 echo [4/7] Checking dependencies ...
 
 set "USE_VENV=0"
-set "PYTHON_EXE=python"
 
-python -c "import flask, waitress, flask_sqlalchemy, flask_migrate, flask_caching, flask_compress, pydantic, openpyxl, PIL, psycopg2, requests, cryptography, pptx" >nul 2>&1
+call "!PYTHON_EXE!" -c "import flask, waitress, flask_sqlalchemy, flask_migrate, flask_caching, flask_compress, pydantic, openpyxl, PIL, psycopg2, requests, cryptography, pptx" >nul 2>&1
 if not errorlevel 1 goto DEPS_OK
 
 echo   Missing packages detected, setting up venv ...
@@ -87,7 +116,7 @@ echo   Missing packages detected, setting up venv ...
 :: create venv if not exists
 if not exist "%~dp0venv\Scripts\python.exe" (
     echo   Creating virtual environment ...
-    python -m venv "%~dp0venv"
+    call "!PYTHON_EXE!" -m venv "%~dp0venv"
     if errorlevel 1 (
         echo   [ERROR] Failed to create venv.
         pause
@@ -107,13 +136,13 @@ if errorlevel 1 (
 )
 
 echo   Installing packages - Tsinghua mirror ...
-call "!PIP_EXE!" install -r "%~dp0requirements.txt" -i https://pypi.tuna.tsinghua.edu.cn/simple
+call "!PIP_EXE!" install -c "%~dp0constraints.txt" -r "%~dp0requirements.txt" -i https://pypi.tuna.tsinghua.edu.cn/simple
 if errorlevel 1 (
     echo   [RETRY] Aliyun mirror ...
-    call "!PIP_EXE!" install -r "%~dp0requirements.txt" -i https://mirrors.aliyun.com/pypi/simple/
+    call "!PIP_EXE!" install -c "%~dp0constraints.txt" -r "%~dp0requirements.txt" -i https://mirrors.aliyun.com/pypi/simple/
     if errorlevel 1 (
         echo   [RETRY] Default PyPI ...
-        call "!PIP_EXE!" install -r "%~dp0requirements.txt"
+        call "!PIP_EXE!" install -c "%~dp0constraints.txt" -r "%~dp0requirements.txt"
         if errorlevel 1 (
             echo   [ERROR] Package installation failed.
             pause

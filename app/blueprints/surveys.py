@@ -20,6 +20,7 @@ from app.models import Resource, Survey, SurveyQuestion, SurveyAnswer
 from app.decorators import teacher_login_required, authenticated_required
 from app.blueprints.activities import (_teacher_can_manage_resource,
                                        _teacher_resource_visible)
+from app.utils import excel_safe
 
 surveys_bp = Blueprint('surveys', __name__, url_prefix='')
 
@@ -426,9 +427,9 @@ def survey_results_csv(sid):
             except ValueError:
                 rows = []
             for r in rows:
-                header.append(f'{q.title}｜{r}')
+                header.append(excel_safe(f'{q.title}｜{r}'))
         else:
-            header.append(q.title)
+            header.append(excel_safe(q.title))
     writer.writerow(header)
     for a in answers:
         try:
@@ -438,7 +439,7 @@ def survey_results_csv(sid):
         row = [a.submitted_at.strftime('%Y-%m-%d %H:%M')
                if a.submitted_at else '']
         if not survey.is_anonymous:
-            row.append(_student_name(a))
+            row.append(excel_safe(_student_name(a)))
         for q in questions:
             v = data.get(str(q.id)) if isinstance(data, dict) else None
             if q.q_type in MATRIX_TYPES:
@@ -448,11 +449,11 @@ def survey_results_csv(sid):
                     rows = []
                 if isinstance(v, dict):
                     for r in rows:
-                        row.append(v.get(r, ''))
+                        row.append(excel_safe(_csv_value(q, v.get(r, ''))))
                 else:
                     row.extend([''] * len(rows))
             else:
-                row.append(_csv_value(q, v))
+                row.append(excel_safe(_csv_value(q, v)))
         writer.writerow(row)
     buf = io.BytesIO(('﻿' + out.getvalue()).encode('utf-8'))
     filename = f'{survey.title}_答卷.csv'.replace('/', '_').replace('\\', '_')

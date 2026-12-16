@@ -664,12 +664,14 @@ _TEXT_MIME = {
 }
 
 _transform_cache = {}
+_transform_lock = threading.Lock()
 _CACHE_MAX_ENTRIES = 32
 _CACHE_MAX_BYTES = 2 * 1024 * 1024
 
 
 def clear_transform_cache():
-    _transform_cache.clear()
+    with _transform_lock:
+        _transform_cache.clear()
 
 
 def _matches(rel_path, patterns):
@@ -729,17 +731,19 @@ def _inject_assistant(text, fixed=False):
 def _read_transformed(path, cache_tag, transform):
     stat = os.stat(path)
     key = (path, stat.st_mtime_ns, stat.st_size, cache_tag)
-    if key in _transform_cache:
-        return _transform_cache[key]
+    with _transform_lock:
+        if key in _transform_cache:
+            return _transform_cache[key]
     with open(path, encoding='utf-8') as f:
         data = transform(f.read())
     if len(data) > _CACHE_MAX_BYTES:
         return data
-    for old_key in [k for k in _transform_cache if k[0] == path and k != key]:
-        _transform_cache.pop(old_key, None)
-    _transform_cache[key] = data
-    while len(_transform_cache) > _CACHE_MAX_ENTRIES:
-        _transform_cache.pop(next(iter(_transform_cache)))
+    with _transform_lock:
+        for old_key in [k for k in _transform_cache if k[0] == path and k != key]:
+            _transform_cache.pop(old_key, None)
+        _transform_cache[key] = data
+        while len(_transform_cache) > _CACHE_MAX_ENTRIES:
+            _transform_cache.pop(next(iter(_transform_cache)))
     return data
 
 
@@ -766,6 +770,19 @@ _TILE_CTYPE = {
 }
 _tile_fetch_failed = {}
 _tile_lock = threading.Lock()
+_TILE_MAX_BYTES = 5 * 1024 * 1024   # 单张瓦片上限：拒绝超大响应拖垮内存
+_TILE_FAILED_MAX = 512              # 失败缓存条数上限：防不同 URL 撑爆字典
+_TILE_KEY_RE = re.compile(r'^[A-Za-z0-9_-]{1,64}$')
+
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """拒绝跟随 3xx 重定向：白名单域上的开放重定向可跳转内网/任意主机。"""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_tile_opener = urllib.request.build_opener(_NoRedirectHandler)
 
 
 def _fnv(text):
@@ -778,16 +795,31 @@ def _fnv(text):
 
 def _host_ok(url, allowed_hosts):
     try:
-        host = (urllib.parse.urlsplit(url).hostname or '').lower()
+        parts = urllib.parse.urlsplit(url)
+        if (parts.scheme or '').lower() not in ('http', 'https'):
+            return False
+        host = (parts.hostname or '').lower()
     except ValueError:
         return False
     return any(host == h or host.endswith('.' + h) for h in allowed_hosts)
 
 
+def _mark_tile_failed(key, now, retry_after):
+    with _tile_lock:
+        if len(_tile_fetch_failed) >= _TILE_FAILED_MAX:
+            cutoff = now - retry_after
+            for k in [k for k, v in _tile_fetch_failed.items() if v < cutoff]:
+                _tile_fetch_failed.pop(k, None)
+            if len(_tile_fetch_failed) >= _TILE_FAILED_MAX:
+                _tile_fetch_failed.clear()
+        _tile_fetch_failed[key] = now
+
+
 def _fetch_tile(url, timeout, retry_after):
     now = time.time()
+    key = _fnv(url)
     with _tile_lock:
-        last = _tile_fetch_failed.get(url)
+        last = _tile_fetch_failed.get(key)
         if last and now - last < retry_after:
             return None, None
     try:
@@ -798,33 +830,34 @@ def _fetch_tile(url, timeout, retry_after):
             'Accept': 'image/avif,image/webp,image/png,image/*,*/*;q=0.8',
             'Referer': 'https://giser.cloud/',
         })
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with _tile_opener.open(req, timeout=timeout) as resp:
             ctype = (resp.headers.get('Content-Type') or '').split(';')[0].strip().lower()
-            body = resp.read()
+            body = resp.read(_TILE_MAX_BYTES + 1)
     except Exception:
-        with _tile_lock:
-            _tile_fetch_failed[url] = now
+        _mark_tile_failed(key, now, retry_after)
         return None, None
     ext = {'image/png': '.png', 'image/jpeg': '.jpg', 'image/jpg': '.jpg',
            'image/webp': '.webp', 'image/gif': '.gif'}.get(ctype)
-    if not ext or len(body) < 64 or body[:2] in (b'<', b'{', b'['):
-        with _tile_lock:
-            _tile_fetch_failed[url] = now
+    if (not ext or len(body) < 64 or len(body) > _TILE_MAX_BYTES
+            or body[:2] in (b'<', b'{', b'[')):
+        _mark_tile_failed(key, now, retry_after)
         return None, None
     with _tile_lock:
-        _tile_fetch_failed.pop(url, None)
+        _tile_fetch_failed.pop(key, None)
     return body, ext
 
 
 def _find_tile(cache_dir, key):
-    if not key or not os.path.isdir(cache_dir):
+    if not key or not _TILE_KEY_RE.match(key) or not os.path.isdir(cache_dir):
         return None
     exact = os.path.join(cache_dir, key)
     if os.path.isfile(exact):
         return exact
-    for name in os.listdir(cache_dir):
-        if os.path.splitext(name)[0] == key:
-            return os.path.join(cache_dir, name)
+    # 按已知瓦片扩展名直接探测，避免未命中时每请求 listdir 扫整个缓存目录
+    for ext in _TILE_CTYPE:
+        candidate = os.path.join(cache_dir, key + ext)
+        if os.path.isfile(candidate):
+            return candidate
     return None
 
 

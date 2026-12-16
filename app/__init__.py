@@ -331,16 +331,19 @@ def create_app():
         def is_local():
             remote = request.remote_addr or ''
             if remote in ('127.0.0.1', '::1', 'localhost'):
-                # fail-closed：本机反代（nginx 与应用同机）且未启用
-                # TRUST_PROXY_HEADERS 时 remote_addr 恒为 127.0.0.1，
-                # 所有外部客户端都会被误判为"本机"，"管理员远程登录已关闭"
-                # 设置被整体旁路（fail-open）。请求携带 X-Forwarded-For
-                # 说明确有代理注入，此时按非本机来源处理。
-                # 代价与出口：正确部署本就要求反代后设置 TRUST_PROXY_HEADERS=1
-                # （docs/itstudy.conf 头部说明）；确需经未配置的反代登录管理端，
-                # 可在系统设置开启"允许管理员远程登录"，或直连应用端口。
-                if (not app.config.get('TRUST_PROXY_HEADERS')
-                        and request.headers.get('X-Forwarded-For')):
+                # fail-closed：本机反代（nginx 与应用同机）时 remote_addr 恒为
+                # 127.0.0.1，必须识别"请求其实来自代理"的情况，否则外部客户端
+                # 会被误判为"本机"，"管理员远程登录已关闭"设置被整体旁路。
+                # 1) 未启用 TRUST_PROXY_HEADERS：带 XFF/X-Real-IP 说明确有代理注入；
+                # 2) 已启用 TRUST_PROXY_HEADERS 且配置了 PROXY_SECRET，但请求未通过
+                #    密钥门（itstudy.trusted_proxy=False，如 Nginx 密钥漏配/不一致）：
+                #    ProxyFix 不生效、remote_addr 回落到 Nginx 自身地址，同样按
+                #    非本机来源处理。
+                proxied = bool(request.headers.get('X-Forwarded-For')
+                               or request.headers.get('X-Real-IP'))
+                if proxied and (
+                        not app.config.get('TRUST_PROXY_HEADERS')
+                        or request.environ.get('itstudy.trusted_proxy') is False):
                     return False
                 return True
             return False
@@ -527,6 +530,8 @@ def create_app():
     from app.blueprints.admin_dashboard import admin_dashboard_bp
     from app.blueprints.builtin_bank import builtin_bank_bp
     from app.blueprints.it_bank import it_bank_bp
+    from app.blueprints.notifications import notifications_bp
+    from app.blueprints.legal import legal_bp
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(resources_bp)
@@ -558,6 +563,8 @@ def create_app():
     app.register_blueprint(admin_dashboard_bp)
     app.register_blueprint(builtin_bank_bp)
     app.register_blueprint(it_bank_bp)
+    app.register_blueprint(notifications_bp)
+    app.register_blueprint(legal_bp)
 
     # 注册 API 蓝图
     from app.blueprints.api import api_bp
