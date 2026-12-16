@@ -19,6 +19,20 @@ online_exam_bp = Blueprint('online_exam', __name__, url_prefix='')
 COLLECT_SUBMIT_GRACE_SECONDS = 15
 
 
+def _sanitize_client_monitor(raw):
+    """校验并裁剪客户端上报的答题行为监控数据（仅供参考）。"""
+    def _int(key, hi):
+        try:
+            value = int((raw or {}).get(key) or 0)
+        except (TypeError, ValueError, AttributeError):
+            return 0
+        return max(0, min(value, hi))
+    if not isinstance(raw, dict):
+        return {'switch_count': 0, 'away_seconds': 0}
+    return {'switch_count': _int('switch_count', 10000),
+            'away_seconds': _int('away_seconds', 86400)}
+
+
 def _is_exam_available_to_student(exam, class_id=None):
     if class_id is None:
         class_id = exam_access.student_class_id(
@@ -223,6 +237,10 @@ def online_exam(exam_id):
                            questions=questions,
                            existing_result=existing_result,
                            practice_mode=practice_mode,
+                           # 作答期间的页面不放置 AI 助手入口；服务端 AI 接口
+                           # 同时按进行中的开考记录拒绝（见 ai._exam_lock_response）
+                           hide_ai_fab=True,
+                           relogin_count=exam_access.attempt_relogin_count(attempt),
                            has_attempt=bool(attempt),
                            student=student,
                            exam_start_time=exam_start_time,
@@ -373,6 +391,9 @@ def submit_exam(exam_id):
     answers_data = json_body_or_empty()
     if not isinstance(answers_data, dict):
         return jsonify({'success': False, 'message': '答案数据格式无效'}), 400
+    # 客户端上报的答题行为监控（切屏次数/离开页面秒数）：先摘出再走答案
+    # 键白名单过滤与类型校验，不能混入 answers 存档。
+    raw_monitor = answers_data.pop('__monitor__', None)
 
     # 所有题目 + 综合题小题（提前加载，用于答案键过滤与后续评分）
     from app.models import exam_questions_flat
@@ -620,15 +641,23 @@ def submit_exam(exam_id):
 
     # 保存考试结果
     try:
+        monitor_info = _sanitize_client_monitor(raw_monitor)
+        relogin_count = exam_access.attempt_relogin_count(attempt)
+        if relogin_count:
+            monitor_info['relogin_count'] = relogin_count
+        monitor_json = (json.dumps(monitor_info, ensure_ascii=False)
+                        if any(monitor_info.values()) else None)
         result = Result(
             student_id=student_id,
             exam_id=exam_id,
+            exam_mode='practice' if practice_mode else 'exam',
             answers=encoded_answers,
             scores=json.dumps(scores),
             total_score=total_score,
             submit_time=datetime.now(),
             grading_status=grading_status,
-            manual_scores=json.dumps(manual_scores_data) if manual_scores_data else None
+            manual_scores=json.dumps(manual_scores_data) if manual_scores_data else None,
+            monitor=monitor_json
         )
         db.session.add(result)
 
@@ -785,10 +814,17 @@ def show_result(result_id):
     is_teacher_user = session.get('is_teacher', False)
     result_class_id = exam_access.student_class_id(
         result.student_id, None)
-    show_solutions = bool(
-        exam and exam_access.effective_collected(exam, result_class_id)
-        and not is_pending and
-        (is_admin_user or is_teacher_user or exam.allow_view_results))
+    collected = bool(
+        exam and exam_access.effective_collected(exam, result_class_id))
+    is_practice_exam = bool(exam and exam_access.is_practice(exam))
+    viewer_allowed = bool(
+        is_admin_user or is_teacher_user or (exam and exam.allow_view_results))
+    # 练习模式：提交后即开放答案与解析（学习反馈闭环，不等收卷）；
+    # 考试模式维持"已收卷且非待批改"才展示，防考试进行中泄露答案
+    if is_practice_exam:
+        show_solutions = viewer_allowed
+    else:
+        show_solutions = bool(collected and not is_pending and viewer_allowed)
     if not show_solutions:
         for q in questions:
             # 置空串而非 None：模板对 answer 直接输出时不显示 "None"，
@@ -800,6 +836,7 @@ def show_result(result_id):
             # 后续同题考试无法判分（2026-12-09 全流程实测复现）。
             set_committed_value(q, 'answer', '')
             set_committed_value(q, 'python_answers', None)
+            set_committed_value(q, 'analysis', '')
             if getattr(q, 'sub_questions', None):
                 for sub in q.sub_questions:
                     set_committed_value(sub, 'answer', '')
@@ -827,3 +864,79 @@ def show_result(result_id):
                            has_builtin_questions=any(
                                getattr(q, 'is_builtin', False)
                                for q in questions))
+
+
+# ═══════════════════════════════════════════════════════════════
+#  错题本与错题重练（只读聚合 + 即时判分，不写成绩）
+# ═══════════════════════════════════════════════════════════════
+
+@online_exam_bp.route('/student/wrong-questions')
+@login_required
+def wrong_questions():
+    """学生错题本：聚合本人已公布成绩中的错题与综合题错题小题。"""
+    from app.services import wrong_questions as wq_service
+    student_id = session.get('student_id')
+    items = wq_service.collect_wrong_items(student_id)
+    due_items = wq_service.due_review_items(items)
+    return render_template('wrong_questions.html', items=items,
+                           due_items=due_items,
+                           type_labels=QUESTION_TYPE_LABELS)
+
+
+@online_exam_bp.route('/student/wrong-questions/redo/<item_key>',
+                      methods=['GET', 'POST'])
+@login_required
+def wrong_question_redo(item_key):
+    """错题重练：展示单题并即时判分（复用考试判分口径，不落库）。"""
+    from app.services import wrong_questions as wq_service
+    student_id = session.get('student_id')
+    item = wq_service.resolve_redo_item(student_id, item_key)
+    if not item:
+        return render_template('wrong_questions.html', items=[],
+                               type_labels=QUESTION_TYPE_LABELS,
+                               not_found=True), 404
+    obj = item['obj']
+    options = []
+    try:
+        sorted_opts = obj.sorted_options or ''
+    except Exception:
+        sorted_opts = ''
+    if sorted_opts:
+        for idx, opt in enumerate(sorted_opts.split('|')):
+            options.append({'letter': chr(65 + idx), 'text': opt})
+
+    show_result = False
+    result_score = None
+    result_correct = False
+    submitted_answer = ''
+    if request.method == 'POST':
+        if item['question_type'] == 'python_fill':
+            flash('Python 填空题需按代码文件作答，请在「在线测试」中完成', 'warning')
+            return redirect(url_for('online_exam.wrong_question_redo',
+                                    item_key=item_key))
+        if item['question_type'] == 'multiple':
+            picked = [str(v).strip().upper() for v in
+                      request.form.getlist('answer') if str(v).strip()]
+            submitted_answer = ''.join(sorted(set(picked)))
+        else:
+            submitted_answer = (request.form.get('answer') or '').strip()
+        result_score, result_correct = wq_service.grade_redo_item(
+            item, submitted_answer)
+        show_result = True
+
+    return render_template(
+        'wrong_question_redo.html', item=item, options=options,
+        type_labels=QUESTION_TYPE_LABELS,
+        submitted_answer=submitted_answer, show_result=show_result,
+        result_score=result_score, result_correct=result_correct)
+
+
+@online_exam_bp.route('/student/knowledge')
+@login_required
+def student_knowledge():
+    """学生知识点掌握：按内置题库知识点统计得分率，定位薄弱考点。"""
+    from app.services import kp_analytics
+    student_id = session.get('student_id')
+    stats = kp_analytics.collect_kp_stats(student_id)
+    weak = [s for s in stats if s['score_rate'] < 0.6]
+    return render_template('student_knowledge.html', stats=stats, weak=weak)

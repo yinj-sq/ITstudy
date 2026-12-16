@@ -33,6 +33,15 @@ const ExamTake = {
           </div>
         </div>
 
+        <div v-if="draftRestored" class="bg-blue-50 border border-blue-200 text-blue-700 rounded-lg px-4 py-2 mb-4 flex items-center justify-between text-sm" role="status">
+          <span><i class="fas fa-history mr-1"></i>已恢复上次未提交的作答</span>
+          <button type="button" @click="discardDraft" class="text-blue-600 underline text-sm">清除草稿</button>
+        </div>
+
+        <div v-if="reloginCount > 0" class="bg-yellow-50 border border-yellow-200 text-yellow-800 rounded-lg px-4 py-2 mb-4 text-sm" role="status">
+          <i class="fas fa-user-shield mr-1"></i>考试期间检测到本账号再次登录 {{ reloginCount }} 次，请只使用一台设备作答（此项将记录供教师参考）。
+        </div>
+
         <div v-if="questions.length" class="space-y-6">
           <div class="bg-white rounded-lg shadow p-6">
             <div class="flex items-start mb-4">
@@ -188,6 +197,132 @@ const ExamTake = {
     let examSSE = null
     let examLocked = false
 
+    // 答卷本地草稿：作答变化即保存（防刷新/误关丢失），进入考试时恢复；
+    // 键包含学生 ID，防止机房同机换人后恢复上一人的答案。
+    const draftRestored = Vue.ref(false)
+    let draftTimer = null
+    let draftSubmitted = false
+    let beforeUnloadHandler = null
+
+    // 考试行为监控（仅记录供教师参考，不阻断作答）：切屏/离开页面次数与时长
+    const reloginCount = Vue.ref(0)
+    let switchCount = 0
+    let awayMs = 0
+    let awayStart = 0
+    let lastAwayMark = 0
+    let monitorStopped = false
+    function noteExamAway() {
+      if (monitorStopped || draftSubmitted) return
+      const now = Date.now()
+      if (now - lastAwayMark < 800) return
+      lastAwayMark = now
+      switchCount += 1
+      if (!awayStart) awayStart = now
+    }
+    function endExamAway() {
+      if (awayStart) { awayMs += Date.now() - awayStart; awayStart = 0 }
+    }
+    function onVisibilityChange() {
+      if (document.hidden) noteExamAway(); else endExamAway()
+    }
+    function monitorSnapshot() {
+      endExamAway()
+      return { switch_count: switchCount, away_seconds: Math.round(awayMs / 1000) }
+    }
+
+    function draftKey() {
+      const sid = (window._appAuth && window._appAuth.user && window._appAuth.user.studentId) || '0'
+      const id = (exam.value && exam.value.id) || route.params.id
+      return 'itstudy_exam_draft:' + id + ':' + sid
+    }
+    function clearDraft() {
+      try { localStorage.removeItem(draftKey()) } catch (e) {}
+    }
+    function saveDraftNow() {
+      if (!exam.value || !questions.value.length || draftSubmitted) return
+      if (!Object.keys(answers).length && !Object.keys(subAnswers).length &&
+          !Object.keys(pythonUploaded).length) {
+        clearDraft()
+        return
+      }
+      try {
+        localStorage.setItem(draftKey(), JSON.stringify({
+          answers: Object.assign({}, answers),
+          subAnswers: Object.assign({}, subAnswers),
+          pythonUploaded: Object.assign({}, pythonUploaded),
+          monitor: { switchCount: switchCount, awayMs: awayMs },
+          savedAt: Date.now()
+        }))
+      } catch (e) { /* 隐私模式/配额满：静默降级为无草稿 */ }
+    }
+    function scheduleSaveDraft() {
+      if (draftTimer) clearTimeout(draftTimer)
+      draftTimer = setTimeout(saveDraftNow, 300)
+    }
+    function restoreDraft() {
+      let raw = null
+      try { raw = localStorage.getItem(draftKey()) } catch (e) { return false }
+      if (!raw) return false
+      let draft = null
+      try { draft = JSON.parse(raw) } catch (e) { clearDraft(); return false }
+      if (!draft || typeof draft !== 'object') return false
+      const validQ = new Set(questions.value.map((q) => String(q.id)))
+      const validSub = new Set()
+      const pyQ = new Set()
+      questions.value.forEach((q) => {
+        if (q.question_type === 'python_fill') pyQ.add(String(q.id))
+        ;(q.sub_questions || []).forEach((s) => validSub.add(String(s.id)))
+      })
+      let any = false
+      if (draft.answers && typeof draft.answers === 'object') {
+        Object.keys(draft.answers).forEach((k) => {
+          const v = draft.answers[k]
+          if (validQ.has(String(k)) && typeof v === 'string' && v !== '') {
+            answers[k] = v
+            any = true
+          }
+        })
+      }
+      if (draft.subAnswers && typeof draft.subAnswers === 'object') {
+        Object.keys(draft.subAnswers).forEach((k) => {
+          const v = draft.subAnswers[k]
+          if (validSub.has(String(k)) && typeof v === 'string' && v !== '') {
+            subAnswers[k] = v
+            any = true
+          }
+        })
+      }
+      if (draft.pythonUploaded && typeof draft.pythonUploaded === 'object') {
+        Object.keys(draft.pythonUploaded).forEach((k) => {
+          if (pyQ.has(String(k)) && draft.pythonUploaded[k]) {
+            pythonUploaded[k] = true
+            any = true
+          }
+        })
+      }
+      if (draft.monitor && typeof draft.monitor === 'object') {
+        const sc = parseInt(draft.monitor.switchCount, 10)
+        const am = parseInt(draft.monitor.awayMs, 10)
+        if (sc > 0) switchCount = sc
+        if (am > 0) awayMs = am
+      }
+      return any
+    }
+    function discardDraft() {
+      Object.keys(answers).forEach((k) => { delete answers[k] })
+      Object.keys(subAnswers).forEach((k) => { delete subAnswers[k] })
+      Object.keys(pythonUploaded).forEach((k) => { delete pythonUploaded[k] })
+      switchCount = 0
+      awayMs = 0
+      awayStart = 0
+      clearDraft()
+      draftRestored.value = false
+      draftSubmitted = false
+    }
+    Vue.watch(answers, scheduleSaveDraft, { deep: true })
+    Vue.watch(subAnswers, scheduleSaveDraft, { deep: true })
+    Vue.watch(pythonUploaded, scheduleSaveDraft, { deep: true })
+
     function formatTimeLeft(ms) {
       if (ms <= 0) return ''
       const s = Math.floor(ms / 1000)
@@ -251,6 +386,14 @@ const ExamTake = {
     Vue.onUnmounted(function () {
       if (examTimer) { clearInterval(examTimer); examTimer = null }
       if (examPollTimer) { clearInterval(examPollTimer); examPollTimer = null }
+      if (draftTimer) { clearTimeout(draftTimer); draftTimer = null }
+      if (beforeUnloadHandler) {
+        window.removeEventListener('beforeunload', beforeUnloadHandler)
+        beforeUnloadHandler = null
+      }
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      window.removeEventListener('blur', noteExamAway)
+      window.removeEventListener('focus', endExamAway)
     })
 
     const currentQuestion = Vue.computed(() => questions.value[currentIndex.value] || {})
@@ -326,6 +469,7 @@ const ExamTake = {
         const { data } = await examsAPI.get(id)
         if (data.already_submitted) {
           // 已提交过：跳转结果页，避免重复看到答题界面
+          clearDraft()
           if (data.result_id) {
             router.push('/result/' + data.result_id)
             return
@@ -355,6 +499,8 @@ const ExamTake = {
             return
           }
           questions.value = data.data.questions || []
+          reloginCount.value = parseInt(data.data.relogin_count || 0, 10) || 0
+          if (restoreDraft()) draftRestored.value = true
           if (data.data.exam_mode !== 'practice') startExamTimer()
           startCollectionPolling()
         } else {
@@ -449,11 +595,15 @@ const ExamTake = {
       submitting.value = true
       const allAnswers = { ...answers }
       Object.entries(subAnswers).forEach(([k, v]) => { allAnswers['sub_' + k] = v })
+      const payload = Object.assign({}, allAnswers, { __monitor__: monitorSnapshot() })
       try {
         // 该接口走根路径，未经过 apiClient；全局 axios 已带 CSRF 头，
         // 这里显式补 X-Requested-With 标识 AJAX（与 apiClient 行为一致）
-        const { data } = await axios.post('/submit_exam/' + exam.value.id, allAnswers, { withCredentials: true, headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
+        const { data } = await axios.post('/submit_exam/' + exam.value.id, payload, { withCredentials: true, headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
         if (data.success) {
+          draftSubmitted = true
+          monitorStopped = true
+          clearDraft()
           router.push('/result/' + data.result_id)
         } else {
           alert(data.message || '提交失败')
@@ -470,16 +620,28 @@ const ExamTake = {
       }
     }
 
-    Vue.onMounted(loadExam)
+    Vue.onMounted(function () {
+      // 未交卷离开/刷新页面提醒（已交卷或尚未加载出题目不打扰）
+      beforeUnloadHandler = function (e) {
+        if (draftSubmitted || !exam.value || !questions.value.length) return
+        e.preventDefault()
+        e.returnValue = ''
+      }
+      window.addEventListener('beforeunload', beforeUnloadHandler)
+      document.addEventListener('visibilitychange', onVisibilityChange)
+      window.addEventListener('blur', noteExamAway)
+      window.addEventListener('focus', endExamAway)
+      loadExam()
+    })
     return {
       exam, questions, currentIndex, answers, subAnswers, loading, error, submitting,
-      timeLeftText,
+      timeLeftText, draftRestored, reloginCount,
       currentQuestion, answeredCount, progressPercent, progressColor,
       parsedOptions, currentAnswer, pythonUploaded,
       typeLabel, typeBadgeClass, safeQuestionContent, optionLetter, optionImage, parseSubOptions,
       selectOption, isOptionSelected, getSubAnswer, setSubAnswer,
       getQuestionBtnClass, nextQuestion, prevQuestion, isQuestionAnswered,
-      onPythonUpload, submitExam
+      onPythonUpload, submitExam, discardDraft
     }
   }
 }

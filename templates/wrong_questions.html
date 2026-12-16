@@ -1,0 +1,82 @@
+{% extends 'base.html' %}
+{% block title %}错题本{% endblock %}
+{% block content %}
+<div class="container py-4">
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <h2 class="mb-0"><i class="fas fa-bookmark me-2"></i>错题本</h2>
+    <div class="d-flex gap-2">
+      <a href="{{ url_for('online_exam.student_knowledge') }}" class="btn btn-outline-primary rounded-pill btn-sm">
+        <i class="fas fa-diagram-project me-1"></i>知识点掌握
+      </a>
+      <a href="{{ url_for('online_exam.exam') }}" class="btn btn-outline-secondary rounded-pill btn-sm">
+        <i class="fas fa-arrow-left me-1"></i>返回在线测试
+      </a>
+    </div>
+  </div>
+  {% if not_found %}
+  <div class="alert alert-warning">
+    <i class="fas fa-exclamation-triangle me-1"></i>未找到该错题（可能不属于你的成绩记录，或对应试卷尚未公布结果）。
+  </div>
+  {% elif not items %}
+  <div class="alert alert-success">
+    <i class="fas fa-check-circle me-1"></i>暂无错题，继续保持！
+  </div>
+  {% else %}
+  {% if due_items %}
+  <div class="alert alert-primary">
+    <div class="fw-bold mb-1"><i class="fas fa-clock me-1"></i>今日待复习（{{ due_items|length }}）</div>
+    <div class="d-flex flex-wrap gap-1">
+      {% for item in due_items %}
+      <a href="{{ url_for('online_exam.wrong_question_redo', item_key=item.key) }}"
+         class="btn btn-sm btn-outline-primary rounded-pill">
+        <i class="fas fa-rotate-right me-1"></i>{{ item.content|striptags|truncate(18, True, '…') }}
+      </a>
+      {% endfor %}
+    </div>
+    <div class="small text-muted mt-2">按 1 / 3 / 7 天间隔从错题中抽取：距上次做错越久越优先。重做巩固后可回到错题本继续练习。</div>
+  </div>
+  {% endif %}
+  <p class="text-muted small">
+    共 {{ items|length }} 道错题（含综合题错题小题），来自你最近的已公布成绩；点击「重做此题」可即时判分自查（不计入成绩）。
+  </p>
+  <div class="row g-3">
+    {% for item in items %}
+    <div class="col-12">
+      <div class="card shadow-sm">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+            <div>
+              <span class="badge bg-secondary me-1">{{ type_labels.get(item.question_type, item.question_type) }}</span>
+              {% if item.kind == 'sub' %}<span class="badge bg-light text-dark border me-1">综合题小题</span>{% endif %}
+              <span class="badge bg-danger me-1">错 {{ item.wrong_count }} 次</span>
+              <span class="badge bg-light text-dark border">最近得分 {{ item.last_score|round(1) }} / {{ item.max_score|round(1) }}</span>
+              {% for kp_name in item.kp_names or [] %}
+              <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">{{ kp_name }}</span>
+              {% endfor %}
+            </div>
+            <div class="small text-muted">
+              {% if item.last_wrong_time %}{{ item.last_wrong_time.strftime('%Y-%m-%d %H:%M') }}{% endif %}
+              {% if item.exam_name %} · {{ item.exam_name }}{% endif %}
+            </div>
+          </div>
+          <div class="mb-3" style="max-height:140px;overflow:hidden;">
+            {{ item.content|sanitize_rich_text }}
+          </div>
+          <div class="d-flex gap-2 flex-wrap">
+            <a href="{{ url_for('online_exam.wrong_question_redo', item_key=item.key) }}" class="btn btn-primary btn-sm rounded-pill">
+              <i class="fas fa-rotate-right me-1"></i>重做此题
+            </a>
+            {% if item.last_result_id %}
+            <a href="{{ url_for('online_exam.show_result', result_id=item.last_result_id) }}" class="btn btn-outline-info btn-sm rounded-pill">
+              <i class="fas fa-file-alt me-1"></i>查看原卷
+            </a>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

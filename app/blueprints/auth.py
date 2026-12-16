@@ -59,6 +59,15 @@ def _start_account_tracking(account_type, account_id, account_name,
     except Exception:
         return None
 
+
+def _note_exam_relogin(student_id):
+    """登录成功时若学生存在进行中的考试/练习，累计“考试期再次登录”次数。"""
+    try:
+        from app.services.exam_access import note_exam_relogin
+        note_exam_relogin(student_id)
+    except Exception:
+        pass
+
 # 课堂设置缓存键 + TTL（秒）
 _ACTIVE_CLASS_CACHE_KEY = 'classroom:active_class_id'
 _ACTIVE_CLASS_IDS_CACHE_KEY = 'classroom:active_class_ids'
@@ -190,12 +199,17 @@ def load_student_name():
     bound_to_class = bool(session.get('classroom_bound'))
     if bound_to_class:
         # 学生登录时绑定当前课堂会话；一旦所有班级下课（active 集合为空）
-        # 或切到其他班，下一次请求立即清除该学生会话。
+        # 或切到其他班，下一次请求清除该学生会话。
+        # 豁免：存在进行中的考试/练习开考记录（或刚交卷 15 分钟内）的学生
+        # 不清理——否则教师点“下课”会把正在答题/交卷的学生当场踢出，
+        # 答卷与提交结果全部丢失。
         if not active_class_ids or stu_class_id not in active_class_ids:
-            _clear_student_session(
-                '本节课已结束或已切换班级，请等待老师重新上课',
-                reason='class_ended')
-            return
+            from app.services.exam_access import student_exam_session_exempt
+            if not student_exam_session_exempt(student_id):
+                _clear_student_session(
+                    '本节课已结束或已切换班级，请等待老师重新上课',
+                    reason='class_ended')
+                return
     else:
         if active_class_ids and stu_class_id not in active_class_ids:
             _clear_student_session(
@@ -491,6 +505,7 @@ def login():
             if not student.has_changed_password:
                 session['must_change_password'] = True
             _start_account_tracking('student', student.id, student.name)
+            _note_exam_relogin(student.id)
             current_app.logger.info(f"学生登录(学号): {student.name}, IP: {ip_address}")
             return redirect(url_for('student_home.student_home'))
 
@@ -528,6 +543,7 @@ def login():
             if not student.has_changed_password:
                 session['must_change_password'] = True
             _start_account_tracking('student', student.id, student.name)
+            _note_exam_relogin(student.id)
             current_app.logger.info(f"学生登录(姓名): {student.name}, IP: {ip_address}")
             return redirect(url_for('student_home.student_home'))
 

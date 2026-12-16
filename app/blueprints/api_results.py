@@ -46,14 +46,21 @@ def get_result(result_id):
     # （上面已按上课班级限定边界）需要查看本班成绩做批改/讲评
     if not (is_admin_user or is_teacher_user) and exam and not exam.allow_view_results:
         return jsonify({'success': False, 'message': '成绩尚未公布'}), 403
-    # 参考答案仅在“该生班级已收卷”后展示，避免考试进行中先交卷的学生/
-    # 教师获取答案并分享给未交卷同学；按班收卷只影响本班。
+    # 参考答案展示控制（与 SSR online_exam.show_result 同口径）：
+    # - 练习模式：提交后即开放（学习反馈闭环，不等收卷）；
+    # - 考试模式：仅“该生班级已收卷且非待批改”时展示，避免考试进行中
+    #   先交卷的学生/教师获取答案并分享给未交卷同学；按班收卷只影响本班。
     from app.services import exam_access
     result_class_id = exam_access.student_class_id(result.student_id, None)
-    show_solutions = bool(
-        exam and exam_access.effective_collected(exam, result_class_id)
-        and not is_pending and
-        (is_admin_user or is_teacher_user or exam.allow_view_results))
+    collected = bool(
+        exam and exam_access.effective_collected(exam, result_class_id))
+    is_practice_exam = bool(exam and exam_access.is_practice(exam))
+    viewer_allowed = bool(
+        is_admin_user or is_teacher_user or (exam and exam.allow_view_results))
+    if is_practice_exam:
+        show_solutions = viewer_allowed
+    else:
+        show_solutions = bool(collected and not is_pending and viewer_allowed)
     student = db.session.get(Student, result.student_id)
     from app.models import exam_questions_flat
     questions = exam_questions_flat(result.exam_id)
@@ -116,6 +123,7 @@ def get_result(result_id):
             'python_answers': q.python_answers if show_solutions else None,
             'score': q.score,
             'answer': q.answer if show_solutions else None,
+            'analysis': q.analysis if show_solutions else None,
             'background': q.background if show_solutions else None,
             'footer_content': q.footer_content,
             'image_url': q.image_url,

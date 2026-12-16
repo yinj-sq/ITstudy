@@ -1,0 +1,88 @@
+{% extends 'base.html' %}
+{% block title %}{{ exam.name }} · 按班{{ '收发练习' if exam.exam_mode == 'practice' else '收发卷' }}{% endblock %}
+{% block content %}
+<div class="container py-4">
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <div>
+      <h3 class="mb-1"><i class="fas fa-paper-plane text-primary me-2"></i>{{ exam.name }}</h3>
+      <div class="small text-muted">
+        {{ '练习（可多次作答）' if exam.exam_mode == 'practice' else '考试（一次作答）' }} · 按班级{{ '发练习/收练习' if exam.exam_mode == 'practice' else '发卷/收卷' }}
+      </div>
+    </div>
+    {% if back_url %}
+    <a href="{{ back_url }}" class="btn btn-outline-secondary rounded-pill">
+      <i class="fas fa-arrow-left me-1"></i>返回
+    </a>
+    {% endif %}
+  </div>
+
+  {% if exam.is_collected %}
+  <div class="alert alert-warning">
+    <i class="fas fa-lock me-2"></i>该{{ '练习' if exam.exam_mode == 'practice' else '试卷' }}已全局收卷，所有班级均已结束，不能再按班发放。
+  </div>
+  {% elif exam.is_enabled and exam.exam_mode != 'practice' %}
+  <div class="alert alert-info">
+    <i class="fas fa-globe me-2"></i>该试卷已全局启用（所有班级可见）；仍可单独收卷某个班级，其他班不受影响。
+  </div>
+  {% endif %}
+
+  <div class="card shadow-sm">
+    <div class="card-header bg-primary text-white py-2">
+      <strong><i class="fas fa-users me-1"></i>班级收发状态</strong>
+    </div>
+    <div class="card-body p-0">
+      {% if rows %}
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>班级</th>
+              <th>学生数</th>
+              <th>已交人数</th>
+              <th>收发状态</th>
+              <th class="text-end">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in rows %}
+            <tr>
+              <td><strong>{{ row.cls.name }}</strong></td>
+              <td>{{ row.students }}</td>
+              <td>{{ row.submitted }}</td>
+              <td><span class="badge bg-{{ row.badge }}{% if row.badge == 'light' %} text-dark border{% endif %}">{{ row.status }}</span></td>
+              <td class="text-end">
+                <form method="post" action="{{ url_for(release_url, exam_id=exam.id) }}" class="d-inline">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                  <input type="hidden" name="class_id" value="{{ row.cls.id }}">
+                  <button class="btn btn-sm btn-primary rounded-pill" {% if not row.can_release %}disabled title="当前状态不可发放"{% endif %}><i class="fas fa-paper-plane me-1"></i>{{ '发练习' if exam.exam_mode == 'practice' else '发卷' }}</button>
+                </form>
+                <form method="post" action="{{ url_for(collect_url, exam_id=exam.id) }}" class="d-inline"
+                      onsubmit="return confirm('确定收回「{{ row.cls.name }}」的本场{{ '练习' if exam.exam_mode == 'practice' else '试卷' }}？收回后本班学生不能继续作答，其他班不受影响。');">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                  <input type="hidden" name="class_id" value="{{ row.cls.id }}">
+                  <button class="btn btn-sm btn-warning rounded-pill" {% if not row.can_collect %}disabled title="当前状态不可收取"{% endif %}><i class="fas fa-stop me-1"></i>{{ '收练习' if exam.exam_mode == 'practice' else '收卷' }}</button>
+                </form>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="p-4 text-muted text-center">
+        <i class="fas fa-info-circle me-1"></i>暂无班级可发放。
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="small text-muted mt-3">
+    {{ scope_note }}
+    {% if exam.exam_mode == 'practice' %}
+    练习可多次作答；收练习后学生不能继续练习，正在练习的学生有 15 秒自动交卷窗口。
+    {% else %}
+    学生只能作答一次；收卷后学生不能继续提交，正在考试的学生有 15 秒自动交卷窗口。
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

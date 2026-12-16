@@ -73,8 +73,8 @@ const ResultView = {
       return 'text-red-600'
     })
 
-    const TYPE_MAP = { single: '单选题', multiple: '多选题', judge: '判断题', fill: '填空题', python_fill: 'Python填空题', comprehensive: '综合题' }
-    const TYPE_CLASS = { single: 'bg-blue-100 text-blue-700', multiple: 'bg-purple-100 text-purple-700', judge: 'bg-green-100 text-green-700', fill: 'bg-orange-100 text-orange-700', python_fill: 'bg-cyan-100 text-cyan-700', comprehensive: 'bg-indigo-100 text-indigo-700' }
+    const TYPE_MAP = { single: '单选题', multiple: '多选题', judge: '判断题', fill: '填空题', short_answer: '简答题', python_fill: 'Python填空题', comprehensive: '综合题' }
+    const TYPE_CLASS = { single: 'bg-blue-100 text-blue-700', multiple: 'bg-purple-100 text-purple-700', judge: 'bg-green-100 text-green-700', fill: 'bg-orange-100 text-orange-700', short_answer: 'bg-pink-100 text-pink-700', python_fill: 'bg-cyan-100 text-cyan-700', comprehensive: 'bg-indigo-100 text-indigo-700' }
 
     function typeLabel(t) { return TYPE_MAP[t] || t }
     function typeBadgeClass(t) { return TYPE_CLASS[t] || '' }

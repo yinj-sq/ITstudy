@@ -64,6 +64,8 @@ const AdminExams = {
                   class="text-green-600 hover:underline disabled:opacity-50">{{ saving ? '保存中...' : '保存' }}</button>
                 <button v-else @click="startEdit(exam)" :disabled="saving" class="text-blue-600 hover:underline disabled:opacity-50">编辑</button>
                 <a :href="'/admin/exams/' + exam.id + '/compose'" class="text-green-600 hover:underline" title="从题库选题组卷">组卷</a>
+                <a :href="'/admin/exams/' + exam.id + '/deliver'" class="text-indigo-600 hover:underline" title="按班级发放/收回试卷或练习">按班收发</a>
+                <button @click="copyExam(exam.id)" class="text-gray-600 hover:underline" title="复制试卷为新卷">复制</button>
                 <button @click="deleteExam(exam.id)" class="text-red-600 hover:underline">删除</button>
                 <button @click="clearStale(exam.id)" class="text-gray-600 hover:underline"
                   title="清除超时未交卷的开考记录（学生弃考/断网后解锁重考）">清超时</button>
@@ -171,6 +173,18 @@ const AdminExams = {
       }
     }
 
+    async function copyExam(id) {
+      if (!confirm('复制该试卷为新卷（同一套题目，不复制成绩与收发状态）？')) return
+      try {
+        // 根路径 HTML 端点：用全局 axios（带 CSRF 头）直发
+        await window.axios.post('/admin/exams/' + id + '/copy', new URLSearchParams(),
+          { headers: { 'Content-Type': 'application/x-www-form-urlencoded' } })
+        await loadExams()
+      } catch (e) {
+        alert((e.response && e.response.data && e.response.data.message) || '复制失败')
+      }
+    }
+
     // 考试控制开关（与 HTML 管理端 /admin/exams/toggle 同一路由同语义）：
     // 可见=学生端列表可见；开放=允许作答；收卷=禁止提交并通知在考学生；
     // 公布成绩=学生可查看成绩。此前 SPA 完全缺失这组考试日高频操作
@@ -211,7 +225,7 @@ const AdminExams = {
     }
 
     Vue.onMounted(loadExams)
-    return { exams, loading, showAdd, newName, newMode, newDuration, editingId, editName, error, listError, saving, FLAGS, flagSaving, addExam, startEdit, updateExam, deleteExam, clearStale, toggleFlag }
+    return { exams, loading, showAdd, newName, newMode, newDuration, editingId, editName, error, listError, saving, FLAGS, flagSaving, addExam, startEdit, updateExam, deleteExam, copyExam, clearStale, toggleFlag }
   }
 }
 

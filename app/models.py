@@ -747,6 +747,9 @@ class Result(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     student_id = db.Column(db.Integer, db.ForeignKey('student.id'), index=True)
     exam_id = db.Column(db.Integer, db.ForeignKey('exam.id'), index=True)
+    # 成绩所属试卷模式：exam 仅允许一条（部分唯一索引兜底并发提交），
+    # practice 可多次作答保留多条
+    exam_mode = db.Column(db.String(20), default='exam', nullable=False)
     answers = db.Column(db.Text)
     scores = db.Column(db.Text)
     total_score = db.Column(db.Float, index=True)
@@ -755,11 +758,26 @@ class Result(db.Model):
     manual_scores = db.Column(db.Text, nullable=True)  # JSON: {"Q_id": {"max_score": 10, "manual_score": null, "student_answer": "..."}}
     graded_by = db.Column(db.Integer, nullable=True)
     graded_at = db.Column(db.DateTime, nullable=True)
+    # 答题行为记录（仅供参考，不自动扣分）：JSON
+    # {"switch_count": 切屏次数, "away_seconds": 离开页面秒数, "relogin_count": 考试期再次登录次数}
+    monitor = db.Column(db.Text, nullable=True)
 
     __table_args__ = (
         db.Index('ix_result_student_exam', 'student_id', 'exam_id'),
         db.Index('ix_result_exam_submit', 'exam_id', 'submit_time'),
+        db.Index('uq_result_student_exam_exam', 'student_id', 'exam_id',
+                 unique=True, postgresql_where=text("exam_mode = 'exam'")),
     )
+
+    @property
+    def monitor_dict(self):
+        if not self.monitor:
+            return {}
+        try:
+            data = json.loads(self.monitor)
+            return data if isinstance(data, dict) else {}
+        except Exception:
+            return {}
 
 
 class ExamAttempt(db.Model):
@@ -774,6 +792,8 @@ class ExamAttempt(db.Model):
     student_id = db.Column(db.Integer, db.ForeignKey('student.id'), nullable=False, index=True)
     exam_id = db.Column(db.Integer, db.ForeignKey('exam.id'), nullable=False, index=True)
     start_time = db.Column(db.DateTime, default=datetime.now, nullable=False)
+    # 考试期间再次登录记录：JSON {"relogin_count": N, "relogin_ips": [...]}
+    monitor = db.Column(db.Text, nullable=True)
 
     __table_args__ = (
         db.UniqueConstraint('student_id', 'exam_id', name='uq_exam_attempt_student_exam'),
@@ -822,6 +842,29 @@ class Appeal(db.Model):
     is_read = db.Column(db.Boolean, default=False)
 
     student = db.relationship('Student', foreign_keys=[student_id])
+
+
+class Notification(db.Model):
+    """站内通知（按身份 + 用户 ID 归属：student / teacher / admin）。
+
+    无用户外键（多态归属：学生/教师/管理员三张表各自取 ID），用户删除后
+    历史通知按账号 ID 隔离自然不可见，不需要级联清理。
+    """
+    __tablename__ = 'notification'
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_type = db.Column(db.String(20), nullable=False, index=True)
+    user_id = db.Column(db.Integer, nullable=False, index=True)
+    kind = db.Column(db.String(30), default='system')  # homework/grade/exam/system
+    title = db.Column(db.String(200), nullable=False)
+    body = db.Column(db.Text)
+    link = db.Column(db.String(300))
+    is_read = db.Column(db.Boolean, default=False, nullable=False, index=True)
+    created_at = db.Column(db.DateTime, default=datetime.now, index=True)
+
+    __table_args__ = (
+        db.Index('ix_notification_user_read', 'user_type', 'user_id', 'is_read'),
+    )
 
 
 class Resource(db.Model):
@@ -1711,7 +1754,7 @@ def migrate_ai_credentials():
 # 新增表结构变更时：1) 把下方常量递升一版（如 'v5'→'v6'，新迁移逻辑
 # 追加在函数末尾标记写入前，全部语句保持幂等）；2) 存量库自动重跑全量
 # 检测补新列。
-_DB_MIGRATION_VERSION = 'v25'
+_DB_MIGRATION_VERSION = 'v27'
 
 
 def _purge_copper_lab_resources():
@@ -2031,14 +2074,17 @@ def migrate_db():
             'graded_at': 'TIMESTAMP',
         })
 
-        # result 表 — 添加唯一约束防止重复提交（幂等安全）
+        # result 表 — 旧版唯一约束（v25 起改为按 exam_mode 的部分唯一索引，
+        # 练习允许多次成绩；仅在尚无 exam_mode 列的旧库补充历史约束，
+        # 否则每次全量迁移都会先加再删一遍旧约束）
         try:
-            if not _constraint_exists('result', 'uq_result_student_exam'):
-                _run_optional(
-                    'ALTER TABLE result ADD CONSTRAINT uq_result_student_exam'
-                    ' UNIQUE (student_id, exam_id);',
-                    'result 表唯一约束 uq_result_student_exam 可能已存在或存在重复数据'
-                )
+            if 'exam_mode' not in _get_cols('exam'):
+                if not _constraint_exists('result', 'uq_result_student_exam'):
+                    _run_optional(
+                        'ALTER TABLE result ADD CONSTRAINT uq_result_student_exam'
+                        ' UNIQUE (student_id, exam_id);',
+                        'result 表唯一约束 uq_result_student_exam 可能已存在或存在重复数据'
+                    )
         except Exception:
             _log.debug('result 表唯一约束可能已存在，跳过', exc_info=True)
 
@@ -2509,6 +2555,56 @@ def migrate_db():
         except Exception:
             _optional_failures.append('exam.collected_at 回填')
             _log.warning('回填全局收卷时间失败', exc_info=True)
+
+        # ── v26：考试模式成绩唯一约束（练习可多次成绩，考试仍限一条）──
+        # v25 为支持练习多次作答删掉了 uq_result_student_exam，考试模式
+        # 因此失去数据库级唯一兜底：双标签/自动交卷+手动并发可写入多条
+        # 成绩，趋势统计按答卷数重复计。Result 增加 exam_mode 并按所属
+        # 试卷回填，再建仅约束 exam 模式的部分唯一索引。
+        _add_cols('result', {
+            'exam_mode': "VARCHAR(20) DEFAULT 'exam'",
+        })
+        try:
+            with db.session.begin_nested():
+                db.session.execute(text(
+                    "UPDATE result r SET exam_mode = COALESCE("
+                    "(SELECT e.exam_mode FROM exam e WHERE e.id = r.exam_id), 'exam') "
+                    "WHERE r.exam_mode IS DISTINCT FROM COALESCE("
+                    "(SELECT e.exam_mode FROM exam e WHERE e.id = r.exam_id), 'exam')"))
+        except Exception:
+            _optional_failures.append('result.exam_mode 回填')
+            _log.warning('回填成绩 exam_mode 失败（下次启动重试）', exc_info=True)
+        try:
+            with db.session.begin_nested():
+                # 历史并发产生的考试模式重复成绩：每人每卷保留最新一条
+                # （id 最大），其余删除并记录，确保唯一索引可以建立。
+                dup_ids = [row[0] for row in db.session.execute(text(
+                    "SELECT id FROM ("
+                    " SELECT id, ROW_NUMBER() OVER ("
+                    "  PARTITION BY student_id, exam_id ORDER BY id DESC) AS rn"
+                    " FROM result WHERE exam_mode = 'exam') d WHERE d.rn > 1"
+                )).fetchall()]
+                if dup_ids:
+                    db.session.execute(text(
+                        'DELETE FROM result WHERE id = ANY(:ids)'),
+                        {'ids': dup_ids})
+                    _log.warning(
+                        '清理考试模式重复成绩 %d 条（每人每卷保留最新一条），id=%s',
+                        len(dup_ids), dup_ids[:20])
+                db.session.execute(text(
+                    'CREATE UNIQUE INDEX IF NOT EXISTS uq_result_student_exam_exam '
+                    "ON result (student_id, exam_id) WHERE exam_mode = 'exam'"))
+        except Exception:
+            _optional_failures.append('result.uq_result_student_exam_exam')
+            _log.warning('创建考试模式成绩唯一索引失败（下次启动重试）', exc_info=True)
+
+        # ── v27：答题行为记录（切屏计数 / 考试期再次登录，仅供参考）──
+        _add_cols('result', {
+            'monitor': 'TEXT',
+        })
+        _add_cols('exam_attempt', {
+            'monitor': 'TEXT',
+        })
 
         db.session.commit()
         # 全量迁移完成：仅全部可选迁移也成功时写版本标记（下次启动跳过）；

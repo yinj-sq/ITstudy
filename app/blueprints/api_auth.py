@@ -106,6 +106,11 @@ def auth_login():
                                   channel='api')
         except Exception:
             pass
+        try:
+            from app.services.exam_access import note_exam_relogin
+            note_exam_relogin(student.id)
+        except Exception:
+            pass
         return jsonify({
             'success': True,
             'data': {'student_id': student.id, 'name': student.name, 'class': student.student_class,
@@ -149,6 +154,11 @@ def auth_login():
             from app.services.account_tracking import start_account_session
             start_account_session('student', student.id, student.name,
                                   channel='api')
+        except Exception:
+            pass
+        try:
+            from app.services.exam_access import note_exam_relogin
+            note_exam_relogin(student.id)
         except Exception:
             pass
         return jsonify({

@@ -166,6 +166,13 @@
         {% elif r.grading_status == 'fully_graded' %}
         <span class="badge bg-success">已批改</span>
         {% endif %}
+        {% set mon = r.monitor_dict %}
+        {% if mon.get('switch_count') %}
+        <span class="badge bg-warning text-dark" title="作答期间切屏/离开页面次数（仅供参考，不自动扣分）">切屏 {{ mon.get('switch_count') }} 次</span>
+        {% endif %}
+        {% if mon.get('relogin_count') %}
+        <span class="badge bg-danger" title="考试期间该账号再次登录次数（仅供参考，不自动扣分）">再登录 {{ mon.get('relogin_count') }} 次</span>
+        {% endif %}
       </td>
       <td>
         <div class="btn-group btn-group-sm">
@@ -244,6 +251,10 @@
     <span class="text-muted">提交时间：{{ result.submit_time.strftime('%Y-%m-%d %H:%M') if result.submit_time else '-' }}</span>
     <br>
     <span>当前总分：<strong class="text-primary">{{ result.total_score }}</strong></span>
+    {% set mon = result.monitor_dict %}
+    {% if mon.get('switch_count') or mon.get('relogin_count') %}
+    <span class="badge bg-warning text-dark ms-2" title="作答行为记录，仅供参考，不自动扣分">切屏 {{ mon.get('switch_count', 0) }} 次 · 考试期再次登录 {{ mon.get('relogin_count', 0) }} 次</span>
+    {% endif %}
   </div>
   <div>
     {% if next_result %}

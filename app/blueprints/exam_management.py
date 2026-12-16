@@ -1,10 +1,14 @@
-from flask import Blueprint, request, render_template, redirect, url_for, flash, jsonify
+from flask import (Blueprint, abort, request, render_template, redirect,
+                   url_for, flash, jsonify, session)
 from flask import current_app
+from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from app.extensions import db
-from app.models import Exam
-from app.decorators import admin_login_required
+from app.models import Class, Exam, Result, Student
+from app.decorators import admin_login_required, teacher_edit_required
 from app.utils import get_subjects_cached, invalidate_exam_list_cache, json_body_or_empty
+from app.services import exam_access
+from app.services.resource_access import teacher_classes
 from app.services.scoring_service import has_active_attempt
 
 exam_mgmt_bp = Blueprint('exam_management', __name__, url_prefix='')
@@ -80,6 +84,163 @@ def admin_exams():
     return render_template('admin_exams.html', exams=pagination.items,
                            subjects=subjects, pagination=pagination,
                            exam_access_counts=access_counts)
+
+
+# ═══════════════════════════════════════════════════════════════
+#  按班发卷 / 收卷（所有试卷通用：考试与练习）
+# ═══════════════════════════════════════════════════════════════
+
+def _deliver_rows(exam, classes):
+    """按班收发状态行：学生数、已交人数、状态与可执行动作。"""
+    class_ids = [c.id for c in classes]
+    student_counts = dict(db.session.query(
+        Student.class_id, func.count(Student.id)
+    ).filter(Student.class_id.in_(class_ids)).group_by(
+        Student.class_id).all()) if class_ids else {}
+    submitted_counts = dict(db.session.query(
+        Student.class_id, func.count(func.distinct(Result.student_id))
+    ).join(Student, Student.id == Result.student_id).filter(
+        Result.exam_id == exam.id,
+        Student.class_id.in_(class_ids),
+    ).group_by(Student.class_id).all()) if class_ids else {}
+    access_by_class = exam_access.class_access_map(exam.id, class_ids)
+    practice = exam_access.is_practice(exam)
+    noun = '练习' if practice else '卷'
+    rows = []
+    for cls in classes:
+        access = access_by_class.get(cls.id)
+        released = bool(exam.is_enabled and not practice) or bool(
+            access and access.released_at)
+        collected = exam.is_collected or bool(access and access.collected_at)
+        if exam.is_collected:
+            status, badge = f'已收{noun}（管理员）', 'secondary'
+        elif collected:
+            status, badge = f'已收{noun}', 'warning'
+        elif exam.is_enabled and not practice:
+            status, badge = '已发卷（全局）', 'success'
+        elif released:
+            status, badge = f'已发{noun}', 'success'
+        else:
+            status, badge = f'未发{noun}', 'light'
+        rows.append({
+            'cls': cls,
+            'students': student_counts.get(cls.id, 0),
+            'submitted': submitted_counts.get(cls.id, 0),
+            'status': status,
+            'badge': badge,
+            'released': released,
+            'collected': collected,
+            'can_release': bool(exam.is_active and exam.is_visible
+                                and not exam.is_collected
+                                and not collected and not released),
+            'can_collect': bool(not exam.is_collected and not collected
+                                and released),
+        })
+    return rows
+
+
+def _safe_back_url(raw):
+    """仅接受站内相对路径作为返回地址，防开放重定向。"""
+    if isinstance(raw, str) and raw.startswith('/') and not raw.startswith('//'):
+        return raw
+    return ''
+
+
+@exam_mgmt_bp.route('/admin/exams/<int:exam_id>/deliver')
+@admin_login_required
+def admin_exam_deliver(exam_id):
+    """管理员：按班级发卷/收卷页面（全部班级）。"""
+    exam = db.get_or_404(Exam, exam_id)
+    classes = Class.query.order_by(Class.name).all()
+    rows = _deliver_rows(exam, classes)
+    return render_template(
+        'exam_deliver.html', exam=exam, rows=rows,
+        release_url='exam_management.admin_exam_release',
+        collect_url='exam_management.admin_exam_collect',
+        back_url=url_for('exam_management.admin_exams'),
+        scope_note='按班发卷/收卷只对所选班级生效，其他班级不受影响；'
+                   '页面中的全局开关仍对所有班级生效。')
+
+
+@exam_mgmt_bp.route('/admin/exams/<int:exam_id>/release', methods=['POST'])
+@admin_login_required
+def admin_exam_release(exam_id):
+    exam = db.get_or_404(Exam, exam_id)
+    class_id = request.form.get('class_id', type=int)
+    if not class_id or not db.session.get(Class, class_id):
+        flash('班级不存在', 'danger')
+        return redirect(url_for('exam_management.admin_exam_deliver',
+                                exam_id=exam_id))
+    ok, message = exam_access.release_class(exam, class_id, None)
+    flash(message, 'success' if ok else 'danger')
+    return redirect(url_for('exam_management.admin_exam_deliver',
+                            exam_id=exam_id))
+
+
+@exam_mgmt_bp.route('/admin/exams/<int:exam_id>/collect', methods=['POST'])
+@admin_login_required
+def admin_exam_collect(exam_id):
+    exam = db.get_or_404(Exam, exam_id)
+    class_id = request.form.get('class_id', type=int)
+    if not class_id or not db.session.get(Class, class_id):
+        flash('班级不存在', 'danger')
+        return redirect(url_for('exam_management.admin_exam_deliver',
+                                exam_id=exam_id))
+    ok, message = exam_access.collect_class(exam, class_id, None)
+    flash(message, 'success' if ok else 'danger')
+    return redirect(url_for('exam_management.admin_exam_deliver',
+                            exam_id=exam_id))
+
+
+@exam_mgmt_bp.route('/teacher/exams/<int:exam_id>/deliver')
+@teacher_edit_required
+def teacher_exam_deliver(exam_id):
+    """教师：按任教班级发卷/收卷页面（通用入口，不限信息科技题库）。"""
+    teacher_id = session.get('teacher_id')
+    exam = db.get_or_404(Exam, exam_id)
+    if not exam_access.teacher_can_manage_exam(teacher_id, exam):
+        abort(403)
+    classes = teacher_classes(teacher_id)
+    rows = _deliver_rows(exam, classes)
+    return render_template(
+        'exam_deliver.html', exam=exam, rows=rows,
+        release_url='exam_management.teacher_exam_release',
+        collect_url='exam_management.teacher_exam_collect',
+        back_url=_safe_back_url(request.args.get('back', '')),
+        scope_note='按任教班级发卷/收卷只对本班生效，不会改变管理员全局开关。')
+
+
+@exam_mgmt_bp.route('/teacher/exams/<int:exam_id>/release', methods=['POST'])
+@teacher_edit_required
+def teacher_exam_release(exam_id):
+    teacher_id = session.get('teacher_id')
+    exam = db.get_or_404(Exam, exam_id)
+    if not exam_access.teacher_can_manage_exam(teacher_id, exam):
+        abort(403)
+    class_id = request.form.get('class_id', type=int)
+    if not exam_access.teacher_class_allowed(teacher_id, class_id):
+        abort(403)
+    ok, message = exam_access.release_class(exam, class_id, teacher_id)
+    flash(message, 'success' if ok else 'danger')
+    return redirect(url_for('exam_management.teacher_exam_deliver',
+                            exam_id=exam_id))
+
+
+@exam_mgmt_bp.route('/teacher/exams/<int:exam_id>/collect', methods=['POST'])
+@teacher_edit_required
+def teacher_exam_collect(exam_id):
+    teacher_id = session.get('teacher_id')
+    exam = db.get_or_404(Exam, exam_id)
+    if not exam_access.teacher_can_manage_exam(teacher_id, exam):
+        abort(403)
+    class_id = request.form.get('class_id', type=int)
+    if not exam_access.teacher_class_allowed(teacher_id, class_id):
+        abort(403)
+    ok, message = exam_access.collect_class(exam, class_id, teacher_id)
+    flash(message, 'success' if ok else 'danger')
+    return redirect(url_for('exam_management.teacher_exam_deliver',
+                            exam_id=exam_id))
+
 
 
 @exam_mgmt_bp.route('/admin/exams/edit/<int:exam_id>', methods=['GET', 'POST'])
@@ -257,6 +418,22 @@ def toggle_exam_flag(exam_id):
         if flag == 'is_collected':
             from datetime import datetime
             exam.collected_at = datetime.now() if value else None
+        # 成绩公布：向已有成绩的学生发送站内通知（每人取最新一条成绩链接）
+        if flag == 'allow_view_results' and value:
+            try:
+                from app.services.notifications import add_notification
+                latest_result = {}
+                for sid, rid in db.session.query(
+                        Result.student_id, Result.id).filter(
+                            Result.exam_id == exam_id).all():
+                    if sid and (sid not in latest_result or rid > latest_result[sid]):
+                        latest_result[sid] = rid
+                for sid, rid in list(latest_result.items())[:500]:
+                    add_notification('student', sid, 'grade',
+                                     f'成绩已公布：{exam.name}',
+                                     '点击查看成绩详情。', f'/result/{rid}')
+            except Exception:
+                current_app.logger.debug('成绩公布通知写入失败', exc_info=True)
         db.session.commit()
         _invalidate_exam_list_cache()
         # 按班收卷状态缓存失效：纪元递增让旧 key 全部失效
@@ -507,3 +684,80 @@ def exam_compose_reorder(exam_id):
     db.session.commit()
     _invalidate_exam_list_cache()
     return jsonify({'success': True, 'data': _compose_payload(exam)})
+
+
+# ═══════════════════════════════════════════════════════════════
+#  试卷复制（复制元数据与题目顺序，不复制成绩）
+# ═══════════════════════════════════════════════════════════════
+
+_EXAM_COPY_FIELDS = (
+    'subject_id', 'exam_mode', 'duration', 'allow_view_results',
+    'paper_font', 'paper_font_size', 'paper_font_style', 'paper_header',
+    'paper_footer', 'paper_align', 'paper_title_font',
+    'paper_title_font_size', 'paper_title_font_style', 'paper_title_align',
+    'paper_show_answers', 'paper_show_analysis',
+)
+
+
+def _unique_copy_name(base):
+    base = (base or '试卷').strip()[:90] or '试卷'
+    candidate = f'{base} - 副本'
+    if not Exam.query.filter_by(name=candidate).first():
+        return candidate
+    for i in range(2, 500):
+        candidate = f'{base} - 副本{i}'
+        if not Exam.query.filter_by(name=candidate).first():
+            return candidate
+    import uuid as _uuid
+    return f'{base[:80]} - 副本{_uuid.uuid4().hex[:6]}'
+
+
+def _copy_exam(src, teacher_id=None):
+    """复制试卷：题目复用原题本体（不复制题目副本），新卷默认未启用/未收卷。"""
+    from app.models import (ExamQuestion, link_questions_to_exam_bulk,
+                            resequence_exam)
+    new_exam = Exam(name=_unique_copy_name(src.name), is_active=True,
+                    is_visible=True, is_enabled=False, is_collected=False,
+                    collected_at=None, teacher_id=teacher_id)
+    for field in _EXAM_COPY_FIELDS:
+        if hasattr(src, field):
+            setattr(new_exam, field, getattr(src, field))
+    db.session.add(new_exam)
+    db.session.flush()
+    qids = [row[0] for row in db.session.query(
+        ExamQuestion.question_id).filter_by(exam_id=src.id).order_by(
+            ExamQuestion.position, ExamQuestion.id).all()]
+    if qids:
+        link_questions_to_exam_bulk(qids, new_exam.id)
+        db.session.flush()
+        resequence_exam(new_exam.id)
+    db.session.commit()
+    _invalidate_exam_list_cache()
+    return new_exam
+
+
+@exam_mgmt_bp.route('/admin/exams/<int:exam_id>/copy', methods=['POST'])
+@admin_login_required
+def admin_exam_copy(exam_id):
+    """管理员复制试卷为新卷（不复制成绩/班级收发状态）。"""
+    exam = db.get_or_404(Exam, exam_id)
+    new_exam = _copy_exam(exam, teacher_id=None)
+    flash(f'已复制为新试卷「{new_exam.name}」（未启用，按需查看/发卷）', 'success')
+    return redirect(url_for('exam_management.admin_exams'))
+
+
+@exam_mgmt_bp.route('/teacher/exams/<int:exam_id>/copy', methods=['POST'])
+@teacher_edit_required
+def teacher_exam_copy(exam_id):
+    """教师复制可管理的试卷为新卷（本人创建或按学科共享）。"""
+    teacher_id = session.get('teacher_id')
+    exam = db.get_or_404(Exam, exam_id)
+    if not exam_access.teacher_can_manage_exam(teacher_id, exam):
+        abort(403)
+    new_exam = _copy_exam(exam, teacher_id=teacher_id)
+    flash(f'已复制为新试卷「{new_exam.name}」（未启用）', 'success')
+    back = request.form.get('back', '')
+    if isinstance(back, str) and back.startswith('/') and not back.startswith('//'):
+        return redirect(back)
+    return redirect(url_for('exam_management.teacher_exam_deliver',
+                            exam_id=new_exam.id))

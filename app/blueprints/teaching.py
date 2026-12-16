@@ -137,7 +137,20 @@ def start_class(res_id):
             status='active'
         )
         db.session.add(record)
+        # 开始上课同步激活该班课堂会话：end_class 会停用 ClassroomSession，
+        # 若这里只建 TeachingSession，学生仍因没有活跃课堂会话而无法登录
+        # （或被下课清理规则拦在门外）。与课堂大屏“设置当前班级”口径一致。
+        if class_id:
+            cs = ClassroomSession.query.filter_by(class_id=class_id).first()
+            if cs is None:
+                cs = ClassroomSession(class_id=class_id)
+                db.session.add(cs)
+            cs.is_active = True
+            cs.updated_at = datetime.now()
         db.session.commit()
+    if class_id:
+        invalidate_active_class_cache()
+        sse_bump('classroom')
     flash(f'已开始上课：{resource.title}', 'success')
     return redirect(url_for('resources.study', mode='classroom'))
 

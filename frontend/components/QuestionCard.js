@@ -229,6 +229,17 @@ const QuestionCard = {
         </div>
       </div>
 
+      <!-- ==================== 简答题 ==================== -->
+      <div v-else-if="questionType === '简答题'" class="space-y-3">
+        <div class="bg-blue-50 border border-blue-200 rounded-lg p-4">
+          <h4 class="text-sm font-semibold text-blue-800 mb-2 flex items-center">
+            <i class="fas fa-user mr-2"></i>你的答案
+          </h4>
+          <div class="text-gray-700 text-sm whitespace-pre-wrap">{{ userAnswer || '（未作答）' }}</div>
+        </div>
+        <p class="text-xs text-gray-500"><i class="fas fa-info-circle mr-1"></i>简答题由教师批改评分</p>
+      </div>
+
       <!-- ==================== 综合题 ==================== -->
       <div v-else-if="questionType === '综合题'" class="space-y-4">
         <!-- 背景说明 -->
@@ -368,6 +379,7 @@ const QuestionCard = {
       multiple: '多选题',
       judge: '判断题',
       fill: '填空题',
+      short_answer: '简答题',
       python_fill: 'Python填空题',
       comprehensive: '综合题'
     };
@@ -382,6 +394,8 @@ const QuestionCard = {
         '单选题': '单选题',
         '多选题': '多选题',
         '判断题': '判断题',
+        '填空题': '填空题',
+        '简答题': '简答题',
         'Python填空题': 'Python填空',
         '综合题': '综合题'
       };
@@ -393,6 +407,8 @@ const QuestionCard = {
         '单选题': 'bg-blue-100 text-blue-700',
         '多选题': 'bg-purple-100 text-purple-700',
         '判断题': 'bg-green-100 text-green-700',
+        '填空题': 'bg-orange-100 text-orange-700',
+        '简答题': 'bg-pink-100 text-pink-700',
         'Python填空题': 'bg-orange-100 text-orange-700',
         '综合题': 'bg-red-100 text-red-700'
       };
@@ -404,6 +420,8 @@ const QuestionCard = {
         '单选题': 'fas fa-dot-circle',
         '多选题': 'fas fa-check-square',
         '判断题': 'fas fa-toggle-on',
+        '填空题': 'fas fa-edit',
+        '简答题': 'fas fa-pen',
         'Python填空题': 'fab fa-python',
         '综合题': 'fas fa-layer-group'
       };

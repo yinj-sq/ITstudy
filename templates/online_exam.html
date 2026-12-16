@@ -65,6 +65,18 @@
         </div>
     </div>
 
+    {% if relogin_count %}
+    <div class="alert alert-warning py-2" role="status">
+        <i class="fas fa-user-shield me-2"></i>考试期间检测到本账号再次登录 {{ relogin_count }} 次，请只使用一台设备作答（此项将记录供教师参考）。
+    </div>
+    {% endif %}
+
+    <!-- 上次未提交的作答已从浏览器本地草稿恢复 -->
+    <div id="exam-draft-notice" class="alert alert-info py-2 d-none" role="status">
+        <i class="fas fa-history me-2"></i>已恢复上次未提交的作答
+        <span id="exam-draft-time" class="text-muted small ms-2"></span>
+    </div>
+
     <!-- 表单无 action（提交走 JS 拦截）：填空输入框按 Enter 会隐式提交到
          当前 GET-only URL → 405。拦截 Enter 防止误触（此前缺陷） -->
     <form id="exam-form" method="post" onkeydown="if(event.key==='Enter'&&event.target.tagName!=='TEXTAREA')event.preventDefault();">
@@ -906,17 +918,24 @@
         document.getElementById('confirmSubmit').disabled = true;
         document.getElementById('confirmSubmit').textContent = '提交中...';
         
+        // 携带行为监控数据（切屏次数/离开页面时长），服务端随成绩存档供教师参考
+        var payload = Object.assign({}, answers);
+        if (window.__examDraft && typeof window.__examDraft.snapshot === 'function') {
+            payload.__monitor__ = window.__examDraft.snapshot();
+        }
         // 发送答案到服务器
         fetch('/submit_exam/' + {{ exam.id }}, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
             },
-            body: JSON.stringify(answers)
+            body: JSON.stringify(payload)
         })
         .then(response => response.json())
         .then(data => {
             if (data.success) {
+                // 交卷成功：清除本地草稿并解除离开页面提醒
+                if (window.__examDraft) window.__examDraft.markSubmitted();
                 if (callback) {
                     callback(data.result_id);
                 } else {
@@ -1025,6 +1044,143 @@
                 .catch(function() { /* 网络错误忽略，下次重试 */ });
         }, 5000);
     }
+</script>
+
+<script>
+// 答卷本地草稿：作答变化即写入 localStorage（防刷新/断电/误关丢失），
+// 重新进入自动恢复；交卷成功后清除并解除 beforeunload 提醒。
+// 键包含学生 ID，避免机房同机换人登录时把上一人的答案恢复给下一人。
+(function () {
+    var examId = {{ exam.id|tojson }};
+    var studentId = {{ (student.id if student else 0)|tojson }};
+    var storageKey = 'itstudy_exam_draft:' + examId + ':' + studentId;
+    var form = document.getElementById('exam-form');
+    if (!form) return;
+    var saveTimer = null;
+    var submitted = false;
+
+    function collectDraft() {
+        var out = {};
+        var groups = {};
+        form.querySelectorAll('input[type="radio"]:checked').forEach(function (el) {
+            if (el.name) out[el.name] = el.value;
+        });
+        form.querySelectorAll('input[type="checkbox"]:checked').forEach(function (el) {
+            if (!el.name) return;
+            (groups[el.name] = groups[el.name] || []).push(el.value);
+        });
+        Object.keys(groups).forEach(function (name) {
+            out[name] = groups[name].slice().sort().join(',');
+        });
+        form.querySelectorAll('input[type="text"], textarea').forEach(function (el) {
+            if (el.name && el.value) out[el.name] = el.value;
+        });
+        return out;
+    }
+
+    function saveDraft() {
+        if (submitted) return;
+        try {
+            localStorage.setItem(storageKey, JSON.stringify({
+                answers: collectDraft(), savedAt: Date.now()
+            }));
+        } catch (e) { /* 隐私模式/配额满：静默降级为无草稿 */ }
+    }
+    function scheduleSave() {
+        if (saveTimer) clearTimeout(saveTimer);
+        saveTimer = setTimeout(saveDraft, 300);
+    }
+    function clearDraft() {
+        try { localStorage.removeItem(storageKey); } catch (e) {}
+    }
+
+    function restoreDraft() {
+        var raw = null;
+        try { raw = localStorage.getItem(storageKey); } catch (e) { return; }
+        if (!raw) return;
+        var draft = null;
+        try { draft = JSON.parse(raw); } catch (e) { clearDraft(); return; }
+        var answers = draft && draft.answers;
+        if (!answers || typeof answers !== 'object') return;
+        var restored = false;
+        form.querySelectorAll('input[type="radio"]').forEach(function (el) {
+            if (el.name && answers[el.name] !== undefined &&
+                    String(answers[el.name]) === el.value) {
+                el.checked = true;
+                restored = true;
+            }
+        });
+        form.querySelectorAll('input[type="checkbox"]').forEach(function (el) {
+            if (!el.name || answers[el.name] === undefined) return;
+            var picked = String(answers[el.name]).split(/[,|]/);
+            if (picked.indexOf(el.value) !== -1) {
+                el.checked = true;
+                restored = true;
+            }
+        });
+        form.querySelectorAll('input[type="text"], textarea').forEach(function (el) {
+            if (el.name && typeof answers[el.name] === 'string') {
+                el.value = answers[el.name];
+                restored = true;
+            }
+        });
+        if (restored) {
+            var notice = document.getElementById('exam-draft-notice');
+            var timeEl = document.getElementById('exam-draft-time');
+            if (notice) notice.classList.remove('d-none');
+            if (timeEl && draft.savedAt) {
+                try { timeEl.textContent = new Date(draft.savedAt).toLocaleString(); } catch (e) {}
+            }
+        }
+    }
+
+    form.addEventListener('change', scheduleSave);
+    form.addEventListener('input', scheduleSave);
+    restoreDraft();
+
+    // 考试行为监控（仅记录供教师参考，不阻断作答）：切屏/离开页面次数与时长
+    var monitor = { switchCount: 0, awayMs: 0, awayStart: 0, lastMark: 0 };
+    function noteAway() {
+        if (submitted) return;
+        var now = Date.now();
+        if (now - monitor.lastMark < 800) return;  // blur 与 visibilitychange 连续触发去重
+        monitor.lastMark = now;
+        monitor.switchCount += 1;
+        if (!monitor.awayStart) monitor.awayStart = now;
+    }
+    function endAway() {
+        if (monitor.awayStart) {
+            monitor.awayMs += Date.now() - monitor.awayStart;
+            monitor.awayStart = 0;
+        }
+    }
+    document.addEventListener('visibilitychange', function () {
+        if (document.hidden) noteAway(); else endAway();
+    });
+    window.addEventListener('blur', noteAway);
+    window.addEventListener('focus', endAway);
+
+    window.addEventListener('beforeunload', function (e) {
+        if (submitted || examEndLocked) return;
+        e.preventDefault();
+        e.returnValue = '';
+    });
+
+    window.__examDraft = {
+        markSubmitted: function () {
+            submitted = true;
+            if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+            clearDraft();
+        },
+        snapshot: function () {
+            endAway();
+            return {
+                switch_count: monitor.switchCount,
+                away_seconds: Math.round(monitor.awayMs / 1000)
+            };
+        }
+    };
+})();
 </script>
 
 {% if has_builtin_questions %}

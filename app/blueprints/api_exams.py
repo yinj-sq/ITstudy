@@ -284,6 +284,9 @@ def get_exam(exam_id):
             'exam_mode': getattr(exam, 'exam_mode', 'exam'),
             'exam_start_time': exam_start_time,
             'exam_ended': exam_ended,
+            # 考试期再次登录次数（教师参考信号）：考试页据此显示温和提醒
+            'relogin_count': (exam_access.attempt_relogin_count(attempt)
+                              if attempt and not exam_ended else 0),
             'create_time': exam.create_time.strftime('%Y-%m-%d %H:%M:%S') if exam.create_time else None,
             'questions': questions_data
         },

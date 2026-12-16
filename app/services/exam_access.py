@@ -6,13 +6,14 @@
 - is_collected=True：所有班级已收卷
 - 教师按班操作只写 ``exam_class_access``，不影响其他班级。
 """
-from datetime import datetime
+from datetime import datetime, timedelta
+import json
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from app.extensions import cache, db
-from app.models import Exam, ExamClassAccess, Student
+from app.models import Exam, ExamAttempt, ExamClassAccess, Student
 from app.services.resource_access import teacher_class_ids, teacher_subject_ids
 
 
@@ -126,6 +127,99 @@ def effective_collected_at(exam, class_id, access=None):
 def exam_available(exam, class_id):
     return bool(exam and exam.is_active and exam.is_visible
                 and effective_released(exam, class_id))
+
+
+def student_has_live_attempt(student_id):
+    """学生当前是否有未交卷且未超时的考试/练习（开考记录仍在）。
+
+    考试/练习提交成功后 ExamAttempt 即被删除；考试超时按 attempt_is_stale
+    口径（时长+宽限）判为残留。AI 助手据此在作答期间拒绝服务。
+    """
+    if not student_id:
+        return False
+    from app.services.scoring_service import attempt_is_stale
+    rows = db.session.query(ExamAttempt, Exam).join(
+        Exam, Exam.id == ExamAttempt.exam_id
+    ).filter(ExamAttempt.student_id == student_id).all()
+    return any(not attempt_is_stale(exam, attempt) for attempt, exam in rows)
+
+
+def student_exam_session_exempt(student_id, submit_grace_seconds=900):
+    """下课/切班清理学生会话时，对在考与刚交卷学生的豁免判定。
+
+    存在未交卷且未超时的开考记录 → 保留会话（否则下课瞬间正在答题的
+    学生被踢出，答卷与提交全部丢失）；交卷后 15 分钟内同样保留，保证
+    刚交卷的学生能看到结果页。超时残留开考记录不算（避免永久豁免）。
+    """
+    if not student_id:
+        return False
+    if student_has_live_attempt(student_id):
+        return True
+    cutoff = datetime.now() - timedelta(seconds=submit_grace_seconds)
+    from app.models import Result
+    return db.session.query(Result.id).filter(
+        Result.student_id == student_id,
+        Result.submit_time >= cutoff).first() is not None
+
+
+def attempt_relogin_count(attempt):
+    """开考记录中累计的“考试期间再次登录”次数。"""
+    if not attempt or not getattr(attempt, 'monitor', None):
+        return 0
+    try:
+        data = json.loads(attempt.monitor)
+    except Exception:
+        return 0
+    if not isinstance(data, dict):
+        return 0
+    try:
+        return max(0, int(data.get('relogin_count') or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
+def note_exam_relogin(student_id):
+    """学生登录时若存在进行中的考试/练习，记录一次“考试期间再次登录”。
+
+    仅供教师参考的辅助信号（不阻断登录、不自动扣分）。返回受影响的
+    开考记录数；异常由调用方静默。
+    """
+    if not student_id:
+        return 0
+    from app.services.scoring_service import attempt_is_stale
+    rows = db.session.query(ExamAttempt, Exam).join(
+        Exam, Exam.id == ExamAttempt.exam_id
+    ).filter(ExamAttempt.student_id == student_id).all()
+    count = 0
+    try:
+        from app.utils import get_client_ip
+        ip = (get_client_ip() or '')[:64]
+    except Exception:
+        ip = ''
+    for attempt, exam in rows:
+        if attempt_is_stale(exam, attempt):
+            continue
+        try:
+            data = json.loads(attempt.monitor or '{}')
+        except Exception:
+            data = {}
+        if not isinstance(data, dict):
+            data = {}
+        try:
+            data['relogin_count'] = int(data.get('relogin_count') or 0) + 1
+        except (TypeError, ValueError):
+            data['relogin_count'] = 1
+        ips = data.get('relogin_ips')
+        if not isinstance(ips, list):
+            ips = []
+        if ip and ip not in ips and len(ips) < 10:
+            ips.append(ip)
+        data['relogin_ips'] = ips
+        attempt.monitor = json.dumps(data, ensure_ascii=False)
+        count += 1
+    if count:
+        db.session.commit()
+    return count
 
 
 def exam_states_for_exams(exams, class_id):
@@ -247,6 +341,18 @@ def release_class(exam, class_id, teacher_id):
         return False, f'发放{noun}失败，请重试'
     bump_collected_epoch(exam.id)
     _invalidate_lists()
+    # 按班发放通知：告知该班学生有新试卷/练习（失败不影响发放结果）
+    try:
+        from app.services.notifications import notify_many
+        student_ids = [row[0] for row in db.session.query(Student.id).filter(
+            Student.class_id == class_id).all()]
+        if student_ids:
+            notify_many('student', student_ids, 'exam',
+                        f'新{noun}：{exam.name}',
+                        '老师已将新内容发到本班，点击前往查看。', '/exam')
+            db.session.commit()
+    except Exception:
+        db.session.rollback()
     return True, f'已发{noun}到本班'
 
 
