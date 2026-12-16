@@ -91,7 +91,7 @@ def _setup(app, sfx):
         ])
 
         exam = Exam(name=f'__kp_exam_{sfx}', exam_mode='exam',
-                    is_active=True, is_visible=True, is_enabled=True,
+                    is_active=True, is_visible=True, is_enabled=True, is_collected=True,
                     duration=60, allow_view_results=True)
         hidden = Exam(name=f'__kp_hidden_{sfx}', exam_mode='exam',
                       is_active=True, is_visible=True, is_enabled=True,
@@ -128,7 +128,7 @@ def _setup(app, sfx):
         db.session.add(Result(
             student_id=stu.id, exam_id=exam.id, exam_mode='exam',
             answers='{}', scores=json.dumps(scores), total_score=14,
-            grading_status='pending_review', manual_scores=json.dumps(manual),
+            grading_status='auto_graded', manual_scores=json.dumps(manual),
             submit_time=datetime.now()))
         db.session.add(Result(
             student_id=stu.id, exam_id=hidden.id, exam_mode='exam',

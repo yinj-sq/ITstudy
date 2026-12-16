@@ -224,7 +224,7 @@
         {% if is_teacher and session.get('teacher_mode') != 'readonly' %}
         <button class="tm-btn primary" id="flowSaveBtn" disabled><i class="bi bi-save"></i> 保存到课件</button>
         {% endif %}
-        <select id="flowOpenList" class="mm-select" disabled aria-label="输入项"><option value="">从课件打开…</option></select>
+        <select id="flowOpenList" class="mm-select" disabled aria-label="从课件打开流程图"><option value="">从课件打开…</option></select>
         <button class="tb-btn" data-close="flowModal" title="关闭"><i class="bi bi-x-lg"></i></button>
       </div>
     </div>
@@ -242,7 +242,7 @@
         {% if is_teacher and session.get('teacher_mode') != 'readonly' %}
         <button class="tm-btn primary" id="mindmapSaveBtn" disabled><i class="bi bi-save"></i> 保存到课件</button>
         {% endif %}
-        <select id="mindmapOpenList" class="mm-select" disabled aria-label="输入项"><option value="">从课件打开…</option></select>
+        <select id="mindmapOpenList" class="mm-select" disabled aria-label="从课件打开思维导图"><option value="">从课件打开…</option></select>
         <button class="tb-btn" data-close="mindmapModal" title="关闭"><i class="bi bi-x-lg"></i></button>
       </div>
     </div>
@@ -259,7 +259,7 @@
       <button class="tb-btn" id="toolNameClose" title="关闭"><i class="bi bi-x-lg"></i></button>
     </div>
     <p class="tool-name-hint" id="toolNameHint">名称仅支持中文、字母、数字、- 和 _</p>
-    <input id="toolNameInput" class="tool-name-input" maxlength="60" autocomplete="off" aria-label="输入项">
+    <input id="toolNameInput" class="tool-name-input" maxlength="60" autocomplete="off" aria-label="节点名称">
     <div class="tool-name-actions">
       <button class="tm-btn" id="toolNameCancel">取消</button>
       <button class="tm-btn primary" id="toolNameOk">保存</button>

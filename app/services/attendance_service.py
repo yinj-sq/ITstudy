@@ -257,18 +257,33 @@ def mark_attendance(record_date, class_id, student_id, status, note='',
 
 
 def period_marks_overview(record_date, class_id, period_name):
-    """按节次考勤名单与统计：未标注学生默认未签到。"""
-    from app.models import AttendancePeriodMark, Student
+    """按节次考勤名单与统计：未标注学生默认未签到；当天已批准的请假
+    （日考勤 leave）在未单独标注节次时按请假展示。"""
+    from app.models import AttendancePeriodMark, AttendanceRecord, Student
     students = Student.query.filter_by(class_id=class_id).order_by(
         Student.student_number, Student.name).all()
     marks = {m.student_id: m for m in AttendancePeriodMark.query.filter_by(
         record_date=record_date, class_id=class_id,
         period_name=period_name).all()}
+    leave_ids = {sid for (sid,) in db.session.query(
+        AttendanceRecord.student_id).filter(
+        AttendanceRecord.record_date == record_date,
+        AttendanceRecord.class_id == class_id,
+        AttendanceRecord.student_id.in_([s.id for s in students] or [0]),
+        AttendanceRecord.status == 'leave').all()}
     counts = {key: 0 for key in STATUS_LABELS}
     rows = []
     for s in students:
         mark = marks.get(s.id)
-        status = mark.status if mark and mark.status in STATUS_LABELS else 'offline'
+        if mark and mark.status in STATUS_LABELS:
+            status = mark.status
+            note = mark.note or ''
+        elif s.id in leave_ids:
+            status = 'leave'
+            note = '请假审批通过'
+        else:
+            status = 'offline'
+            note = ''
         counts[status] += 1
         rows.append({
             'student_id': s.id,
@@ -276,7 +291,7 @@ def period_marks_overview(record_date, class_id, period_name):
             'name': s.name,
             'status': status,
             'status_label': STATUS_LABELS[status],
-            'note': (mark.note or '') if mark else '',
+            'note': note,
             'marked_by': (mark.marked_by or '') if mark else '',
             'marked_at': mark.marked_at.strftime('%Y-%m-%d %H:%M:%S')
             if mark and mark.marked_at else '',
@@ -286,38 +301,26 @@ def period_marks_overview(record_date, class_id, period_name):
 
 
 def period_summary(record_date, class_id):
-    """按节次统计：返回各节次状态计数（未标注计入未签到）。"""
-    from sqlalchemy import func
-    from app.models import AttendancePeriodMark, Schedule, Student
-    total = Student.query.filter_by(class_id=class_id).count()
-    grouped = db.session.query(
-        AttendancePeriodMark.period_name, AttendancePeriodMark.status,
-        func.count(AttendancePeriodMark.id)).filter(
-        AttendancePeriodMark.record_date == record_date,
-        AttendancePeriodMark.class_id == class_id).group_by(
-        AttendancePeriodMark.period_name,
-        AttendancePeriodMark.status).all()
-    by_period = {}
-    for period_name, status, count in grouped:
-        entry = by_period.setdefault(period_name, {
-            'period_name': period_name, 'total': total,
-            **{key: 0 for key in STATUS_LABELS}})
-        if status in STATUS_LABELS:
-            entry[status] += count
-    for entry in by_period.values():
-        marked = sum(entry[key] for key in STATUS_LABELS if key != 'offline')
-        explicit_offline = entry['offline']
-        entry['offline'] = explicit_offline + max(
-            0, total - marked - explicit_offline)
+    """按节次统计：未标注计入未签到，当天已批准请假计入请假。"""
+    from app.models import AttendancePeriodMark, Schedule
     names = [row[0] for row in db.session.query(Schedule.period_name).filter_by(
         is_active=True).order_by(Schedule.sort_order, Schedule.id).all()]
+    marked_names = [row[0] for row in db.session.query(
+        AttendancePeriodMark.period_name).filter_by(
+        record_date=record_date, class_id=class_id).distinct().all()]
     ordered = []
-    for name in names:
-        if name in by_period:
-            ordered.append(by_period.pop(name))
-    for name in sorted(by_period):
-        ordered.append(by_period[name])
-    return ordered
+    for name in names + sorted(n for n in marked_names if n not in names):
+        if name not in ordered:
+            ordered.append(name)
+    if not ordered:
+        return []
+    out = []
+    for name in ordered:
+        _rows, stats = period_marks_overview(record_date, class_id, name)
+        entry = {'period_name': name, 'total': stats['total']}
+        entry.update({key: stats[key] for key in STATUS_LABELS})
+        out.append(entry)
+    return out
 
 
 def mark_period_attendance(record_date, class_id, student_id, period_name,
@@ -355,9 +358,21 @@ def apply_approved_leave(leave, reviewer=''):
     note = f'请假审批通过（{type_label}）'
     if leave.reason:
         note += f'：{leave.reason}'
-    return mark_attendance(
+    rec = mark_attendance(
         leave.leave_date, leave.class_id, leave.student_id, 'leave',
         note=note, marked_by=reviewer)
+    # 同步该生当天已存在的节次标注为请假（未标注节次由 overview 回退日考勤展示）
+    from app.models import AttendancePeriodMark
+    AttendancePeriodMark.query.filter_by(
+        record_date=leave.leave_date, class_id=leave.class_id,
+        student_id=leave.student_id).update(
+        {AttendancePeriodMark.status: 'leave',
+         AttendancePeriodMark.note: note[:200],
+         AttendancePeriodMark.marked_by: (reviewer or '')[:80] or None,
+         AttendancePeriodMark.marked_at: datetime.now()},
+        synchronize_session=False)
+    db.session.commit()
+    return rec
 
 
 def export_history(record_date, class_id, class_name):

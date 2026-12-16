@@ -25,7 +25,7 @@
         <div class="card-body pb-2">
           <div class="row g-2 mb-2">
             <div class="col-md-4">
-              <select id="fType" class="form-select form-select-sm" aria-label="输入项">
+              <select id="fType" class="form-select form-select-sm" aria-label="题型筛选">
                 <option value="">全部题型</option>
                 <option value="single">单选题</option>
                 <option value="multiple">多选题</option>
@@ -189,11 +189,12 @@ function renderPaper(data){
       var upDis = (i === 0 || prevT !== q.question_type) ? 'disabled' : '';
       var downDis = (i === data.questions.length-1 || nextT !== q.question_type) ? 'disabled' : '';
       html +=
-        '<button class="btn btn-sm btn-outline-secondary py-0" data-action="up" ' +
-        'onclick="move(' + q.id + ',' + (i-1) + ')" ' + upDis + '>↑</button>' +
-        '<button class="btn btn-sm btn-outline-secondary py-0" data-action="down" ' +
-        'onclick="move(' + q.id + ',' + (i+1) + ')" ' + downDis + '>↓</button>' +
-        '<button class="btn btn-sm btn-outline-danger py-0" data-action="remove" onclick="removeQ(' + q.id + ')">×</button>';
+        '<button type="button" class="btn btn-sm btn-outline-secondary py-0" data-action="up" ' +
+        'data-qid="' + q.id + '" data-target="' + (i-1) + '" aria-label="上移题目 ' + seq + '" ' + upDis + '>↑</button>' +
+        '<button type="button" class="btn btn-sm btn-outline-secondary py-0" data-action="down" ' +
+        'data-qid="' + q.id + '" data-target="' + (i+1) + '" aria-label="下移题目 ' + seq + '" ' + downDis + '>↓</button>' +
+        '<button type="button" class="btn btn-sm btn-outline-danger py-0" data-action="remove" ' +
+        'data-qid="' + q.id + '" aria-label="移除题目 ' + seq + '">×</button>';
     }
     html += '</span></div>';
   });
@@ -229,6 +230,22 @@ function composePost(action, payload, okMsg){
     }
     if(j.data) renderPaper(j.data);
   }).catch(function(){alert('网络错误');});
+}
+
+/* 试卷题目操作（事件委托，兼容严格 CSP 禁止内联 onclick） */
+var paperBodyEl = document.getElementById('paperBody');
+if (paperBodyEl) {
+  paperBodyEl.addEventListener('click', function (e) {
+    var btn = e.target.closest ? e.target.closest('button[data-action]') : null;
+    if (!btn || btn.disabled) return;
+    var qid = parseInt(btn.getAttribute('data-qid'), 10);
+    var action = btn.getAttribute('data-action');
+    if (action === 'up' || action === 'down') {
+      move(qid, parseInt(btn.getAttribute('data-target'), 10));
+    } else if (action === 'remove') {
+      removeQ(qid);
+    }
+  });
 }
 
 /* 初始加载 */

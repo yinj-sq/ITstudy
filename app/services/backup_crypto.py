@@ -44,6 +44,8 @@ def encrypt_file(src_path, dst_path, password):
 
 def decrypt_file(src_path, dst_path, password):
     """流式解密并校验认证标签；口令错误/文件损坏抛异常且不残留输出。"""
+    if os.path.abspath(src_path) == os.path.abspath(dst_path):
+        raise ValueError('输出路径不能与输入加密文件相同')
     with open(src_path, 'rb') as fin:
         if fin.read(len(MAGIC)) != MAGIC:
             raise ValueError('不是 ITstudy 加密备份文件（文件头不匹配）')

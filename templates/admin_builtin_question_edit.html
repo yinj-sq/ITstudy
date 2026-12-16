@@ -41,19 +41,19 @@
         </div>
         <div class="col-md-5">
           <label class="form-label">来源标注</label>
-          <input type="text" class="form-control" value="{{ question.source_label or '' }}" disabled aria-label="输入项">
+          <input type="text" class="form-control" value="{{ question.source_label or '' }}" disabled aria-label="来源标注">
         </div>
       </div>
 
       <div class="mb-3">
         <label class="form-label">题干 HTML</label>
-        <textarea name="stem_html" class="form-control" rows="10" aria-label="输入项 stem_html">{{ question.stem_html or '' }}</textarea>
+        <textarea name="stem_html" class="form-control" rows="10" aria-label="题干HTML">{{ question.stem_html or '' }}</textarea>
         <div class="form-text">用于卷面展示，可保留表格、图片与公式；不熟悉 HTML 时只改下方纯文本也可。</div>
       </div>
 
       <div class="mb-3">
         <label class="form-label">题干纯文本</label>
-        <textarea name="stem_text" class="form-control" rows="3" aria-label="输入项 stem_text">{{ question.stem_text or '' }}</textarea>
+        <textarea name="stem_text" class="form-control" rows="3" aria-label="题干纯文本">{{ question.stem_text or '' }}</textarea>
       </div>
 
       <div class="mb-3">
@@ -68,7 +68,7 @@
           <div class="input-group mb-2 option-row">
             <span class="input-group-text option-label">{{ opt.label }}</span>
             <textarea class="form-control" name="option_content" rows="2"
-                      placeholder="选项内容（支持 HTML / KaTeX）" aria-label="选项内容（支持 HTML / KaTeX）">{{ opt.content }}</textarea>
+                      placeholder="选项内容（支持 HTML / KaTeX）" aria-label="选项">{{ opt.content }}</textarea>
             <div class="input-group-text">
               <input class="form-check-input mt-0" type="checkbox"
                      name="option_correct" value="{{ opt.label }}"
@@ -85,12 +85,12 @@
 
       <div class="mb-3">
         <label class="form-label">答案</label>
-        <textarea name="answer_text" class="form-control" rows="3" aria-label="输入项 answer_text">{{ question.answer_text or '' }}</textarea>
+        <textarea name="answer_text" class="form-control" rows="3" aria-label="答案">{{ question.answer_text or '' }}</textarea>
       </div>
 
       <div class="mb-3">
         <label class="form-label">解析</label>
-        <textarea name="solution_text" class="form-control" rows="8" aria-label="输入项 solution_text">{{ question.solution_text or '' }}</textarea>
+        <textarea name="solution_text" class="form-control" rows="8" aria-label="解析">{{ question.solution_text or '' }}</textarea>
       </div>
     </div>
     <div class="card-footer bg-white d-flex gap-2">

@@ -87,7 +87,12 @@ def _parse_question_form():
     titles = request.form.getlist('q_title')
     options_raw = request.form.getlist('q_options')
     rows_raw = request.form.getlist('q_rows')
-    required_flags = set(request.form.getlist('q_required'))
+    ids_raw = request.form.getlist('q_id')
+    required_flags = request.form.getlist('q_required')
+    # 新表单按题提交 '0'/'1'（可区分同题型多题）；旧格式/测试按题型值提交，兼容处理
+    use_index_flags = bool(required_flags) and all(
+        v in ('0', '1') for v in required_flags)
+    legacy_required = set(required_flags)
     questions = []
     for idx, q_type in enumerate(types):
         title = (titles[idx] if idx < len(titles) else '').strip()
@@ -106,12 +111,19 @@ def _parse_question_form():
                 return None, f'「{title}」矩阵题至少需要 2 个列选项'
             if not rows:
                 return None, f'「{title}」矩阵题至少需要 1 个行标题'
+        raw_id = ids_raw[idx] if idx < len(ids_raw) else ''
+        q_id = int(raw_id) if str(raw_id).isdigit() else None
+        if use_index_flags:
+            required = idx < len(required_flags) and required_flags[idx] == '1'
+        else:
+            required = q_type in legacy_required
         questions.append({
             'q_type': q_type,
             'title': title,
             'options': json.dumps(opts, ensure_ascii=False),
             'row_titles': json.dumps(rows, ensure_ascii=False) if rows else None,
-            'required': q_type in required_flags,
+            'required': required,
+            '_id': q_id,
         })
     if not questions:
         return None, '至少需要一道题目'
@@ -125,6 +137,12 @@ def _parse_survey_time(value):
         return datetime.strptime(value, '%Y-%m-%dT%H:%M')
     except ValueError:
         return None
+
+
+def _day_start(value=None):
+    """匿名问卷时间只保留到日期（00:00），避免与回执时间戳关联去匿名。"""
+    base = value or datetime.now()
+    return datetime.combine(base.date(), datetime.min.time())
 
 
 def _student_name(answer):
@@ -299,6 +317,7 @@ def survey_new(res_id):
         db.session.add(survey)
         db.session.flush()
         for order, q in enumerate(questions):
+            q.pop('_id', None)
             db.session.add(SurveyQuestion(survey_id=survey.id,
                                           sort_order=order, **q))
         db.session.commit()
@@ -342,22 +361,64 @@ def survey_edit(sid):
             and request.form.get('status') or 'draft'
         survey.start_time = _parse_survey_time(request.form.get('start_time'))
         survey.end_time = _parse_survey_time(request.form.get('end_time'))
+        existing_qs = {q.id: q for q in survey.questions}
+        has_answers = SurveyAnswer.query.filter_by(
+            survey_id=survey.id).first() is not None
+        if 'q_id' not in request.form:
+            # 旧版/测试表单未提交 q_id：按顺序复用已有题目 id，避免改标题丢答卷
+            ordered_existing = sorted(
+                existing_qs.values(), key=lambda q: (q.sort_order or 0, q.id))
+            for idx, q in enumerate(questions):
+                if q.get('_id') is None and idx < len(ordered_existing):
+                    q['_id'] = ordered_existing[idx].id
+        for q in questions:
+            qid = q.get('_id')
+            if qid is not None and qid not in existing_qs:
+                flash('题目数据无效，请刷新后重试', 'danger')
+                return redirect(request.url)
+        if has_answers:
+            submitted_ids = {q.get('_id') for q in questions if q.get('_id')}
+            if (len(questions) != len(existing_qs)
+                    or submitted_ids != set(existing_qs)):
+                flash('已有答卷后不能新增或删除题目；可修改题干、选项与必答设置', 'danger')
+                return redirect(request.url)
+            for q in questions:
+                old_q = existing_qs.get(q.get('_id'))
+                if old_q and old_q.q_type != q['q_type']:
+                    flash('已有答卷后不能修改题型', 'danger')
+                    return redirect(request.url)
         if survey.is_anonymous and not was_anonymous:
-            # 切换为匿名：历史答卷中的学生 id 立即脱钩，只保留参与回执以防重复
+            # 切换为匿名：历史答卷中的学生 id 立即脱钩，时间仅保留日期，
+            # 只保留参与回执以防重复
             for ans in SurveyAnswer.query.filter_by(survey_id=survey.id).all():
                 if not ans.student_id:
                     continue
+                day_at = _day_start(ans.submitted_at)
+                ans.submitted_at = day_at
                 if not SurveyReceipt.query.filter_by(
                         survey_id=survey.id, student_id=ans.student_id).first():
                     db.session.add(SurveyReceipt(
                         survey_id=survey.id, student_id=ans.student_id,
-                        submitted_at=ans.submitted_at))
+                        submitted_at=day_at))
                 ans.student_id = None
-        SurveyQuestion.query.filter_by(survey_id=survey.id).delete(
-            synchronize_session=False)
+        keep_ids = set()
         for order, q in enumerate(questions):
-            db.session.add(SurveyQuestion(survey_id=survey.id,
-                                          sort_order=order, **q))
+            qid = q.pop('_id', None)
+            if qid and qid in existing_qs:
+                obj = existing_qs[qid]
+                obj.q_type = q['q_type']
+                obj.title = q['title']
+                obj.options = q['options']
+                obj.row_titles = q['row_titles']
+                obj.required = q['required']
+                obj.sort_order = order
+                keep_ids.add(qid)
+            else:
+                db.session.add(SurveyQuestion(survey_id=survey.id,
+                                              sort_order=order, **q))
+        for qid, obj in existing_qs.items():
+            if qid not in keep_ids:
+                db.session.delete(obj)
         _sync_survey_lesson_tree(survey.resource, survey.id,
                                  old_title=old_title, new_title=title)
         db.session.commit()
@@ -481,8 +542,9 @@ def survey_results_csv(sid):
             data = json.loads(a.answers or '{}')
         except ValueError:
             data = {}
-        row = [a.submitted_at.strftime('%Y-%m-%d %H:%M')
-               if a.submitted_at else '']
+        row = [a.submitted_at.strftime(
+            '%Y-%m-%d' if survey.is_anonymous else '%Y-%m-%d %H:%M')
+            if a.submitted_at else '']
         if not survey.is_anonymous:
             row.append(excel_safe(_student_name(a)))
         for q in questions:
@@ -520,18 +582,19 @@ def student_survey(sid):
     student_id = session.get('student_id')
     receipt = None
     submitted_at = None
+    receipt = SurveyReceipt.query.filter_by(
+        survey_id=sid, student_id=student_id).first() if student_id else None
     if survey.is_anonymous:
         # 真匿名：答卷表不存 student_id，个人只通过参与回执判断是否已提交
         answer = None
-        if student_id:
-            receipt = SurveyReceipt.query.filter_by(
-                survey_id=sid, student_id=student_id).first()
-            submitted_at = receipt.submitted_at if receipt else None
+        submitted_at = receipt.submitted_at if receipt else None
     else:
         answer = SurveyAnswer.query.filter_by(survey_id=sid,
                                               student_id=student_id).first() \
             if student_id else None
-        submitted_at = answer.submitted_at if answer else None
+        # 匿名切回实名后仍保留回执：已匿名提交过的学生不得再次提交
+        submitted_at = (answer.submitted_at if answer else
+                        (receipt.submitted_at if receipt else None))
     already_submitted = bool(answer or submitted_at)
     is_teacher_view = bool(session.get('is_admin') or session.get('is_teacher'))
     if survey.status == 'draft' and not is_teacher_view:
@@ -590,11 +653,14 @@ def student_survey(sid):
         # 唯一约束兜底（并发双击提交）
         try:
             if survey.is_anonymous:
+                day_at = _day_start(datetime.now())
                 db.session.add(SurveyReceipt(survey_id=sid,
-                                             student_id=student_id))
+                                             student_id=student_id,
+                                             submitted_at=day_at))
                 db.session.flush()
                 db.session.add(SurveyAnswer(
                     survey_id=sid, student_id=None,
+                    submitted_at=day_at,
                     answers=json.dumps(values, ensure_ascii=False)))
             else:
                 db.session.add(SurveyAnswer(

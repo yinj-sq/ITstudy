@@ -38,11 +38,11 @@
         {% if work and work.evaluation %}onsubmit="return confirm('重新提交后作品会变为待评价，教师可重新评分；原评价会保留供参考。确定提交吗？');"{% endif %}>
         <div class="mb-3">
           <label class="form-label">作品说明</label>
-          <textarea name="text_content" class="form-control" rows="4" aria-label="输入项 text_content">{{ work.text_content if work else '' }}</textarea>
+          <textarea name="text_content" class="form-control" rows="4" aria-label="作品说明">{{ work.text_content if work else '' }}</textarea>
         </div>
         <div class="mb-3">
           <label class="form-label">作品文件</label>
-          <input type="file" name="work_file" class="form-control" aria-label="输入项 work_file">
+          <input type="file" name="work_file" class="form-control" aria-label="作品文件">
           {% if work and work.original_filename %}
           <small class="text-muted">当前文件：{{ work.original_filename }}</small>
           {% endif %}

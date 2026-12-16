@@ -23,22 +23,22 @@
         <div class="mb-3">
           <label class="form-label">问卷标题 <span class="text-danger">*</span></label>
           <input type="text" name="title" class="form-control" maxlength="200" required
-                 value="{{ survey.title if survey else '' }}" placeholder="例如：本课学习体验小调查" aria-label="例如：本课学习体验小调查">
+                 value="{{ survey.title if survey else '' }}" placeholder="例如：本课学习体验小调查" aria-label="问卷标题">
         </div>
         <div class="mb-3">
           <label class="form-label">问卷说明</label>
-          <textarea name="description" class="form-control" rows="2" placeholder="告诉学生这份问卷的目的" aria-label="告诉学生这份问卷的目的">{{ survey.description if survey else '' }}</textarea>
+          <textarea name="description" class="form-control" rows="2" placeholder="告诉学生这份问卷的目的" aria-label="问卷说明">{{ survey.description if survey else '' }}</textarea>
         </div>
         <div class="row g-3 mb-3">
           <div class="col-md-6">
             <label class="form-label">开始时间（可空=立即开始）</label>
             <input type="datetime-local" name="start_time" class="form-control"
-                   value="{{ survey.start_time.strftime('%Y-%m-%dT%H:%M') if survey and survey.start_time else '' }}" aria-label="输入项 start_time">
+                   value="{{ survey.start_time.strftime('%Y-%m-%dT%H:%M') if survey and survey.start_time else '' }}" aria-label="开始时间（可空=立即开始）">
           </div>
           <div class="col-md-6">
             <label class="form-label">截止时间（可空=不限）</label>
             <input type="datetime-local" name="end_time" class="form-control"
-                   value="{{ survey.end_time.strftime('%Y-%m-%dT%H:%M') if survey and survey.end_time else '' }}" aria-label="输入项 end_time">
+                   value="{{ survey.end_time.strftime('%Y-%m-%dT%H:%M') if survey and survey.end_time else '' }}" aria-label="截止时间（可空=不限）">
           </div>
         </div>
         <div class="form-check form-check-inline mb-0">
@@ -53,29 +53,32 @@
       {% if survey %}
       {% for q in questions %}
       <div class="sq-card" data-index="{{ loop.index0 }}">
+        <input type="hidden" name="q_id" value="{{ q.id }}">
         <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
           <span class="badge bg-primary rounded-pill sq-index">第 {{ loop.index }} 题</span>
-          <select class="form-select form-select-sm sq-type-select" name="q_type" onchange="syncCard(this)" aria-label="输入项 q_type">
+          <select class="form-select form-select-sm sq-type-select" name="q_type" onchange="syncCard(this)" aria-label="题型">
             {% for t in q_types %}
             <option value="{{ t }}" {% if q.q_type == t %}selected{% endif %}>{{ q_type_names[t] }}</option>
             {% endfor %}
           </select>
+          <input type="hidden" name="q_required" class="sq-required-value" value="{{ '1' if q.required else '0' }}">
           <label class="form-check form-check-inline small ms-1 mb-0">
-            <input class="form-check-input" type="checkbox" name="q_required" value="{{ q.q_type }}"
-                   {% if q.required %}checked{% endif %} data-sync="required"> 必答
+            <input class="form-check-input" type="checkbox"
+                   {% if q.required %}checked{% endif %} data-sync="required"
+                   onchange="syncRequired(this)"> 必答
           </label>
           <button type="button" class="btn btn-sm btn-outline-danger rounded-pill ms-auto" onclick="removeCard(this)"><i class="fas fa-trash me-1"></i>删除本题</button>
         </div>
         <input type="text" name="q_title" class="form-control mb-2" maxlength="500" required
-               value="{{ q.title }}" placeholder="题目标题，例如：你觉得本节课的难度如何？" aria-label="题目标题，例如：你觉得本节课的难度如何？">
+               value="{{ q.title }}" placeholder="题目标题，例如：你觉得本节课的难度如何？" aria-label="题目标题">
         <div class="row g-2">
           <div class="col-md-7 sq-options-box" data-kind="choice">
             <label class="form-label small text-muted mb-1">选项（每行一个）</label>
-            <textarea name="q_options" class="form-control" rows="4" placeholder="选项A&#10;选项B" aria-label="选项A&#10;选项B">{{ q.options_text }}</textarea>
+            <textarea name="q_options" class="form-control" rows="4" placeholder="选项A&#10;选项B" aria-label="选项（每行一个）">{{ q.options_text }}</textarea>
           </div>
           <div class="col-md-5 sq-rows-box" data-kind="matrix">
             <label class="form-label small text-muted mb-1">行标题（每行一个，如：教师讲解、实验操作）</label>
-            <textarea name="q_rows" class="form-control" rows="4" placeholder="行1&#10;行2" aria-label="行1&#10;行2">{{ q.rows_text }}</textarea>
+            <textarea name="q_rows" class="form-control" rows="4" placeholder="行1&#10;行2" aria-label="行标题（每行一个，如：教师讲解、实验操作）">{{ q.rows_text }}</textarea>
           </div>
         </div>
       </div>
@@ -117,14 +120,16 @@
       return '<option value="' + t + '"' + (q.q_type === t ? ' selected' : '') + '>' + typeNames[t] + '</option>';
     }).join('');
     return '<div class="sq-card" data-index="' + counter + '">' +
+      '<input type="hidden" name="q_id" value="">' +
+      '<input type="hidden" name="q_required" class="sq-required-value" value="' + (q.required ? '1' : '0') + '">' +
       '<div class="d-flex flex-wrap gap-2 align-items-center mb-2">' +
       '<span class="badge bg-primary rounded-pill">新题目</span>' +
-      '<select class="form-select form-select-sm sq-type-select" name="q_type" onchange="syncCard(this)">' + optionsHtml + '</select>' +
+      '<select class="form-select form-select-sm sq-type-select" name="q_type" onchange="syncCard(this)" aria-label="题型">' + optionsHtml + '</select>' +
       '<label class="form-check form-check-inline small ms-1 mb-0">' +
-      '<input class="form-check-input" type="checkbox" name="q_required" value="' + q.q_type + '" data-sync="required"' + (q.required ? ' checked' : '') + '> 必答</label>' +
+      '<input class="form-check-input" type="checkbox" data-sync="required" onchange="syncRequired(this)"' + (q.required ? ' checked' : '') + '> 必答</label>' +
       '<button type="button" class="btn btn-sm btn-outline-danger rounded-pill ms-auto" onclick="removeCard(this)"><i class="fas fa-trash me-1"></i>删除本题</button>' +
       '</div>' +
-      '<input type="text" name="q_title" class="form-control mb-2" maxlength="500" required placeholder="题目标题，例如：你觉得本节课的难度如何？">' +
+      '<input type="text" name="q_title" class="form-control mb-2" maxlength="500" required placeholder="题目标题，例如：你觉得本节课的难度如何？" aria-label="题目标题">' +
       '<div class="row g-2">' +
       '<div class="col-md-7 sq-options-box" data-kind="choice">' +
       '<label class="form-label small text-muted mb-1">选项（每行一个）</label>' +
@@ -156,9 +161,7 @@
     } else {
       choice.querySelector('textarea').placeholder = '选项A\n选项B';
     }
-    // 必答勾选的 value 跟随题型（服务端按 q_type 对齐）
-    var req = card.querySelector('[data-sync="required"]');
-    if (req) req.value = type;
+    // 必答状态保存在同卡片隐藏字段 q_required（0/1），与题型解耦
     // 评分题固定列提示
     var label = choice.querySelector('label');
     if (label) {
@@ -166,6 +169,12 @@
     }
     // 文本题不需要选项，隐藏并清空
     if (isPlain) choice.style.display = 'none';
+  };
+
+  window.syncRequired = function (cb) {
+    var card = cb.closest('.sq-card');
+    var hid = card ? card.querySelector('.sq-required-value') : null;
+    if (hid) hid.value = cb.checked ? '1' : '0';
   };
 
   window.removeCard = function (btn) {

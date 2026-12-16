@@ -215,13 +215,24 @@
       'transform:translateX(120%)', 'transition:transform 0.3s ease',
       'pointer-events:auto'
     ].join(';');
-    toast.innerHTML = '<i class="fas ' + icon + '" style="color:' + color + ';font-size:18px"></i>' +
-      '<span style="flex:1"></span>' +
-      '<i class="fas fa-times" style="cursor:pointer;color:#999"></i>';
-    toast.querySelector('span').textContent = message;
-    toast.querySelector('.fa-times').onclick = function () {
+    // 用 DOM API 构造（不用 innerHTML 拼内联 style：严格 CSP 会拦截 style 属性）
+    var iconEl = document.createElement('i');
+    iconEl.className = 'fas ' + icon;
+    iconEl.style.color = color;
+    iconEl.style.fontSize = '18px';
+    var msgEl = document.createElement('span');
+    msgEl.style.flex = '1';
+    msgEl.textContent = message;
+    var closeEl = document.createElement('i');
+    closeEl.className = 'fas fa-times';
+    closeEl.style.cursor = 'pointer';
+    closeEl.style.color = '#999';
+    closeEl.onclick = function () {
       document.body.removeChild(toast);
     };
+    toast.appendChild(iconEl);
+    toast.appendChild(msgEl);
+    toast.appendChild(closeEl);
     document.body.appendChild(toast);
     setTimeout(function () { toast.style.transform = 'translateX(0)'; }, 10);
     setTimeout(function () {

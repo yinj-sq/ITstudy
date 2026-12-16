@@ -7,7 +7,7 @@
   才可用；只能管理自己创建的试卷；试卷由复制副本组成（Question 表
   is_builtin=True / gaokao_source_id 去重复用），判分/考试走既有链路。
 """
-from flask import (Blueprint, abort, flash, jsonify, redirect,
+from flask import (Blueprint, abort, current_app, flash, jsonify, redirect,
                    render_template, request, session, url_for)
 import re
 
@@ -330,17 +330,29 @@ def teacher_builtin_bank_delete_exam(exam_id):
     if lock:
         flash(lock, 'danger')
         return redirect(url_for('builtin_bank.teacher_builtin_bank'))
-    ExamClassAccess.query.filter_by(exam_id=exam_id).delete(
-        synchronize_session=False)
-    ExamQuestion.query.filter_by(exam_id=exam_id).delete(
-        synchronize_session=False)
-    from app.models import AnswerBehavior as _AnswerBehavior
-    _AnswerBehavior.query.filter_by(exam_id=exam_id).delete(
-        synchronize_session=False)
-    db.session.delete(exam)
-    db.session.commit()
-    flash('试卷已删除', 'success')
-    return redirect(url_for('builtin_bank.teacher_builtin_bank'))
+    try:
+        from sqlalchemy import text as _sql_text
+        from app.models import AnswerBehavior as _AnswerBehavior
+        from app.models import ExamAttempt as _ExamAttempt
+        ExamClassAccess.query.filter_by(exam_id=exam_id).delete(
+            synchronize_session=False)
+        _ExamAttempt.query.filter_by(exam_id=exam_id).delete(
+            synchronize_session=False)
+        _AnswerBehavior.query.filter_by(exam_id=exam_id).delete(
+            synchronize_session=False)
+        ExamQuestion.query.filter_by(exam_id=exam_id).delete(
+            synchronize_session=False)
+        # 题目本体保留在题库：仅解除来源卷溯源引用，避免 FK 阻止删卷
+        db.session.execute(
+            _sql_text('UPDATE question SET exam_id = NULL WHERE exam_id = :e'),
+            {'e': exam_id})
+        db.session.delete(exam)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        current_app.logger.error('删除教师试卷失败: exam_id=%s', exam_id, exc_info=True)
+        flash('试卷删除失败，请稍后重试', 'danger')
+        return redirect(url_for('builtin_bank.teacher_builtin_bank'))
 
 
 @builtin_bank_bp.route('/teacher/builtin-bank/exams/<int:exam_id>/compose',

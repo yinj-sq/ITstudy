@@ -43,7 +43,7 @@
     <div class="d-flex justify-content-end align-items-center gap-2 mb-2" style="font-size:0.9rem;">
       <span style="color:#88aaff;">当前大屏班级</span>
       <select class="form-select form-select-sm" style="width:auto;min-width:160px;"
-              onchange="location.href='{{ url_for('classroom.admin_classroom') }}?class_id='+this.value" aria-label="输入项">
+              onchange="location.href='{{ url_for('classroom.admin_classroom') }}?class_id='+this.value" aria-label="选择上课班级">
         {% for s in sessions %}
         <option value="{{ s.class_id }}" {% if selected_class_id == s.class_id %}selected{% endif %}>
           {{ s.active_class.name if s.active_class else ('班级 ' ~ s.class_id) }}
@@ -180,6 +180,7 @@
             <li><hr class="dropdown-divider"></li>
             <li><h6 class="dropdown-header"><i class="fas fa-edit me-1"></i>考试与练习</h6></li>
             <li><a class="dropdown-item" href="/admin/exams"><i class="fas fa-file-alt me-2"></i>试卷管理</a></li>
+            <li><a class="dropdown-item" href="/admin/exams/auto_compose"><i class="fas fa-wand-magic-sparkles me-2"></i>自动组卷</a></li>
             <li><a class="dropdown-item" href="/admin/questions"><i class="fas fa-database me-2"></i>题库管理</a></li>
             <li><a class="dropdown-item" href="/admin/builtin-bank"><i class="fas fa-graduation-cap me-2"></i>高考数学</a></li>
             <li><a class="dropdown-item" href="/admin/it-bank"><i class="fas fa-microchip me-2"></i>信息科技题库</a></li>
@@ -272,7 +273,7 @@
                 <div class="modal-body">
                     <div class="mb-3">
                         <label class="form-label">当前上课班级</label>
-                        <select class="form-select bg-dark text-white" name="active_class_id" aria-label="输入项 active_class_id">
+                        <select class="form-select bg-dark text-white" name="active_class_id" aria-label="当前上课班级">
                             <option value="">-- 未设置 --</option>
                             {% for c in classes %}
                             <option value="{{ c.id }}" {% if setting.active_class_id == c.id %}selected{% endif %}>{{ c.name }}</option>
@@ -281,7 +282,7 @@
                     </div>
                     <div class="mb-3">
                         <label class="form-label">当前节次（留空则自动检测）</label>
-                        <select class="form-select bg-dark text-white" name="current_schedule_id" aria-label="输入项 current_schedule_id">
+                        <select class="form-select bg-dark text-white" name="current_schedule_id" aria-label="当前节次（留空则自动检测）">
                             <option value="">-- 自动检测 --</option>
                             {% for s in schedules %}
                             <option value="{{ s.id }}" {% if setting.current_schedule_id == s.id %}selected{% endif %}>{{ s.period_name }} ({{ s.start_time }}-{{ s.end_time }})</option>
@@ -292,7 +293,7 @@
                         <label class="form-label">座位号偏移量</label>
                         <input type="number" class="form-control bg-dark text-white" name="seat_offset"
                                value="{{ setting.seat_offset or 0 }}"
-                               placeholder="IP末段减去的固定值" aria-label="IP末段减去的固定值">
+                               placeholder="IP末段减去的固定值" aria-label="座位号偏移量">
                         <small class="text-muted">座位号 = IP地址最后一组数字 - 偏移量</small>
                     </div>
                     {% if session.get('is_admin') %}
@@ -321,7 +322,7 @@
                     <div class="mb-3">
                         <label class="form-label">大屏展示消息</label>
                         <input type="text" class="form-control bg-dark text-white" name="display_message"
-                               value="{{ setting.display_message or '' }}" placeholder="例如：请同学们保持安静" aria-label="例如：请同学们保持安静">
+                               value="{{ setting.display_message or '' }}" placeholder="例如：请同学们保持安静" aria-label="大屏展示消息">
                     </div>
                 </div>
                 <div class="modal-footer border-secondary">

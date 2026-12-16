@@ -193,9 +193,7 @@ def grade_student(exam_id, result_id):
     student = db.session.get(Student, result.student_id)
     manual_scores = json.loads(result.manual_scores) if result.manual_scores else {}
 
-    if not manual_scores:
-        flash('该学生没有需要批改的开放式试题', 'warning')
-        return redirect(url_for('grading.grading_students', exam_id=exam_id))
+    # 无开放式试题时仍渲染详情页：可查看全部题目答题行为参考
 
     # 获取开放式试题详情（仅查询 manual_scores 中引用的题目）
     sub_keys = [k for k in manual_scores.keys() if k.startswith('sub_')]
@@ -264,6 +262,20 @@ def grade_student(exam_id, result_id):
     prev_result = all_pending[current_idx - 1] if current_idx > 0 else None
     next_result = all_pending[current_idx + 1] if current_idx < len(all_pending) - 1 else None
 
+    # 答题行为采集（耗时/修改次数/信心）：按题聚合供教师学情参考（不自动扣分）
+    from app.models import AnswerBehavior
+    behavior_rows = []
+    for b, q in db.session.query(AnswerBehavior, Question).outerjoin(
+            Question, Question.id == AnswerBehavior.question_id).filter(
+            AnswerBehavior.student_id == result.student_id,
+            AnswerBehavior.exam_id == exam_id).order_by(
+            AnswerBehavior.question_id).all():
+        behavior_rows.append({
+            'content': (q.content if q else '（题目已删除）')[:80],
+            'elapsed_seconds': round((b.elapsed_ms or 0) / 1000),
+            'modify_count': b.modify_count or 0,
+            'confidence': b.confidence,
+        })
     return render_template('admin_grading.html',
                            mode='grade',
                            exam=exam,
@@ -271,6 +283,7 @@ def grade_student(exam_id, result_id):
                            student=student,
                            manual_scores=manual_scores,
                            questions_detail=questions_detail,
+                           behavior_rows=behavior_rows,
                            prev_result=prev_result,
                            next_result=next_result,
                            current_idx=current_idx,

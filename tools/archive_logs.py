@@ -61,21 +61,34 @@ def main():
 
         backup_dir = os.path.join(BASE_DIR, 'backups', 'logs')
         os.makedirs(backup_dir, exist_ok=True)
+        # 文件名带时间戳避免同日重复归档互相覆盖；先写临时文件再原子替换，
+        # 导入未完成前不会出现截断/半截归档文件
         backup_file = os.path.join(
-            backup_dir, f'log_archive_{cutoff.strftime("%Y%m%d")}.jsonl')
-
+            backup_dir,
+            f'log_archive_{cutoff.strftime("%Y%m%d")}_{datetime.now().strftime("%H%M%S_%f")}.jsonl')
+        tmp_file = backup_file + '.tmp'
         exported = 0
-        with open(backup_file, 'w', encoding='utf-8') as f:
-            for row in rows:
-                f.write(json.dumps({
-                    'id': row.id,
-                    'user_id': row.user_id,
-                    'user_type': row.user_type,
-                    'action': row.action,
-                    'detail': row.detail,
-                    'time': row.time.strftime('%Y-%m-%d %H:%M:%S') if row.time else None,
-                }, ensure_ascii=False) + '\n')
-                exported += 1
+        try:
+            with open(tmp_file, 'w', encoding='utf-8') as f:
+                for row in rows:
+                    f.write(json.dumps({
+                        'id': row.id,
+                        'user_id': row.user_id,
+                        'user_type': row.user_type,
+                        'action': row.action,
+                        'detail': row.detail,
+                        'time': row.time.strftime('%Y-%m-%d %H:%M:%S') if row.time else None,
+                    }, ensure_ascii=False) + '\n')
+                    exported += 1
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp_file, backup_file)
+        except Exception:
+            try:
+                os.remove(tmp_file)
+            except OSError:
+                pass
+            raise
 
         print(f'已导出 {exported} 条到 {backup_file}')
 

@@ -43,7 +43,7 @@ def _setup_student(app, sfx, grade='高一', with_wrong=True):
         stu.set_password('pass123456')
         db.session.add(stu)
         exam = Exam(name=f'__ap_exam_{sfx}', exam_mode='exam',
-                    is_active=True, is_visible=True, is_enabled=True,
+                    is_active=True, is_visible=True, is_enabled=True, is_collected=True,
                     duration=60, allow_view_results=True)
         db.session.add(exam)
         db.session.flush()

@@ -2,6 +2,7 @@
 """可选定时备份：pg_dump 全库转储 + 可选上传文件 + 可选 AES-256-GCM 加密。
 
 供 CLI（tools/scheduled_backup.py）与测试调用；不依赖 Flask 请求上下文。
+include_uploads=True 打包 static/uploads、homework、submissions、question_img 四个目录。
 生成文件名：itstudy_backup_<YYYYmmdd_HHMMSS>.zip(.enc)
 """
 import datetime
@@ -18,6 +19,7 @@ _LOG_DIRS = (
     'static/submissions',
     'static/question_img',
 )
+_UPLOAD_DIRS = _LOG_DIRS
 
 
 class BackupError(RuntimeError):
@@ -59,6 +61,16 @@ def run_pg_dump(dump_path, db_config, pg_dump_path=None, timeout=600):
     return dump_path
 
 
+def _unique_target(backup_dir, stamp, suffix):
+    """同一秒内多次备份也不覆盖已有文件。"""
+    target = os.path.join(backup_dir, f'{_ZIP_PREFIX}{stamp}{suffix}')
+    n = 1
+    while os.path.exists(target):
+        target = os.path.join(backup_dir, f'{_ZIP_PREFIX}{stamp}_{n}{suffix}')
+        n += 1
+    return target
+
+
 def create_backup(backup_dir, *, include_uploads=False, encrypt_password='',
                   keep_days=0, db_config=None, pg_dump_path=None,
                   base_dir=None, now=None):
@@ -66,15 +78,21 @@ def create_backup(backup_dir, *, include_uploads=False, encrypt_password='',
     base_dir = base_dir or os.path.dirname(os.path.dirname(os.path.dirname(
         os.path.abspath(__file__))))
     db_config = db_config or _default_db_config()
+    password = (encrypt_password or '').strip()
+    # 先校验口令：避免跑完 pg_dump/写好明文 zip 后才因口令过短失败并残留明文备份
+    if password and len(password) < 8:
+        raise BackupError('备份加密口令至少 8 位')
     os.makedirs(backup_dir, exist_ok=True)
     now = now or datetime.datetime.now()
     stamp = now.strftime('%Y%m%d_%H%M%S')
-    work = tempfile.mkdtemp(prefix='itstudy_sched_backup_')
+    # 临时目录放在备份目录内（同文件系统）：成功后原子 os.replace 到最终文件名；
+    # 任何失败都由 finally 清理，不会在 backup_dir 留下明文 zip / 半截 .enc
+    work = tempfile.mkdtemp(prefix='.itstudy_backup_work_', dir=backup_dir)
     try:
         dump_path = os.path.join(work, 'backup.sql')
         run_pg_dump(dump_path, db_config, pg_dump_path=pg_dump_path)
-        zip_path = os.path.join(backup_dir, f'{_ZIP_PREFIX}{stamp}.zip')
-        with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED,
+        zip_local = os.path.join(work, 'backup.zip')
+        with zipfile.ZipFile(zip_local, 'w', zipfile.ZIP_DEFLATED,
                              allowZip64=True) as zf:
             zf.write(dump_path, 'backup.sql')
             info = [
@@ -84,22 +102,25 @@ def create_backup(backup_dir, *, include_uploads=False, encrypt_password='',
                 f'Include uploads: {"yes" if include_uploads else "no"}',
             ]
             if include_uploads:
-                uploads_root = os.path.join(base_dir, 'static', 'uploads')
-                if os.path.isdir(uploads_root):
-                    for root, _dirs, files in os.walk(uploads_root):
+                for rel_dir in _UPLOAD_DIRS:
+                    folder_name = rel_dir.split('/', 1)[1]
+                    folder_root = os.path.join(base_dir, *rel_dir.split('/'))
+                    if not os.path.isdir(folder_root):
+                        continue
+                    for root, _dirs, files in os.walk(folder_root):
                         for name in files:
                             full = os.path.join(root, name)
-                            rel = os.path.relpath(full, uploads_root)
+                            rel = os.path.relpath(full, folder_root)
                             try:
-                                zf.write(full, os.path.join('uploads', rel))
+                                zf.write(full, os.path.join(folder_name, rel))
                             except OSError:
                                 continue
-                info.append('Uploads directory: static/uploads')
+                info.append('Included directories: ' + ', '.join(_UPLOAD_DIRS))
             listing = []
             for rel_dir in _LOG_DIRS:
-                if rel_dir == 'static/uploads' and include_uploads:
+                if include_uploads:
                     continue
-                dp = os.path.join(base_dir, rel_dir)
+                dp = os.path.join(base_dir, *rel_dir.split('/'))
                 if os.path.isdir(dp):
                     for root, _dirs, files in os.walk(dp):
                         for name in files:
@@ -107,22 +128,18 @@ def create_backup(backup_dir, *, include_uploads=False, encrypt_password='',
                                 os.path.join(root, name), base_dir).replace('\\', '/'))
             info.append('File listing:\n' + '\n'.join(sorted(listing)))
             zf.writestr('backup_info.txt', '\n'.join(info) + '\n')
-        final_path = zip_path
-        password = (encrypt_password or '').strip()
         if password:
-            if len(password) < 8:
-                raise BackupError('备份加密口令至少 8 位')
             from app.services.backup_crypto import encrypt_file
-            enc_path = zip_path + '.enc'
-            encrypt_file(zip_path, enc_path, password)
-            try:
-                os.remove(zip_path)
-            except OSError:
-                pass
-            final_path = enc_path
+            enc_local = os.path.join(work, 'backup.zip.enc')
+            encrypt_file(zip_local, enc_local, password)
+            src_local, suffix = enc_local, '.zip.enc'
+        else:
+            src_local, suffix = zip_local, '.zip'
+        target = _unique_target(backup_dir, stamp, suffix)
+        os.replace(src_local, target)
         if keep_days and keep_days > 0:
             cleanup_old_backups(backup_dir, keep_days, now=now)
-        return final_path
+        return target
     finally:
         shutil.rmtree(work, ignore_errors=True)
 

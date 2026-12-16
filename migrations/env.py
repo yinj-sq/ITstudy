@@ -11,7 +11,9 @@ config = context.config
 
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.
-fileConfig(config.config_file_name)
+# 不关闭应用已有 logger：create_app 先配置了滚动文件 handler，fileConfig 默认
+# disable_existing_loggers=True 会让 app/werkzeug logger 失效、logs/app.log 断写
+fileConfig(config.config_file_name, disable_existing_loggers=False)
 logger = logging.getLogger('alembic.env')
 
 

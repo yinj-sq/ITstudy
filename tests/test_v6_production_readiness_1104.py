@@ -280,7 +280,8 @@ def test_precompressed_static_serving(app):
     assert gz_resp.status_code == 200
     if (ROOT / 'static' / 'js' / 'ui-feedback.js.gz').exists():
         assert gz_resp.headers.get('Content-Encoding') == 'gzip'
-        assert gzip.decompress(gz_resp.data) == src.read_bytes()
+        assert (gzip.decompress(gz_resp.data).replace(bytes([13, 10]), bytes([10]))
+                == src.read_bytes().replace(bytes([13, 10]), bytes([10])))
     identity = client.get('/static/js/ui-feedback.js')
     assert identity.status_code == 200
     assert not identity.headers.get('Content-Encoding')

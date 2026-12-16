@@ -70,6 +70,9 @@ class app_ctx:
             i = self.ids
             AnswerBehavior.query.filter_by(exam_id=i.get('exam')).delete(
                 synchronize_session=False)
+            from app.models import ExamAttempt
+            ExamAttempt.query.filter_by(exam_id=i.get('exam')).delete(
+                synchronize_session=False)
             QuestionAnalysisReview.query.filter_by(
                 question_id=i.get('q')).delete(synchronize_session=False)
             QuestionBasketItem.query.filter_by(question_id=i.get('q')).delete(
@@ -138,6 +141,19 @@ def test_answer_behavior_api_upsert_and_validation(app):
         ids = {'cls': cls.id, 'student': stu.id, 'exam': exam.id, 'q': q.id}
     try:
         stu_client = _client(app, student_id=ids['student'], is_student=True)
+        # 未开考（无开考记录）不得预写行为数据
+        pre = stu_client.post(
+            f'/api/exam/{ids["exam"]}/answer-behavior',
+            json={'items': [{'question_id': ids['q'], 'elapsed_ms': 999}]},
+            headers={'X-CSRFToken': CSRF})
+        assert pre.status_code == 403
+        with app.app_context():
+            from datetime import datetime
+            from app.models import ExamAttempt
+            db.session.add(ExamAttempt(
+                student_id=ids['student'], exam_id=ids['exam'],
+                start_time=datetime.now()))
+            db.session.commit()
         resp = stu_client.post(
             f'/api/exam/{ids["exam"]}/answer-behavior',
             json={'items': [
@@ -163,6 +179,18 @@ def test_answer_behavior_api_upsert_and_validation(app):
             assert row.elapsed_ms == 1200
             assert row.modify_count == 5
             assert row.confidence == 2
+        # 清空信心（传 null/空）应清除旧值；Infinity 不导致 500
+        resp = stu_client.post(
+            f'/api/exam/{ids["exam"]}/answer-behavior',
+            json={'question_id': ids['q'], 'elapsed_ms': 'Infinity',
+                  'confidence': ''},
+            headers={'X-CSRFToken': CSRF})
+        assert resp.status_code == 200
+        with app.app_context():
+            row = AnswerBehavior.query.filter_by(
+                student_id=ids['student'], exam_id=ids['exam'],
+                question_id=ids['q']).one()
+            assert row.confidence is None and row.elapsed_ms == 1200
         bad = stu_client.post(f'/api/exam/{ids["exam"]}/answer-behavior',
                               json={'items': 'x'},
                               headers={'X-CSRFToken': CSRF})

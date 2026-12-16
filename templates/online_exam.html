@@ -91,6 +91,7 @@
             <i class="fas fa-heading me-2"></i>{{ type_names.get(question.question_type, question.question_type) }}
         </div>
         {% endif %}
+        {% set q_no = loop.index %}
         <div class="card mb-4 question" data-question-id="{{ question.id }}" data-question-type="{{ question.question_type }}">
             <div class="card-header d-flex justify-content-between align-items-start">
                 <span class="fw-bold">{{ loop.index }}. </span>
@@ -283,7 +284,7 @@
                 {% elif question.question_type == 'fill' %}
                 <!-- 填空题 -->
                 <div class="form-group">
-                    <input type="text" class="form-control" name="{{ question.id }}" placeholder="请输入答案" aria-label="请输入答案">
+                    <input type="text" class="form-control" name="{{ question.id }}" placeholder="请输入答案" aria-label="第{{ q_no }}题填空答案（多个空用 | 分隔）">
                     <div class="form-text mt-1">
                         <strong>填空题答案格式说明：</strong><br>
                         1. 多个空位：按题目中空位顺序填写，使用|分隔，如：答案1|答案2|答案3<br>
@@ -296,7 +297,7 @@
                 {% elif question.question_type == 'short_answer' %}
                 <!-- 简答题 -->
                 <div class="form-group">
-                    <textarea class="form-control" name="{{ question.id }}" rows="5" placeholder="请在此作答..." aria-label="请在此作答..."></textarea>
+                    <textarea class="form-control" name="{{ question.id }}" rows="5" placeholder="请在此作答..." aria-label="第{{ q_no }}题简答作答"></textarea>
                 </div>
 
                 {% elif question.question_type == 'python_fill' %}
@@ -335,7 +336,7 @@
                             </button>
                             <input type="file" id="python-upload-{{ question.id }}" 
                                    class="d-none" accept=".py" 
-                                   onchange="uploadPythonAnswer({{ question.id }}, this.files[0])" aria-label="输入项">
+                                   onchange="uploadPythonAnswer({{ question.id }}, this.files[0])" aria-label="上传 Python 答案文件">
                         </div>
                     </div>
                 </div>
@@ -470,7 +471,7 @@
                         {% elif sub_q.question_type == 'fill' %}
                         <!-- 填空小题 -->
                         <div class="form-group">
-                            <input type="text" class="form-control" name="sub_{{ sub_q.id }}" placeholder="请输入答案" aria-label="请输入答案">
+                            <input type="text" class="form-control" name="sub_{{ sub_q.id }}" placeholder="请输入答案" aria-label="第{{ q_no }}题第{{ loop.index }}小题填空答案（多个空用 | 分隔）">
                             <div class="form-text mt-1">
                                 <strong>填空题答案格式说明：</strong><br>
                                 1. 多个空位：按题目中空位顺序填写，使用|分隔，如：答案1|答案2|答案3<br>
@@ -483,7 +484,7 @@
                         {% elif sub_q.question_type == 'short_answer' %}
                         <!-- 简答小题 -->
                         <div class="form-group">
-                            <textarea class="form-control" name="sub_{{ sub_q.id }}" rows="5" placeholder="请在此作答..." aria-label="请在此作答..."></textarea>
+                            <textarea class="form-control" name="sub_{{ sub_q.id }}" rows="5" placeholder="请在此作答..." aria-label="第{{ q_no }}题第{{ loop.index }}小题简答作答"></textarea>
                         </div>
                         {% endif %}
                     </div>
@@ -1202,11 +1203,10 @@
                     scheduleBehaviorSend();
                 }
             });
-            qEl.addEventListener('input', function () {
-                behavior[qid].modifyCount += 1;
-                scheduleBehaviorSend();
-            });
-            qEl.addEventListener('change', function () {
+            // 仅监听 input（radio/checkbox/textarea 均触发）避免 input+change 双计；
+            // 信心下拉位于 .behavior-wrap，不计入答案修改次数
+            qEl.addEventListener('input', function (e) {
+                if (e.target && e.target.closest && e.target.closest('.behavior-wrap')) return;
                 behavior[qid].modifyCount += 1;
                 scheduleBehaviorSend();
             });

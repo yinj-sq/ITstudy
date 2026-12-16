@@ -25,27 +25,27 @@
         <input type="hidden" name="next" value="{{ request.full_path }}">
         <div class="col-6 col-md-2">
           <label class="form-label small mb-1" for="kpEwmaAlpha">EWMA alpha</label>
-          <input type="number" step="0.01" min="0.05" max="0.95" class="form-control form-control-sm" id="kpEwmaAlpha" name="ewma_alpha" value="{{ '%.2f'|format(params.ewma_alpha) }}" aria-label="输入项 ewma_alpha">
+          <input type="number" step="0.01" min="0.05" max="0.95" class="form-control form-control-sm" id="kpEwmaAlpha" name="ewma_alpha" value="{{ '%.2f'|format(params.ewma_alpha) }}" >
         </div>
         <div class="col-6 col-md-2">
           <label class="form-label small mb-1" for="kpBktInit">BKT 初始 L0</label>
-          <input type="number" step="0.01" min="0.01" max="0.99" class="form-control form-control-sm" id="kpBktInit" name="p_init" value="{{ '%.2f'|format(params.p_init) }}" aria-label="输入项 p_init">
+          <input type="number" step="0.01" min="0.01" max="0.99" class="form-control form-control-sm" id="kpBktInit" name="p_init" value="{{ '%.2f'|format(params.p_init) }}" >
         </div>
         <div class="col-6 col-md-2">
           <label class="form-label small mb-1" for="kpBktLearn">BKT 学习率 T</label>
-          <input type="number" step="0.01" min="0.01" max="0.99" class="form-control form-control-sm" id="kpBktLearn" name="p_learn" value="{{ '%.2f'|format(params.p_learn) }}" aria-label="输入项 p_learn">
+          <input type="number" step="0.01" min="0.01" max="0.99" class="form-control form-control-sm" id="kpBktLearn" name="p_learn" value="{{ '%.2f'|format(params.p_learn) }}" >
         </div>
         <div class="col-6 col-md-2">
           <label class="form-label small mb-1" for="kpBktSlip">BKT 失误率 S</label>
-          <input type="number" step="0.01" min="0.01" max="0.49" class="form-control form-control-sm" id="kpBktSlip" name="p_slip" value="{{ '%.2f'|format(params.p_slip) }}" aria-label="输入项 p_slip">
+          <input type="number" step="0.01" min="0.01" max="0.49" class="form-control form-control-sm" id="kpBktSlip" name="p_slip" value="{{ '%.2f'|format(params.p_slip) }}" >
         </div>
         <div class="col-6 col-md-2">
           <label class="form-label small mb-1" for="kpBktGuess">BKT 猜测率 G</label>
-          <input type="number" step="0.01" min="0.01" max="0.49" class="form-control form-control-sm" id="kpBktGuess" name="p_guess" value="{{ '%.2f'|format(params.p_guess) }}" aria-label="输入项 p_guess">
+          <input type="number" step="0.01" min="0.01" max="0.49" class="form-control form-control-sm" id="kpBktGuess" name="p_guess" value="{{ '%.2f'|format(params.p_guess) }}" >
         </div>
         <div class="col-6 col-md-2">
           <label class="form-label small mb-1" for="kpBktSuccess">答对判定得分率</label>
-          <input type="number" step="0.05" min="0.1" max="1" class="form-control form-control-sm" id="kpBktSuccess" name="success_ratio" value="{{ '%.2f'|format(params.success_ratio) }}" aria-label="输入项 success_ratio">
+          <input type="number" step="0.05" min="0.1" max="1" class="form-control form-control-sm" id="kpBktSuccess" name="success_ratio" value="{{ '%.2f'|format(params.success_ratio) }}" >
         </div>
         <div class="col-12">
           <button type="submit" class="btn btn-sm btn-primary rounded-pill"><i class="fas fa-save me-1"></i>保存参数</button>

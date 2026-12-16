@@ -270,6 +270,37 @@
   </div>
 </div>
 
+{# 答题行为参考（耗时/修改次数/信心） #}
+{% if behavior_rows %}
+<div class="card mb-3">
+  <div class="card-header bg-light">
+    <strong><i class="fas fa-chart-line me-1"></i>答题行为参考</strong>
+    <span class="small text-muted ms-2">仅供学情参考，不自动扣分</span>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-sm mb-0 align-middle">
+      <caption class="visually-hidden">答题行为参考（耗时/修改次数/信心）</caption>
+      <thead class="table-light">
+        <tr><th scope="col">题目</th><th scope="col">用时(秒)</th><th scope="col">修改次数</th><th scope="col">作答信心(1-5)</th></tr>
+      </thead>
+      <tbody>
+        {% for b in behavior_rows %}
+        <tr>
+          <td class="small">{{ b.content }}</td>
+          <td>{{ b.elapsed_seconds }}</td>
+          <td>{{ b.modify_count }}</td>
+          <td>{{ b.confidence if b.confidence else '未选' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+{% if not manual_scores %}
+<div class="alert alert-info mb-4">该学生本卷没有需要人工批改的开放式试题；可直接查看上方的答题行为参考。</div>
+{% else %}
 {# 批改表单 #}
 <form method="POST" action="{{ url_for('grading.submit_grading', exam_id=exam.id, result_id=result.id) }}">
   {% for key, info in manual_scores.items() %}
@@ -317,7 +348,7 @@
                    class="form-control form-control-lg text-center fw-bold text-success"
                    min="0" max="{{ info.max_score }}" step="0.5"
                    value="{{ info.manual_score if info.manual_score is not none else '' }}"
-                   placeholder="0~{{ info.max_score }}" aria-label="输入项 score_{{ key }}">
+                   placeholder="0~{{ info.max_score }}" aria-label="开放式试题 {{ loop.index }} 评分">
             <span class="input-group-text">/ {{ info.max_score }}</span>
           </div>
         </div>
@@ -346,6 +377,7 @@
     </div>
   </div>
 </form>
+{% endif %}
 {% endif %}
 
 </div>

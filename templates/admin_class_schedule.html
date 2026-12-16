@@ -72,17 +72,17 @@
             <form method="post" action="{{ url_for('classroom.add_class_schedule_entry') }}" class="row g-2 align-items-end">
                 <div class="col-md-2">
                     <label class="form-label">星期</label>
-                    <select name="weekday" class="form-select" required aria-label="输入项 weekday">
+                    <select name="weekday" class="form-select" required aria-label="星期">
                         {% for wd in range(1, 8) %}<option value="{{ wd }}">{{ weekday_names.get(wd) }}</option>{% endfor %}
                     </select>
                 </div>
                 <div class="col-md-2">
                     <label class="form-label">节次</label>
-                    <input type="number" name="period_number" class="form-control" min="1" value="1" required aria-label="输入项 period_number">
+                    <input type="number" name="period_number" class="form-control" min="1" value="1" required aria-label="节次">
                 </div>
                 <div class="col-md-4">
                     <label class="form-label">班级</label>
-                    <select name="class_name" class="form-select" required aria-label="输入项 class_name">
+                    <select name="class_name" class="form-select" required aria-label="班级">
                         {% for c in classes %}<option value="{{ c.name }}">{{ c.name }}</option>{% endfor %}
                     </select>
                 </div>
@@ -119,7 +119,7 @@
             <form method="post" action="{{ url_for('classroom.import_class_schedule') }}" enctype="multipart/form-data" class="row g-3 align-items-end">
                 <div class="col-md-5">
                     <label class="form-label">选择Excel文件 (.xlsx)</label>
-                    <input type="file" class="form-control" name="excel_file" accept=".xlsx,.xls" required aria-label="输入项 excel_file">
+                    <input type="file" class="form-control" name="excel_file" accept=".xlsx,.xls" required aria-label="选择Excel文件(.xlsx)">
                 </div>
                 <div class="col-md-3">
                     <button type="submit" class="btn btn-primary w-100">

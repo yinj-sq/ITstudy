@@ -6,41 +6,41 @@ const AdminQuestionForm = {
       <div class="bg-white rounded-lg shadow p-6 space-y-4">
         <div>
           <label class="block text-sm font-medium text-gray-700 mb-1">所属试卷（可选：不选=仅存题库）</label>
-          <select v-model="form.exam_id" class="w-full px-3 py-2 border border-gray-300 rounded-lg">
+          <select v-model="form.exam_id" aria-label="所属试卷（可选：不选=仅存题库）" class="w-full px-3 py-2 border border-gray-300 rounded-lg">
             <option value="">— 仅存题库（不入卷，可后续组卷加入） —</option>
             <option v-for="e in exams" :key="e.id" :value="e.id">{{ e.name }}</option>
           </select>
         </div>
         <div>
           <label class="block text-sm font-medium text-gray-700 mb-1">题目类型</label>
-          <select v-model="form.question_type" @change="onTypeChange" class="w-full px-3 py-2 border border-gray-300 rounded-lg" :disabled="isEdit">
+          <select v-model="form.question_type" aria-label="题目类型" @change="onTypeChange" class="w-full px-3 py-2 border border-gray-300 rounded-lg" :disabled="isEdit">
             <option v-for="(label, key) in TYPE_MAP" :key="key" :value="key">{{ label }}</option>
           </select>
         </div>
         <div>
           <label class="block text-sm font-medium text-gray-700 mb-1">题目内容</label>
-          <textarea v-model="form.content" rows="4" class="w-full px-3 py-2 border border-gray-300 rounded-lg" placeholder="支持HTML格式"></textarea>
+          <textarea v-model="form.content" rows="4" aria-label="题目内容" class="w-full px-3 py-2 border border-gray-300 rounded-lg" placeholder="支持HTML格式"></textarea>
         </div>
 
         <div v-if="['single','multiple'].includes(form.question_type)">
           <label class="block text-sm font-medium text-gray-700 mb-1">选项 (用 | 分隔)</label>
-          <input v-model="form.options" type="text" class="w-full px-3 py-2 border border-gray-300 rounded-lg" placeholder="A. 选项A | B. 选项B | C. 选项C | D. 选项D" / aria-label="A. 选项A | B. 选项B | C. 选项C | D. 选项D">
+          <input v-model="form.options" type="text" class="w-full px-3 py-2 border border-gray-300 rounded-lg" placeholder="A. 选项A | B. 选项B | C. 选项C | D. 选项D" aria-label="选项（用 | 分隔）">
         </div>
 
         <div v-if="form.question_type === 'python_fill'">
           <label class="block text-sm font-medium text-gray-700 mb-1">Python答案 (JSON格式: {"1": "答案1", "2": "答案2"})</label>
-          <input v-model="form.python_answers" type="text" class="w-full px-3 py-2 border border-gray-300 rounded-lg font-mono text-sm" placeholder='{"1": "print(&#34;hello&#34;)"}' />
+          <input v-model="form.python_answers" type="text" aria-label="Python答案（JSON格式）" class="w-full px-3 py-2 border border-gray-300 rounded-lg font-mono text-sm" placeholder='{"1": "print(&#34;hello&#34;)"}' />
         </div>
 
         <div v-if="form.question_type === 'comprehensive'">
           <label class="block text-sm font-medium text-gray-700 mb-1">背景描述</label>
-          <textarea v-model="form.background" rows="3" class="w-full px-3 py-2 border border-gray-300 rounded-lg"></textarea>
+          <textarea v-model="form.background" rows="3" aria-label="背景描述" class="w-full px-3 py-2 border border-gray-300 rounded-lg"></textarea>
         </div>
 
         <div class="grid grid-cols-2 gap-4">
           <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">标准答案</label>
-            <input v-model="form.answer" type="text" class="w-full px-3 py-2 border border-gray-300 rounded-lg" :placeholder="answerPlaceholder" / aria-label="answerPlaceholder">
+            <input v-model="form.answer" type="text" class="w-full px-3 py-2 border border-gray-300 rounded-lg" :placeholder="answerPlaceholder" :aria-label="answerPlaceholder || '标准答案'">
           </div>
           <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">分值</label>

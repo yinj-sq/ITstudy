@@ -6,11 +6,15 @@ from flask import (Blueprint, request, render_template, redirect,
 from flask import current_app
 from datetime import datetime
 from app.extensions import db
-from app.models import Question, Exam, SubQuestion, PythonFile, PythonAnswer, Log, normalize_options
+from app.models import (Question, Exam, SubQuestion, PythonFile, PythonAnswer,
+                        Log, normalize_options, AnswerBehavior,
+                        QuestionAnalysisReview, QuestionBasketItem)
 from app.decorators import admin_login_required, teacher_edit_required
-from app.utils import (allowed_file, save_file_to_disk, delete_file_from_disk)
+from app.utils import (allowed_file, save_file_to_disk, delete_file_from_disk,
+                       excel_safe)
 from werkzeug.utils import secure_filename
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 import openpyxl
 from openpyxl import Workbook
 from io import BytesIO
@@ -794,6 +798,13 @@ def batch_delete_questions():
                     py_answers = PythonAnswer.query.filter_by(question_id=question.id).all()
                     disk_paths.extend(pa.file_path for pa in py_answers if pa.file_path)
                     PythonAnswer.query.filter_by(question_id=question.id).delete(synchronize_session=False)
+                    # v34 新表外键（无级联）一并清理，否则有答题行为/题篮/复核草稿时删题失败
+                    QuestionAnalysisReview.query.filter_by(
+                        question_id=question.id).delete(synchronize_session=False)
+                    AnswerBehavior.query.filter_by(
+                        question_id=question.id).delete(synchronize_session=False)
+                    QuestionBasketItem.query.filter_by(
+                        question_id=question.id).delete(synchronize_session=False)
                     db.session.delete(question)
                     deleted_count += 1
                 else:
@@ -2261,19 +2272,27 @@ def analysis_review_queue():
     """解析复核队列：待复核草稿、最近已处理记录与无解析题目入口。"""
     from sqlalchemy.orm import joinedload
     from app.models import QuestionAnalysisReview
-    drafts = QuestionAnalysisReview.query.options(
-        joinedload(QuestionAnalysisReview.question)).filter_by(
-        status='pending').order_by(QuestionAnalysisReview.id.desc()).limit(100).all()
-    recent = QuestionAnalysisReview.query.options(
+    teacher_id = session.get('teacher_id')
+    is_admin = bool(session.get('is_admin'))
+    drafts_q = QuestionAnalysisReview.query.options(
+        joinedload(QuestionAnalysisReview.question)).filter_by(status='pending')
+    recent_q = QuestionAnalysisReview.query.options(
         joinedload(QuestionAnalysisReview.question)).filter(
-        QuestionAnalysisReview.status != 'pending').order_by(
-        QuestionAnalysisReview.id.desc()).limit(30).all()
+        QuestionAnalysisReview.status != 'pending')
     missing_query = Question.query.filter(
         db.or_(Question.analysis.is_(None), Question.analysis == ''),
         Question.question_type.notin_(['comprehensive', 'link']))
-    if not session.get('is_admin'):
-        missing_query = missing_query.filter(
-            Question.owner_teacher_id == session.get('teacher_id'))
+    if not is_admin:
+        # 教师仅查看/处理本人个人题库题目的草稿，避免跨教师泄露题干与 AI 解析
+        drafts_q = drafts_q.join(
+            Question, Question.id == QuestionAnalysisReview.question_id).filter(
+            Question.owner_teacher_id == teacher_id)
+        recent_q = recent_q.join(
+            Question, Question.id == QuestionAnalysisReview.question_id).filter(
+            Question.owner_teacher_id == teacher_id)
+        missing_query = missing_query.filter(Question.owner_teacher_id == teacher_id)
+    drafts = drafts_q.order_by(QuestionAnalysisReview.id.desc()).limit(100).all()
+    recent = recent_q.order_by(QuestionAnalysisReview.id.desc()).limit(30).all()
     missing = missing_query.order_by(Question.id.desc()).limit(50).all()
     return render_template('analysis_review.html', drafts=drafts,
                            recent=recent, missing=missing)
@@ -2294,8 +2313,14 @@ def analysis_review_generate(question_id):
         return redirect(url_for('questions.analysis_review_queue'))
     actor = (session.get('admin_name') if session.get('is_admin')
              else session.get('teacher_name')) or '系统'
-    create_draft(question, content, source='ai', created_by=actor)
-    db.session.commit()
+    try:
+        create_draft(question, content, source='ai', created_by=actor)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        current_app.logger.error('保存解析复核草稿失败', exc_info=True)
+        flash('保存解析草稿失败，请稍后重试', 'danger')
+        return redirect(url_for('questions.analysis_review_queue'))
     flash('AI 解析草稿已生成，请复核后再写入题目', 'success')
     return redirect(url_for('questions.analysis_review_queue'))
 
@@ -2398,6 +2423,7 @@ def question_basket():
         joinedload(QuestionBasketItem.question)).filter_by(
         owner_type=owner_type, owner_id=owner_id).order_by(
         QuestionBasketItem.id.desc()).all()
+    rows = [r for r in rows if r.question is not None]
     if is_admin:
         exams = Exam.query.order_by(Exam.id.desc()).all()
     else:
@@ -2433,7 +2459,12 @@ def question_basket_add():
         db.session.add(QuestionBasketItem(
             owner_type=owner_type, owner_id=owner_id, question_id=q.id))
         added += 1
-    db.session.commit()
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        flash('部分题目已加入过题篮，请刷新后重试', 'warning')
+        return _basket_redirect()
     flash(f'已加入题篮 {added} 题', 'success' if added else 'info')
     return _basket_redirect()
 
@@ -2516,9 +2547,10 @@ def _export_questions_xlsx_bytes(questions):
             skipped += 1
             skipped_types[q.question_type] = skipped_types.get(q.question_type, 0) + 1
             continue
-        ws.append([label, q.content or '', q.options or '', q.answer or '',
-                   q.analysis or '', q.score if q.score is not None else 5,
-                   q.knowledge_point or '',
+        ws.append([label, excel_safe(q.content or ''), excel_safe(q.options or ''),
+                   excel_safe(q.answer or ''), excel_safe(q.analysis or ''),
+                   q.score if q.score is not None else 5,
+                   excel_safe(q.knowledge_point or ''),
                    q.difficulty if q.difficulty is not None else ''])
         exported += 1
     if skipped:

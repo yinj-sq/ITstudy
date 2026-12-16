@@ -26,7 +26,7 @@
 
   {% if answer or submitted_at %}
   <div class="alert alert-success"><i class="fas fa-check-circle me-1"></i>
-    {% if submitted_at %}你已于 {{ submitted_at.strftime('%Y-%m-%d %H:%M') }} 提交这份问卷。{% endif %}{% if survey.is_anonymous %}本问卷为匿名问卷，答卷不与你的账号关联，提交后不可查看或修改本人答卷。{% endif %}
+    {% if submitted_at %}你已于 {{ submitted_at.strftime('%Y-%m-%d' if survey.is_anonymous else '%Y-%m-%d %H:%M') }} 提交这份问卷。{% endif %}{% if survey.is_anonymous %}本问卷为匿名问卷，答卷不与你的账号关联，提交后不可查看或修改本人答卷。{% endif %}
   </div>
   {% if answer %}
   <div class="card shadow-sm">
@@ -68,14 +68,14 @@
           </div>
           {% endfor %}
         {% elif q.q_type == 'select' %}
-          <select class="form-select" name="{{ qkey }}" {% if q.required %}required{% endif %} aria-label="输入项 {{ qkey }}">
+          <select class="form-select" name="{{ qkey }}" {% if q.required %}required{% endif %} aria-label="{{ q.title }}">
             <option value="">请选择…</option>
             {% for o in opts %}<option value="{{ o }}">{{ o }}</option>{% endfor %}
           </select>
         {% elif q.q_type == 'text' %}
-          <input type="text" name="{{ qkey }}" class="form-control" maxlength="500" {% if q.required %}required{% endif %} aria-label="输入项 {{ qkey }}">
+          <input type="text" name="{{ qkey }}" class="form-control" maxlength="500" {% if q.required %}required{% endif %} aria-label="{{ q.title }}">
         {% elif q.q_type == 'textarea' %}
-          <textarea name="{{ qkey }}" class="form-control" rows="4" {% if q.required %}required{% endif %} aria-label="输入项 {{ qkey }}"></textarea>
+          <textarea name="{{ qkey }}" class="form-control" rows="4" {% if q.required %}required{% endif %} aria-label="{{ q.title }}"></textarea>
         {% elif q.q_type == 'score' %}
           <div class="d-flex flex-wrap gap-3">
             {% for s in [1, 2, 3, 4, 5] %}

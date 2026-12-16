@@ -135,13 +135,18 @@ def student_leave():
         if len(reason) > 200:
             flash('请假原因不超过 200 字', 'danger')
             return redirect(url_for('attendance.student_leave'))
+        if leave_date < date.today():
+            flash('不能申请过去日期的请假', 'danger')
+            return redirect(url_for('attendance.student_leave'))
         if not student.class_id:
             flash('你尚未分班，无法提交请假申请', 'danger')
             return redirect(url_for('attendance.student_leave'))
-        existing = AttendanceLeave.query.filter_by(
-            student_id=student.id, leave_date=leave_date).first()
+        existing = AttendanceLeave.query.filter(
+            AttendanceLeave.student_id == student.id,
+            AttendanceLeave.leave_date == leave_date,
+            AttendanceLeave.status.in_(['pending', 'approved'])).first()
         if existing:
-            flash('该日期已有请假记录，请勿重复提交', 'warning')
+            flash('该日期已有待审批或已通过的请假，请勿重复提交', 'warning')
             return redirect(url_for('attendance.student_leave'))
         leave = AttendanceLeave(
             student_id=student.id, class_id=student.class_id,
@@ -226,7 +231,12 @@ def review_leave(leave_id):
     type_label = LEAVE_TYPE_LABELS.get(leave.leave_type, leave.leave_type or '请假')
     if action == 'approve':
         leave.status = 'approved'
-        apply_approved_leave(leave, reviewer=reviewer)
+        try:
+            apply_approved_leave(leave, reviewer=reviewer)
+        except ValueError as exc:
+            db.session.rollback()
+            flash(f'审批失败：{exc}（学生可能已转班或删除）', 'danger')
+            return redirect(url_for('attendance.admin_attendance_leaves'))
         title = '请假申请已通过'
         body = f'{leave.leave_date} 的{type_label}申请已通过。'
     else:

@@ -9,8 +9,8 @@ from datetime import datetime, timedelta
 from app.extensions import cache, db
 from app.models import Notification
 
-# 单次群发上限：防全年级/超大班一次写入过多通知行
-_MAX_FANOUT = 500
+# 单次群发上限：防全年级/超大班一次写入过多通知行（大型学校整年级 >500 人）
+_MAX_FANOUT = 5000
 _CLEANUP_THROTTLE_KEY = 'notifications:cleanup:last'
 
 

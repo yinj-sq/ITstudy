@@ -8,9 +8,9 @@ const AdminPythonLogs = {
       </div>
 
       <div class="bg-white rounded-lg shadow p-4 mb-6 flex flex-wrap gap-2">
-        <input v-model="filters.search" placeholder="搜索关键字" @keyup.enter="loadLogs" class="px-3 py-1.5 border rounded-lg text-sm w-48" / aria-label="搜索关键字">
-        <input v-model="filters.question_id" placeholder="题目ID" class="px-3 py-1.5 border rounded-lg text-sm w-24" / aria-label="题目ID">
-        <input v-model="filters.student_id" placeholder="学生ID" class="px-3 py-1.5 border rounded-lg text-sm w-24" / aria-label="学生ID">
+        <input v-model="filters.search" placeholder="搜索关键字" @keyup.enter="loadLogs" class="px-3 py-1.5 border rounded-lg text-sm w-48" aria-label="搜索关键字">
+        <input v-model="filters.question_id" placeholder="题目ID" class="px-3 py-1.5 border rounded-lg text-sm w-24" aria-label="题目ID">
+        <input v-model="filters.student_id" placeholder="学生ID" class="px-3 py-1.5 border rounded-lg text-sm w-24" aria-label="学生ID">
         <select v-model="filters.log_level" @change="loadLogs" class="px-3 py-1.5 border rounded-lg text-sm">
           <option value="">全部级别</option>
           <option value="ERROR">ERROR</option>

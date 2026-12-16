@@ -181,6 +181,10 @@ def online_exam(exam_id):
                 flash('请从考试列表进入考试', 'warning')
                 return redirect(url_for('online_exam.exam'))
             try:
+                from app.models import AnswerBehavior as _AB
+                _AB.query.filter_by(
+                    student_id=student_id, exam_id=exam_id).delete(
+                    synchronize_session=False)
                 attempt = ExamAttempt(
                     student_id=student_id, exam_id=exam_id,
                     start_time=datetime.now())
@@ -911,6 +915,13 @@ def wrong_question_redo(item_key):
     result_correct = False
     submitted_answer = ''
     if request.method == 'POST':
+        self_assess = (request.form.get('self_assess') or '').strip()
+        if self_assess in ('mastered', 'review'):
+            wq_service.record_review_result(
+                student_id, item_key, self_assess == 'mastered')
+            flash('已标记为已掌握，下次复习间隔将拉长' if self_assess == 'mastered'
+                  else '已标记为仍需复习，明天继续巩固', 'success')
+            return redirect(url_for('online_exam.wrong_questions'))
         if item['question_type'] == 'python_fill':
             flash('Python 填空题需按代码文件作答，请在「在线测试」中完成', 'warning')
             return redirect(url_for('online_exam.wrong_question_redo',

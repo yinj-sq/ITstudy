@@ -77,6 +77,14 @@ def _run_once(app):
                 logger.debug('消息清理未获取跨进程锁，跳过本轮')
                 return
             with app.app_context():
+                # 账号登录会话/页面轨迹 90 天保留策略：并入后台定时清理，
+                # 不再依赖管理员恰好打开账号轨迹页才触发（隐私政策承诺）
+                try:
+                    from app.services.account_tracking import (
+                        cleanup_old_account_tracking)
+                    cleanup_old_account_tracking(90)
+                except Exception:
+                    logger.debug('账号轨迹定期清理失败（已忽略）', exc_info=True)
                 cfg = get_cleanup_config()
                 if not cfg['enabled']:
                     return

@@ -340,7 +340,7 @@ ADMIN_INIT_PASSWORD='初始管理员口令' \
 **① 备份数据库**（在装了 PostgreSQL 的电脑上打开 PowerShell 执行）：
 
 ```powershell
-pg_dump -h localhost -p 5432 -U postgres -d itstudy --no-owner --no-acl > backup.sql
+pg_dump -h localhost -p 5432 -U postgres -d itstudy --no-owner --no-acl -f backup.sql
 ```
 
 **② 备份文件**：把下面这些目录/文件整个复制到安全位置（路径都在安装目录 / 项目目录下）：
@@ -356,11 +356,14 @@ pg_dump -h localhost -p 5432 -U postgres -d itstudy --no-owner --no-acl > backup
 **③ 恢复**（建议先停止 ITstudy 服务）：
 
 ```powershell
-psql -U postgres -d itstudy < backup.sql
+psql -U postgres -d itstudy -f backup.sql
 ```
 
 然后把备份的文件目录复制回原位置。恢复后请抽查一个作业附件和网盘文件能否下载；若提示“登录已失效”，多半是 `instance\secret_key` 没一起恢复。
 
+> 也可使用定时备份脚本一次完成数据库 + 四个上传目录归档（可选加密）：
+> `python tools/scheduled_backup.py --include-uploads --keep-days 30`（`--encrypt-password` 或环境变量 `ITSTUDY_BACKUP_PASSWORD` 启用 AES-256-GCM 加密，输出到 `backups/scheduled/`）。
+>
 > 使用 Docker 部署时，备份的是 Docker 数据卷，见 [容器部署指南](docs/容器部署.md)。
 
 ### 8.2 升级（覆盖安装）
@@ -384,7 +387,7 @@ psql -U postgres -d itstudy < backup.sql
   ```
 - 卸载器会停止并删除 Windows 服务、删除程序文件、快捷方式和注册表项。
 - **注意**：卸载时 `Introduction\` 插件目录、`builtin-gaokao`、`builtin-it-tiku` 会一并被删除；如果你还想保留初识系列插件，请先按 8.1 备份插件目录。
-- 选择“保留运行数据”时，`instance`、`data`、`static` 会保留，重装后上传数据仍在。
+- 选择“保留运行数据”时，`instance`、`data`、`static`、`backups`（含审计日志归档与管理员备份）会保留，重装后上传数据仍在；`/DELDATA=1` 才会连同 `backups` 一起删除。
 - **数据库不会被卸载器删除**（即使加了 `/DELDATA=1`）。确需删库请手动执行：
   ```sql
   DROP DATABASE IF EXISTS itstudy;

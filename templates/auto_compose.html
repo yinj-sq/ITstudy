@@ -15,11 +15,11 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <div class="col-md-5">
           <label class="form-label" for="acName">试卷名称</label>
-          <input type="text" class="form-control" id="acName" name="name" maxlength="100" required value="{{ request.form.get('name', '') }}" aria-label="姓名">
+          <input type="text" class="form-control" id="acName" name="name" maxlength="100" required value="{{ request.form.get('name', '') }}" >
         </div>
         <div class="col-md-3">
           <label class="form-label" for="acSource">题目来源</label>
-          <select class="form-select" id="acSource" name="source" aria-label="输入项 source">
+          <select class="form-select" id="acSource" name="source" >
             {% for key, label in source_options %}
             <option value="{{ key }}" {% if request.form.get('source') == key %}selected{% endif %}>{{ label }}</option>
             {% endfor %}
@@ -27,36 +27,36 @@
         </div>
         <div class="col-md-2">
           <label class="form-label" for="acMode">用途</label>
-          <select class="form-select" id="acMode" name="exam_mode" aria-label="输入项 exam_mode">
+          <select class="form-select" id="acMode" name="exam_mode" >
             <option value="exam">考试</option>
             <option value="practice" {% if request.form.get('exam_mode') == 'practice' %}selected{% endif %}>练习</option>
           </select>
         </div>
         <div class="col-md-2">
           <label class="form-label" for="acDuration">时长(分)</label>
-          <input type="number" class="form-control" id="acDuration" name="duration" min="1" value="{{ request.form.get('duration', 60) }}" aria-label="时长">
+          <input type="number" class="form-control" id="acDuration" name="duration" min="1" value="{{ request.form.get('duration', 60) }}" >
         </div>
 
         <div class="col-12">
           <div class="row g-2">
             <div class="col-md-4">
               <label class="form-label" for="acEasy">容易题数量（难度 ≥0.7）</label>
-              <input type="number" class="form-control" id="acEasy" name="easy_count" min="0" max="200" value="{{ request.form.get('easy_count', 2) }}" aria-label="输入项 easy_count">
+              <input type="number" class="form-control" id="acEasy" name="easy_count" min="0" max="200" value="{{ request.form.get('easy_count', 2) }}" >
             </div>
             <div class="col-md-4">
               <label class="form-label" for="acMedium">中等题数量（0.4–0.7）</label>
-              <input type="number" class="form-control" id="acMedium" name="medium_count" min="0" max="200" value="{{ request.form.get('medium_count', 2) }}" aria-label="输入项 medium_count">
+              <input type="number" class="form-control" id="acMedium" name="medium_count" min="0" max="200" value="{{ request.form.get('medium_count', 2) }}" >
             </div>
             <div class="col-md-4">
               <label class="form-label" for="acHard">较难题数量（&lt;0.4）</label>
-              <input type="number" class="form-control" id="acHard" name="hard_count" min="0" max="200" value="{{ request.form.get('hard_count', 1) }}" aria-label="输入项 hard_count">
+              <input type="number" class="form-control" id="acHard" name="hard_count" min="0" max="200" value="{{ request.form.get('hard_count', 1) }}" >
             </div>
           </div>
         </div>
 
         <div class="col-md-6">
           <label class="form-label" for="acGaokaoKps">高考知识点（来源为高考题库时生效）</label>
-          <select class="form-select" id="acGaokaoKps" name="kp_ids" multiple size="8" aria-label="输入项 kp_ids">
+          <select class="form-select" id="acGaokaoKps" name="kp_ids" multiple size="8" >
             {% for kp in gaokao_kps %}
             <option value="{{ kp.id }}" {% if kp.id|string in request.form.getlist('kp_ids') %}selected{% endif %}>{{ kp.path or kp.name }}</option>
             {% endfor %}
@@ -65,7 +65,7 @@
         </div>
         <div class="col-md-6">
           <label class="form-label" for="acGenericKps">通用知识点（通用/信息科技/个人题库生效）</label>
-          <select class="form-select" id="acGenericKps" name="generic_kps" multiple size="8" aria-label="输入项 generic_kps">
+          <select class="form-select" id="acGenericKps" name="generic_kps" multiple size="8" >
             {% for kp in generic_kps %}
             <option value="{{ kp }}" {% if kp in request.form.getlist('generic_kps') %}selected{% endif %}>{{ kp }}</option>
             {% endfor %}

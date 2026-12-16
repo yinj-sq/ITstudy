@@ -65,15 +65,15 @@
           <form method="post">
             <div class="mb-3">
               <label class="form-label">分数</label>
-              <input type="number" step="0.1" name="score" class="form-control" value="{{ work.evaluation.score if work.evaluation and work.evaluation.score is not none else '' }}" aria-label="分值">
+              <input type="number" step="0.1" name="score" class="form-control" value="{{ work.evaluation.score if work.evaluation and work.evaluation.score is not none else '' }}" aria-label="分数">
             </div>
             <div class="mb-3">
               <label class="form-label">等级</label>
-              <input type="text" name="grade" class="form-control" value="{{ work.evaluation.grade if work.evaluation else '' }}" placeholder="A+ / A / B" aria-label="A+ / A / B">
+              <input type="text" name="grade" class="form-control" value="{{ work.evaluation.grade if work.evaluation else '' }}" placeholder="A+ / A / B" aria-label="等级">
             </div>
             <div class="mb-3">
               <label class="form-label">评语</label>
-              <textarea name="comment" class="form-control" rows="6" aria-label="输入项 comment">{{ work.evaluation.comment if work.evaluation else '' }}</textarea>
+              <textarea name="comment" class="form-control" rows="6" aria-label="评语">{{ work.evaluation.comment if work.evaluation else '' }}</textarea>
             </div>
             <button class="btn btn-primary rounded-pill px-4"><i class="fas fa-save me-1"></i>保存评价</button>
           </form>

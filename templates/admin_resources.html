@@ -75,7 +75,7 @@
         </form>
         {% if subjects %}
         <form method="post" action="{{ url_for('resources.rename_subject') }}" class="d-flex flex-wrap gap-1">
-          <select name="sid" class="form-select form-select-sm" style="width:160px;" required aria-label="输入项 sid">
+          <select name="sid" class="form-select form-select-sm" style="width:160px;" required aria-label="学科筛选">
             <option value="">选择学科</option>
             {% for s in subjects %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
           </select>
@@ -95,9 +95,9 @@
       <form method="post" action="{{ url_for('resources.admin_resources') }}">
         <div class="modal-header bg-info text-white"><h5 class="modal-title"><i class="fas fa-link me-1"></i>添加外链资源</h5><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="关闭"></button></div>
         <div class="modal-body">
-          <div class="mb-3"><label class="form-label">资源标题</label><input type="text" class="form-control" name="title" required aria-label="标题"></div>
-          <div class="mb-3"><label class="form-label">资源网址</label><input type="url" class="form-control" name="url" placeholder="https://..." required aria-label="https://..."></div>
-          <div class="mb-3"><label class="form-label">所属学科</label><select class="form-select" name="subject_id" aria-label="学科"><option value="">未分类</option>{% for s in subjects %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></div>
+          <div class="mb-3"><label class="form-label">资源标题</label><input type="text" class="form-control" name="title" required aria-label="资源标题"></div>
+          <div class="mb-3"><label class="form-label">资源网址</label><input type="url" class="form-control" name="url" placeholder="https://..." required aria-label="资源网址"></div>
+          <div class="mb-3"><label class="form-label">所属学科</label><select class="form-select" name="subject_id" aria-label="所属学科"><option value="">未分类</option>{% for s in subjects %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></div>
         </div>
         <div class="modal-footer"><button type="submit" class="btn btn-info">添加</button></div>
       </form>

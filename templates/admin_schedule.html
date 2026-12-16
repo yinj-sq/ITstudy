@@ -14,15 +14,15 @@
                 <div class="col-md-3">
                     <label class="form-label">时段名称 <span class="text-danger">*</span></label>
                     <input type="text" class="form-control" name="period_name" required
-                           placeholder="例如：第一节课" aria-label="例如：第一节课">
+                           placeholder="例如：第一节课" aria-label="时段名称">
                 </div>
                 <div class="col-md-2">
                     <label class="form-label">开始时间 <span class="text-danger">*</span></label>
-                    <input type="time" class="form-control" name="start_time" required aria-label="输入项 start_time">
+                    <input type="time" class="form-control" name="start_time" required aria-label="开始时间">
                 </div>
                 <div class="col-md-2">
                     <label class="form-label">结束时间 <span class="text-danger">*</span></label>
-                    <input type="time" class="form-control" name="end_time" required aria-label="输入项 end_time">
+                    <input type="time" class="form-control" name="end_time" required aria-label="结束时间">
                 </div>
                 <div class="col-md-2">
                     <button type="submit" class="btn btn-primary w-100">
@@ -122,15 +122,15 @@
                 <div class="modal-body">
                     <div class="mb-3">
                         <label class="form-label">时段名称</label>
-                        <input type="text" class="form-control" name="period_name" id="editPeriodName" required aria-label="输入项 period_name">
+                        <input type="text" class="form-control" name="period_name" id="editPeriodName" required aria-label="时段名称">
                     </div>
                     <div class="mb-3">
                         <label class="form-label">开始时间</label>
-                        <input type="time" class="form-control" name="start_time" id="editStartTime" required aria-label="输入项 start_time">
+                        <input type="time" class="form-control" name="start_time" id="editStartTime" required aria-label="开始时间">
                     </div>
                     <div class="mb-3">
                         <label class="form-label">结束时间</label>
-                        <input type="time" class="form-control" name="end_time" id="editEndTime" required aria-label="输入项 end_time">
+                        <input type="time" class="form-control" name="end_time" id="editEndTime" required aria-label="结束时间">
                     </div>
                     <div class="mb-3 form-check">
                         <input type="checkbox" class="form-check-input" name="is_active" id="editActive" value="true">
@@ -178,7 +178,7 @@ function deleteSchedule(id, name) {
                         <i class="fas fa-info-circle me-1"></i>支持使用"导出"功能生成的 Excel 模板。
                         导入将<b>全量替换</b>当前作息时间表。格式：节次名称 / 开始时间(HH:MM) / 结束时间(HH:MM) / 是否启用。
                     </div>
-                    <input type="file" name="file" class="form-control" accept=".xlsx,.xls" required aria-label="文件">
+                    <input type="file" name="file" class="form-control" accept=".xlsx,.xls" required aria-label="选择文件">
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>

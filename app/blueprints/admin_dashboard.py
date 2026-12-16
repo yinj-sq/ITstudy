@@ -133,7 +133,7 @@ def admin_dashboard():
              else f'剩余 {free_pct:.0f}%（{disk.free / (1024**3):.1f} GB）',
              '/admin/backup', '备份'),
         item('backup', '数据备份', 'manual',
-             '建议定期在备份页下载数据库与上传目录压缩包',
+             '建议定期下载数据库备份并另行备份上传文件目录（或使用定时备份脚本）',
              '/admin/backup', '去备份'),
         item('time', '服务器时间', 'manual',
              f'当前 {now:%Y-%m-%d %H:%M:%S}；请确认系统时间同步（NTP）',

@@ -10,7 +10,7 @@
             <div class="row g-3 align-items-end">
                 <div class="col-md-4">
                     <label class="form-label">选择班级</label>
-                    <select class="form-select" onchange="switchClass(this.value)" aria-label="输入项">
+                    <select class="form-select" onchange="switchClass(this.value)" aria-label="选择班级">
                         <option value="">-- 请选择班级 --</option>
                         {% for c in classes %}
                         <option value="{{ c.id }}" {% if class_id == c.id|string %}selected{% endif %}>{{ c.name }}</option>
@@ -135,7 +135,7 @@
                 <div class="modal-body">
                     <div class="mb-3">
                         <label class="form-label">小组名称 <span class="text-danger">*</span></label>
-                        <select class="form-select" name="name" required aria-label="姓名">
+                        <select class="form-select" name="name" required aria-label="小组名称">
                             <option value="">请选择组号</option>
                             <option value="A">A组</option><option value="B">B组</option>
                             <option value="C">C组</option><option value="D">D组</option>
@@ -146,7 +146,7 @@
                     </div>
                     <div class="mb-3">
                         <label class="form-label">组长</label>
-                        <select class="form-select" name="leader_id" aria-label="输入项 leader_id">
+                        <select class="form-select" name="leader_id" aria-label="组长">
                             <option value="">暂不指定</option>
                             {% if selected_class %}
                                 {% for s in selected_class.students|sort(attribute='student_number') %}
@@ -177,7 +177,7 @@
                 <div class="modal-body" style="max-height:60vh;overflow-y:auto;">
                     <div class="mb-3">
                         <label class="form-label">小组名称</label>
-                        <select class="form-select" name="name" id="editGroupName" aria-label="姓名">
+                        <select class="form-select" name="name" id="editGroupName" aria-label="小组名称">
                             <option value="">请选择组号</option>
                             <option value="A">A</option><option value="B">B</option><option value="C">C</option><option value="D">D</option><option value="E">E</option>
                             <option value="F">F</option><option value="G">G</option><option value="H">H</option><option value="I">I</option><option value="J">J</option>
@@ -185,20 +185,20 @@
                     </div>
                     <div class="mb-3">
                         <label class="form-label">组长</label>
-                        <select class="form-select" name="leader_id" id="editGroupLeader" aria-label="输入项 leader_id">
+                        <select class="form-select" name="leader_id" id="editGroupLeader" aria-label="组长">
                             <option value="">暂不指定</option>
                         </select>
                     </div>
                     <div class="mb-3">
                         <label class="form-label">小组口号</label>
-                        <input type="text" class="form-control" name="slogan" id="editSlogan" placeholder="例如：团结协作，勇攀高峰" aria-label="例如：团结协作，勇攀高峰">
+                        <input type="text" class="form-control" name="slogan" id="editSlogan" placeholder="例如：团结协作，勇攀高峰" aria-label="小组口号">
                     </div>
                     <hr>
                     <h6><i class="fas fa-hdd me-1"></i>网盘设置</h6>
                     <div class="row g-2">
                         <div class="col-4">
                             <label class="form-label small">容量上限 (MB)</label>
-                            <input type="number" class="form-control" name="max_space_mb" id="editMaxSpace" min="10" max="500" value="50" aria-label="输入项 max_space_mb">
+                            <input type="number" class="form-control" name="max_space_mb" id="editMaxSpace" min="10" max="500" value="50" aria-label="容量上限(MB)">
                         </div>
                         <div class="col-4 d-flex align-items-end">
                             <div class="form-check form-switch w-100">

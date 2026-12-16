@@ -40,7 +40,7 @@
             </div>
             <div id="backupPassWrap" class="d-none mb-2">
               <label class="form-label small mb-1" for="backupPassphrase">加密口令（至少 8 位，丢失无法恢复）</label>
-              <input type="password" class="form-control form-control-sm" id="backupPassphrase" name="passphrase" minlength="8" maxlength="128" autocomplete="new-password" aria-label="输入项 passphrase">
+              <input type="password" class="form-control form-control-sm" id="backupPassphrase" name="passphrase" minlength="8" maxlength="128" autocomplete="new-password" >
               <div class="form-text">加密后下载文件为 <code>.zip.enc</code>，可用 <code>tools/decrypt_backup.py</code> 输入同一口令解密还原 ZIP。</div>
             </div>
             <button type="submit" class="btn btn-primary rounded-pill w-100"><i class="fas fa-download me-1"></i>下载备份 (ZIP)</button>

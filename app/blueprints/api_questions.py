@@ -8,8 +8,8 @@ from sqlalchemy import func
 from app.extensions import db
 from app.filters import sanitize_rich_text
 from app.models import (
-    Exam, PythonAnswer, PythonFile, Question,
-    SubQuestion, normalize_options,
+    AnswerBehavior, Exam, ExamQuestion, PythonAnswer, PythonFile, Question,
+    QuestionAnalysisReview, QuestionBasketItem, SubQuestion, normalize_options,
 )
 from app.decorators import admin_login_required
 from app.utils import (
@@ -55,6 +55,15 @@ def _cleanup_question_fks(question):
         if pa.file_path:
             orphan_paths.append(pa.file_path)
     PythonAnswer.query.filter_by(question_id=question.id).delete(synchronize_session=False)
+    # 解除试卷挂载（教师卷已由上层锁拦截，此处为管理员卷）与 v34 新表外键清理
+    ExamQuestion.query.filter_by(question_id=question.id).delete(
+        synchronize_session=False)
+    QuestionAnalysisReview.query.filter_by(question_id=question.id).delete(
+        synchronize_session=False)
+    AnswerBehavior.query.filter_by(question_id=question.id).delete(
+        synchronize_session=False)
+    QuestionBasketItem.query.filter_by(question_id=question.id).delete(
+        synchronize_session=False)
     return orphan_paths
 
 

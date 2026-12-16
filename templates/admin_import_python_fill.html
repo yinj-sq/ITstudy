@@ -72,12 +72,12 @@
             <div class="row g-3">
                 <div class="col-md-6">
                     <label class="form-label fw-bold">① 校对结果 JSON <span class="text-muted small">（python_fill_review.json）</span></label>
-                    <input type="file" id="reviewFile" class="form-control" accept=".json" aria-label="输入项">
+                    <input type="file" id="reviewFile" class="form-control" accept=".json" aria-label="①校对结果JSON（python_fill_review.json）">
                     <div class="form-text" id="reviewStatus">尚未选择</div>
                 </div>
                 <div class="col-md-6">
                     <label class="form-label fw-bold">② 试题 zip <span class="text-muted small">（含各题 .py 模板）</span></label>
-                    <input type="file" id="zipFile" class="form-control" accept=".zip" aria-label="输入项">
+                    <input type="file" id="zipFile" class="form-control" accept=".zip" aria-label="②试题zip（含各题.py模板）">
                     <div class="form-text" id="zipStatus">尚未选择</div>
                 </div>
             </div>
@@ -86,15 +86,15 @@
             <div class="row g-3 mt-1 align-items-end" id="splitBox" style="display:none;">
                 <div class="col-md-2">
                     <label class="form-label fw-bold">每卷题数</label>
-                    <input type="number" id="splitPerVolume" class="form-control" min="1" value="10" aria-label="输入项">
+                    <input type="number" id="splitPerVolume" class="form-control" min="1" value="10" aria-label="每卷题数">
                 </div>
                 <div class="col-md-2">
                     <label class="form-label fw-bold">考试时长（分钟）</label>
-                    <input type="number" id="splitDuration" class="form-control" min="1" value="40" aria-label="输入项">
+                    <input type="number" id="splitDuration" class="form-control" min="1" value="40" aria-label="考试时长（分钟）">
                 </div>
                 <div class="col-md-4">
                     <label class="form-label fw-bold">卷名前缀</label>
-                    <input type="text" id="splitPrefix" class="form-control" value="Python填空题" aria-label="输入项">
+                    <input type="text" id="splitPrefix" class="form-control" value="Python填空题" aria-label="卷名前缀">
                 </div>
                 <div class="col-md-4">
                     <div class="form-text text-muted" id="splitPreview"></div>

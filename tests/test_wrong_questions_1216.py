@@ -49,14 +49,20 @@ def _setup(app, sfx):
 
         exam = Exam(name=f'__wq_exam_{sfx}', exam_mode='exam',
                     is_active=True, is_visible=True, is_enabled=True,
-                    duration=60, allow_view_results=True)
+                    is_collected=True, duration=60, allow_view_results=True)
         hidden_exam = Exam(name=f'__wq_hidden_{sfx}', exam_mode='exam',
                            is_active=True, is_visible=True, is_enabled=True,
-                           duration=60, allow_view_results=False)
+                           is_collected=True, duration=60,
+                           allow_view_results=False)
         exam3 = Exam(name=f'__wq_exam3_{sfx}', exam_mode='exam',
                      is_active=True, is_visible=True, is_enabled=True,
-                     duration=60, allow_view_results=True)
-        db.session.add_all([exam, hidden_exam, exam3])
+                     is_collected=True, duration=60, allow_view_results=True)
+        # 已公布但未收卷的考试：错题本与重练均不得提前暴露（防在考泄题）
+        uncollected_exam = Exam(name=f'__wq_open_{sfx}', exam_mode='exam',
+                                is_active=True, is_visible=True,
+                                is_enabled=True, is_collected=False,
+                                duration=60, allow_view_results=True)
+        db.session.add_all([exam, hidden_exam, exam3, uncollected_exam])
         db.session.flush()
 
         q_single_wrong = Question(exam_id=exam.id, question_type='single',
@@ -87,7 +93,10 @@ def _setup(app, sfx):
         q_other = Question(exam_id=exam3.id, question_type='single',
                            content='他人试卷错题内容', options='A.甲|B.乙',
                            answer='A', score=10)
-        db.session.add_all([sub_wrong, sub_ok, q_hidden, q_other])
+        q_open = Question(exam_id=uncollected_exam.id, question_type='single',
+                          content='未收卷考试错题内容', options='A.甲|B.乙',
+                          answer='A', score=10)
+        db.session.add_all([sub_wrong, sub_ok, q_hidden, q_other, q_open])
         db.session.flush()
 
         scores = {
@@ -104,7 +113,7 @@ def _setup(app, sfx):
         db.session.add(Result(
             student_id=stu1.id, exam_id=exam.id, exam_mode='exam',
             answers='{}', scores=json.dumps(scores), total_score=15,
-            grading_status='pending_review',
+            grading_status='auto_graded',
             manual_scores=json.dumps(manual), submit_time=datetime.now()))
         db.session.add(Result(
             student_id=stu1.id, exam_id=hidden_exam.id, exam_mode='exam',
@@ -117,15 +126,22 @@ def _setup(app, sfx):
             answers='{}', scores=json.dumps({str(q_other.id): 0}),
             total_score=0, grading_status='auto_graded',
             submit_time=datetime.now()))
+        db.session.add(Result(
+            student_id=stu1.id, exam_id=uncollected_exam.id, exam_mode='exam',
+            answers='{}', scores=json.dumps({str(q_open.id): 0}),
+            total_score=0, grading_status='auto_graded',
+            submit_time=datetime.now()))
         db.session.commit()
         return {
             'cls': cls.id, 'stu1': stu1.id, 'stu2': stu2.id,
-            'exams': [exam.id, hidden_exam.id, exam3.id],
+            'exams': [exam.id, hidden_exam.id, exam3.id, uncollected_exam.id],
             'q_single_wrong': q_single_wrong.id,
+            'q_single_ok': q_single_ok.id,
             'q_fill_wrong': q_fill_wrong.id,
             'sub_wrong': sub_wrong.id,
             'q_hidden': q_hidden.id,
             'q_other': q_other.id,
+            'q_open': q_open.id,
         }
 
 
@@ -184,6 +200,7 @@ def test_wrong_questions_list_aggregates_and_filters(app):
         assert '单选题正确内容' not in html
         assert '综合题正确小题内容' not in html
         assert '隐藏卷错题内容' not in html, '未公布成绩试卷的错题不应展示'
+        assert '未收卷考试错题内容' not in html, '未收卷考试不应提前展示错题'
         assert '开放题内容待批改' not in html, '人工批改未完成的开放题不计入错题'
         assert '重做此题' in html and '错题本' in html
         # 学生端导航有错题本入口
@@ -231,7 +248,7 @@ def test_redo_question_grades_and_shows_analysis(app):
         # 重练不写入成绩
         with app.app_context():
             assert Result.query.filter_by(
-                student_id=ids['stu1']).count() == 3
+                student_id=ids['stu1']).count() == 4
     finally:
         _cleanup(app, ids)
 
@@ -250,6 +267,12 @@ def test_redo_respects_ownership_and_visibility(app):
             f"/student/wrong-questions/redo/q_{ids['q_other']}").status_code == 404
         assert stu2.get(
             f"/student/wrong-questions/redo/q_{ids['q_single_wrong']}").status_code == 404
+        # 未收卷考试（即使 allow_view_results=True）不能提前重练看答案
+        assert stu1.get(
+            f"/student/wrong-questions/redo/q_{ids['q_open']}").status_code == 404
+        # 答对的题不属于错题本，不能通过重练接口取答案解析
+        assert stu1.get(
+            f"/student/wrong-questions/redo/q_{ids['q_single_ok']}").status_code == 404
         # 不存在的题 / 非法 key
         assert stu1.get('/student/wrong-questions/redo/q_99999999').status_code == 404
         assert stu1.get('/student/wrong-questions/redo/bad-key').status_code == 404

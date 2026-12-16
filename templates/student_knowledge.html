@@ -16,11 +16,11 @@
 
   {% if not stats %}
   <div class="alert alert-info">
-    <i class="fas fa-info-circle me-1"></i>暂无知识点数据。参加由高考数学题库组卷的已公布成绩考试或练习后，这里会按知识点统计你的得分率。
+    <i class="fas fa-info-circle me-1"></i>暂无知识点数据。参加带知识点标签的考试或练习（内置高考数学题库、信息科技题库或教师标注通用知识点）并公布成绩后，这里会按知识点统计你的得分率。
   </div>
   {% else %}
   <p class="text-muted small">
-    基于内置高考数学题库的知识点标注，统计你已公布成绩中带知识点题目的得分率（含部分得分）。共覆盖 {{ stats|length }} 个知识点。
+    基于内置题库/通用知识点标注，统计你已公布成绩中带知识点题目的得分率（含部分得分）。共覆盖 {{ stats|length }} 个知识点。
   </p>
   {% if weak %}
   <div class="alert alert-warning">

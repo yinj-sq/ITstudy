@@ -12,8 +12,9 @@ import json
 from datetime import datetime, timedelta
 
 from app.extensions import db
-from app.models import (Exam, ExamQuestion, Question, Result, ReviewItem,
+from app.models import (Exam, Question, Result, ReviewItem,
                         SubQuestion, exam_questions_flat)
+from app.services import exam_access
 from app.services.kp_analytics import kp_names_for_question
 
 _MAX_RESULTS = 100
@@ -114,15 +115,21 @@ def collect_wrong_items(student_id, limit_results=_MAX_RESULTS):
         return []
     exam_ids = {r.exam_id for r in results if r.exam_id}
     exams = {e.id: e for e in Exam.query.filter(Exam.id.in_(exam_ids)).all()}
-    visible_exam_ids = {eid for eid, e in exams.items()
-                        if getattr(e, 'allow_view_results', True)}
+    class_id = exam_access.student_class_id(student_id, None)
     cache = {}
     kp_cache = {}
     items = {}
     for r in results:
-        if r.exam_id not in visible_exam_ids:
-            continue
         exam = exams.get(r.exam_id)
+        if not exam or not getattr(exam, 'allow_view_results', True):
+            continue
+        # 与 show_result 同口径：考试模式须已收卷且整卷批改完成才展示/可重练；
+        # 练习模式提交后即开放（否则未收卷考试可经错题重练提前拿到答案）
+        if not exam_access.is_practice(exam):
+            if not exam_access.effective_collected(exam, class_id):
+                continue
+            if getattr(r, 'grading_status', 'auto_graded') == 'pending_review':
+                continue
         scores = _load_dict(r.scores)
         manual = _load_dict(r.manual_scores)
         for question in _exam_questions_cached(r.exam_id, cache):
@@ -164,38 +171,31 @@ def _parse_key(item_key):
 
 
 def resolve_redo_item(student_id, item_key):
-    """校验归属并返回可重练题目（不属于本人可见成绩的题一律 None）。"""
+    """校验归属並返回可重练错题（仅本人可见成绩中真实答错的题，且与成绩页
+    答案解析开放口径一致：考试模式须已收卷且非待批改）。"""
     parsed = _parse_key(item_key)
     if not parsed or not student_id:
         return None
     kind, target_id = parsed
-    rows = (db.session.query(Result.exam_id)
-            .join(Exam, Exam.id == Result.exam_id)
-            .filter(Result.student_id == student_id,
-                    Exam.allow_view_results.is_(True))
-            .distinct().all())
-    exam_ids = {row[0] for row in rows if row[0]}
-    if not exam_ids:
+    # 必须确实是错题本中的条目（答对的题/未收卷考试/待批改整卷一律不可重练）
+    wrong = collect_wrong_items(student_id)
+    match = next((it for it in wrong if it.get('key') == item_key), None)
+    if not match:
         return None
     if kind == 'question':
         q = db.session.get(Question, target_id)
         if not q or q.question_type == 'comprehensive':
             return None
-        linked = db.session.query(ExamQuestion.id).filter(
-            ExamQuestion.exam_id.in_(exam_ids),
-            ExamQuestion.question_id == q.id).first()
-        if not linked:
-            return None
         return {
             'key': item_key, 'kind': 'question',
             'question': q, 'sub': None, 'obj': q, 'parent': q,
-            'question_type': q.question_type,
-            'max_score': _to_float(q.score),
-            'content': q.content or '',
-            'image_url': q.image_url or '',
-            'answer': q.answer or '',
-            'analysis': q.analysis or '',
-            'kp_names': kp_names_for_question(q),
+            'question_type': match['question_type'],
+            'max_score': match['max_score'],
+            'content': match['content'],
+            'image_url': match['image_url'],
+            'answer': match['answer'],
+            'analysis': match['analysis'],
+            'kp_names': match['kp_names'],
         }
     sub = db.session.get(SubQuestion, target_id)
     if not sub:
@@ -203,21 +203,16 @@ def resolve_redo_item(student_id, item_key):
     parent = db.session.get(Question, sub.question_id)
     if not parent:
         return None
-    linked = db.session.query(ExamQuestion.id).filter(
-        ExamQuestion.exam_id.in_(exam_ids),
-        ExamQuestion.question_id == parent.id).first()
-    if not linked:
-        return None
     return {
         'key': item_key, 'kind': 'sub',
         'question': parent, 'sub': sub, 'obj': sub, 'parent': parent,
-        'question_type': sub.question_type,
-        'max_score': _to_float(sub.score),
-        'content': sub.content or '',
-        'image_url': sub.image_url or '',
-        'answer': sub.answer or '',
-        'analysis': parent.analysis or '',
-        'kp_names': kp_names_for_question(parent),
+        'question_type': match['question_type'],
+        'max_score': match['max_score'],
+        'content': match['content'],
+        'image_url': match['image_url'],
+        'answer': match['answer'],
+        'analysis': match['analysis'],
+        'kp_names': match['kp_names'],
     }
 
 

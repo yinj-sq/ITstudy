@@ -65,16 +65,21 @@ def generate_ai_analysis(question):
 
 def create_draft(question, proposed_analysis, source='ai', created_by=''):
     """创建待复核解析草稿（同题已有待复核草稿时更新内容）。"""
+    from app.models import Question
+    # 行锁串行化同题并发生成，避免产生多条 pending 草稿
+    db.session.query(Question).filter(Question.id == question.id).with_for_update().first()
+    actor = str(created_by or '')[:80]
     draft = QuestionAnalysisReview.query.filter_by(
         question_id=question.id, status='pending').order_by(
         QuestionAnalysisReview.id.desc()).first()
     if draft is None:
         draft = QuestionAnalysisReview(question_id=question.id,
                                        proposed_analysis=proposed_analysis,
-                                       source=source, created_by=created_by)
+                                       source=str(source or 'ai')[:20],
+                                       created_by=actor)
         db.session.add(draft)
     else:
         draft.proposed_analysis = proposed_analysis
-        draft.source = source
-        draft.created_by = created_by
+        draft.source = str(source or 'ai')[:20]
+        draft.created_by = actor
     return draft

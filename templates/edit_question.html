@@ -10,7 +10,7 @@
             <!-- 来源卷（可选）：解耦后仅作溯源与快捷归属，改选即同步卷归属 -->
             <div class="mb-3">
                 <label class="form-label">来源试卷（可选：选空=移出试卷仅留题库）</label>
-                <select name="exam_id" class="form-select" aria-label="试卷">
+                <select name="exam_id" class="form-select" aria-label="来源试卷（可选：选空=移出试卷仅留题库）">
                     <option value="">— 仅存题库 —</option>
                     {% for e in exams %}
                     <option value="{{ e.id }}" {% if question.exam_id == e.id %}selected{% endif %}>{{ e.name }}</option>
@@ -22,7 +22,7 @@
             
             <div class="mb-3">
                 <label class="form-label">题型</label>
-                <select name="question_type" class="form-select" id="questionType" onchange="handleQuestionTypeChange()" disabled aria-label="题目类型">
+                <select name="question_type" class="form-select" id="questionType" onchange="handleQuestionTypeChange()" disabled aria-label="题型">
                     <option value="single" {% if question.question_type == 'single' %}selected{% endif %}>单选题</option>
                     <option value="multiple" {% if question.question_type == 'multiple' %}selected{% endif %}>多选题</option>
                     <option value="judge" {% if question.question_type == 'judge' %}selected{% endif %}>判断题</option>
@@ -37,11 +37,11 @@
             </div>
             <div class="mb-3">
                 <label class="form-label">题目内容</label>
-                <textarea name="content" class="form-control" rows="5" required aria-label="题干/内容">{{ question.content }}</textarea>
+                <textarea name="content" class="form-control" rows="5" required aria-label="题目内容">{{ question.content }}</textarea>
             </div>
             <div class="mb-3" id="imgUploadGroup">
                 <label class="form-label">插入图片</label>
-                <input type="file" accept="image/*" id="imgUpload" class="form-control" aria-label="输入项">
+                <input type="file" accept="image/*" id="imgUpload" class="form-control" aria-label="插入图片">
                 <div class="form-text">支持jpg/png/gif等格式，上传后自动插入图片链接到题干</div>
             </div>
             
@@ -54,8 +54,8 @@
                         {% for option in options %}
                         <div class="option-item mb-2">
                             <div class="input-group">
-                                <input type="text" class="form-control" name="options[]" value="{{ option }}" placeholder="选项内容" aria-label="选项内容">
-                                <input type="file" class="form-control" name="option_images[]" accept="image/*" onchange="previewOptionImage(this)" aria-label="输入项 option_images[]">
+                                <input type="text" class="form-control" name="options[]" value="{{ option }}" placeholder="选项内容" aria-label="选项（选择题用竖线|分隔，支持图片）">
+                                <input type="file" class="form-control" name="option_images[]" accept="image/*" onchange="previewOptionImage(this)" aria-label="选项图片">
                                 <button type="button" class="btn btn-outline-danger" onclick="removeOption(this)">删除</button>
                             </div>
                             <div class="option-preview mt-1">
@@ -75,7 +75,7 @@
                         <div class="option-item mb-2">
                             <div class="input-group">
                                 <input type="text" class="form-control" name="options[]" placeholder="选项内容" aria-label="选项内容">
-                                <input type="file" class="form-control" name="option_images[]" accept="image/*" onchange="previewOptionImage(this)" aria-label="输入项 option_images[]">
+                                <input type="file" class="form-control" name="option_images[]" accept="image/*" onchange="previewOptionImage(this)" aria-label="选项图片">
                                 <button type="button" class="btn btn-outline-danger" onclick="removeOption(this)">删除</button>
                             </div>
                             <div class="option-preview mt-1"></div>
@@ -85,7 +85,7 @@
                 <button type="button" class="btn btn-outline-primary mt-2" onclick="addOption()">添加选项</button>
                 <div class="mt-2">
                     <label class="form-label">正确答案</label>
-                    <input type="text" name="answer" class="form-control" value="{{ question.answer if question.question_type == 'single' or question.question_type == 'multiple' else '' }}" placeholder="单选题填A，多选题填ABC" aria-label="单选题填A，多选题填ABC">
+                    <input type="text" name="answer" class="form-control" value="{{ question.answer if question.question_type == 'single' or question.question_type == 'multiple' else '' }}" placeholder="单选题填A，多选题填ABC" aria-label="正确答案">
                 </div>
             </div>
             
@@ -108,12 +108,12 @@
             <div id="pythonFillFields" style="display: none;">
                 <div class="mb-3">
                     <label for="pythonFile" class="form-label">Python文件</label>
-                    <input type="file" class="form-control" id="pythonFile" name="python_file" accept=".py" aria-label="输入项 python_file">
+                    <input type="file" class="form-control" id="pythonFile" name="python_file" accept=".py" >
                     <div class="form-text">上传Python源文件，文件内容应包含填空标记(如①②③)。不修改Python文件则不需上传。</div>
             </div>
             <div class="mb-3">
                     <label class="form-label">答案配置（JSON格式）</label>
-                    <textarea name="python_answers" class="form-control" rows="5" aria-label="输入项 python_answers">{{ question.python_answers }}</textarea>
+                    <textarea name="python_answers" class="form-control" rows="5" aria-label="答案配置（JSON格式）">{{ question.python_answers }}</textarea>
                     <div class="form-text">
                         <p>JSON格式的答案，支持两种格式：</p>
                         <p>1. 序号对应答案：<code>{"1":"答案1", "2":"答案2"}</code></p>
@@ -130,7 +130,7 @@
                 <div class="mb-3">
                     <label class="form-label">答案</label>
                     <textarea name="fill_answer" id="fillAnswerInput" class="form-control" rows="3"
-                              placeholder="答案1|答案2|答案3（留空则为开放式试题，由教师批改）" aria-label="答案1|答案2|答案3（留空则为开放式试题，由教师批改）">{{ question.answer if question.question_type == 'fill' else '' }}</textarea>
+                              placeholder="答案1|答案2|答案3（留空则为开放式试题，由教师批改）" aria-label="答案">{{ question.answer if question.question_type == 'fill' else '' }}</textarea>
                     <div class="form-text">
                         <i class="bi bi-info-circle me-1"></i>填空题答案格式说明：
                         <ul class="mb-0 ps-3 mt-1">
@@ -153,11 +153,11 @@
             <div id="comprehensiveFields" style="display: none;">
                 <div class="mb-3">
                     <label class="form-label">背景概述</label>
-                    <textarea name="background" class="form-control" rows="3" aria-label="背景说明">{{ question.background }}</textarea>
+                    <textarea name="background" class="form-control" rows="3" aria-label="背景概述">{{ question.background }}</textarea>
                 </div>
                 <div class="mb-3">
                     <label class="form-label">结尾说明（可选）</label>
-                    <textarea name="footer_content" class="form-control" rows="6" aria-label="结尾说明">{{ question.footer_content or '' }}</textarea>
+                    <textarea name="footer_content" class="form-control" rows="6" aria-label="结尾说明（可选）">{{ question.footer_content or '' }}</textarea>
                     <div class="form-text">在所有子题目之后显示的参考代码或说明文字。支持多行文本，换行和缩进会被保留。</div>
                 </div>
                 <div class="mb-3">
@@ -204,18 +204,18 @@
             <div id="linkFields" style="display: none;">
             <div class="mb-3">
                     <label class="form-label">外部链接URL</label>
-                    <input type="url" name="content" class="form-control" value="{{ question.content if question.question_type == 'link' else '' }}" aria-label="题干/内容">
+                    <input type="url" name="content" class="form-control" value="{{ question.content if question.question_type == 'link' else '' }}" aria-label="外部链接URL">
                 </div>
             </div>
             
             <div class="row g-2 mb-3">
                 <div class="col-md-8">
                     <label class="form-label" for="editQuestionKp">知识点标签（可选）</label>
-                    <input type="text" name="knowledge_point" id="editQuestionKp" class="form-control" maxlength="200" value="{{ question.knowledge_point or '' }}" placeholder="如：Python 程序设计、算法与数据结构（多个用顿号分隔）" aria-label="如：Python 程序设计、算法与数据结构（多个用顿号分隔）">
+                    <input type="text" name="knowledge_point" id="editQuestionKp" class="form-control" maxlength="200" value="{{ question.knowledge_point or '' }}" placeholder="如：Python 程序设计、算法与数据结构（多个用顿号分隔）" >
                 </div>
                 <div class="col-md-4">
                     <label class="form-label" for="editQuestionDifficulty">难度系数（可选 0–1）</label>
-                    <input type="number" name="difficulty" id="editQuestionDifficulty" class="form-control" step="0.01" min="0" max="1" value="{{ question.difficulty if question.difficulty is not none else '' }}" placeholder="如 0.7（越大越容易）" aria-label="如 0.7（越大越容易）">
+                    <input type="number" name="difficulty" id="editQuestionDifficulty" class="form-control" step="0.01" min="0" max="1" value="{{ question.difficulty if question.difficulty is not none else '' }}" placeholder="如 0.7（越大越容易）" >
                 </div>
             </div>
             <div class="mb-3" id="scoreGroup">

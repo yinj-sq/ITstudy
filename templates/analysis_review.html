@@ -30,12 +30,12 @@
         {% endif %}
         <div class="alert alert-light border mb-2" style="white-space:pre-wrap;">{{ d.proposed_analysis }}</div>
         <div class="d-flex gap-2 flex-wrap align-items-center">
-          <form method="post" action="{{ url_for('questions.analysis_review_approve', review_id=d.id) }}" class="d-flex gap-1 align-items-center">
+          <form method="post" action="{{ url_for('questions.analysis_review_approve', review_id=d.id) }}" class="d-flex gap-1 align-items-center flex-wrap">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <input type="text" name="review_note" class="form-control form-control-sm" maxlength="200" placeholder="审核备注（可选）" aria-label="审核备注">
             <button type="submit" class="btn btn-sm btn-success rounded-pill"><i class="fas fa-check me-1"></i>通过并写入题目</button>
           </form>
-          <form method="post" action="{{ url_for('questions.analysis_review_reject', review_id=d.id) }}" class="d-flex gap-1 align-items-center">
+          <form method="post" action="{{ url_for('questions.analysis_review_reject', review_id=d.id) }}" class="d-flex gap-1 align-items-center flex-wrap">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <input type="text" name="review_note" class="form-control form-control-sm" maxlength="200" placeholder="驳回原因（可选）" aria-label="驳回原因">
             <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill"><i class="fas fa-times me-1"></i>驳回</button>
@@ -55,7 +55,7 @@
         <table class="table table-hover align-middle mb-0">
           <caption class="visually-hidden">无解析题目列表</caption>
           <thead class="table-light">
-            <tr><th>ID</th><th>题型</th><th>题干</th><th style="width:160px;">操作</th></tr>
+            <tr><th scope="col">ID</th><th scope="col">题型</th><th scope="col">题干</th><th scope="col" style="width:160px;">操作</th></tr>
           </thead>
           <tbody>
             {% for q in missing %}
@@ -64,7 +64,7 @@
               <td><span class="badge bg-secondary">{{ q.question_type }}</span></td>
               <td><div style="max-height:70px;overflow:hidden;">{{ q.content|sanitize_rich_text }}</div></td>
               <td>
-                <form method="post" action="{{ url_for('questions.analysis_review_generate', question_id=q.id) }}">
+                <form method="post" class="js-analysis-gen" action="{{ url_for('questions.analysis_review_generate', question_id=q.id) }}">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                   <button type="submit" class="btn btn-sm btn-outline-primary rounded-pill">
                     <i class="fas fa-robot me-1"></i>AI 生成解析
@@ -89,7 +89,7 @@
         <table class="table table-sm align-middle mb-0">
           <caption class="visually-hidden">最近已处理解析记录</caption>
           <thead class="table-light">
-            <tr><th>题目</th><th>状态</th><th>审核人</th><th>时间</th><th>备注</th></tr>
+            <tr><th scope="col">题目</th><th scope="col">状态</th><th scope="col">审核人</th><th scope="col">时间</th><th scope="col">备注</th></tr>
           </thead>
           <tbody>
             {% for r in recent %}
@@ -108,4 +108,20 @@
   </div>
   {% endif %}
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  document.querySelectorAll('form.js-analysis-gen').forEach(function (form) {
+    form.addEventListener('submit', function () {
+      var btn = form.querySelector('button[type="submit"]');
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>生成中…';
+      }
+    });
+  });
+})();
+</script>
 {% endblock %}

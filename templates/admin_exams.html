@@ -14,11 +14,11 @@
       <form method="post" class="row g-3 align-items-end">
         <div class="col-md-4">
           <label class="form-label">试卷名称</label>
-          <input type="text" name="name" class="form-control rounded-pill" required aria-label="姓名">
+          <input type="text" name="name" class="form-control rounded-pill" required aria-label="试卷名称">
         </div>
         <div class="col-md-2">
           <label class="form-label">所属学科</label>
-          <select class="form-select rounded-pill" name="subject_id" aria-label="学科">
+          <select class="form-select rounded-pill" name="subject_id" aria-label="所属学科">
             <option value="">未分类</option>
             {% for s in subjects %}
             <option value="{{ s.id }}">{{ s.name }}</option>
@@ -27,14 +27,14 @@
         </div>
         <div class="col-md-2">
           <label class="form-label">用途</label>
-          <select class="form-select rounded-pill" name="exam_mode" aria-label="输入项 exam_mode">
+          <select class="form-select rounded-pill" name="exam_mode" aria-label="用途">
             <option value="exam">考试（一次作答）</option>
             <option value="practice">练习（可多次）</option>
           </select>
         </div>
         <div class="col-md-2">
           <label class="form-label">时长(分)</label>
-          <input type="number" name="duration" class="form-control rounded-pill" placeholder="考试必填" min="1" aria-label="考试必填">
+          <input type="number" name="duration" class="form-control rounded-pill" placeholder="考试必填" min="1" aria-label="时长(分)">
         </div>
         <div class="col-md-2">
           <button type="submit" class="btn btn-success w-100 rounded-pill"><i class="fas fa-plus"></i> 添加试卷</button>

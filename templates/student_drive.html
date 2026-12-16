@@ -17,7 +17,7 @@
       <form method="post" action="{{ url_for('student_drive.student_drive_upload') }}" enctype="multipart/form-data" class="row g-2 align-items-end">
         <div class="col-md-9">
           <label class="form-label">选择文件</label>
-          <input type="file" name="file" class="form-control" required aria-label="文件">
+          <input type="file" name="file" class="form-control" required aria-label="选择文件">
           <small class="text-muted">单个文件不超过 {{ max_file_size_mb }}MB。教师发布的作业附件也会出现在这里。</small>
         </div>
         <div class="col-md-3">

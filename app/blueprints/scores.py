@@ -3,7 +3,7 @@ from flask import current_app
 from app.extensions import db
 from app.models import Result, Exam, Question, SubQuestion, Student, PythonAnswer, ExamQuestion, Teacher
 from app.decorators import (admin_login_required, login_required,
-                            authenticated_required, teacher_login_required)
+                            authenticated_required, teacher_edit_required)
 from app.utils import measure_time, get_special_markers, excel_safe
 from app.services.scoring_service import (
     JUDGE_TRUTHY, _normalize_choice_letter, _normalize_multi_answer)
@@ -1072,9 +1072,9 @@ def exam_knowledge(exam_id):
 
 
 @scores_bp.route('/teacher/analytics/settings', methods=['POST'])
-@teacher_login_required
+@teacher_edit_required
 def save_analytics_settings():
-    """教师/管理员调整 EWMA 与 BKT 掌握度模型参数（全局生效）。"""
+    """教师/管理员调整 EWMA 与 BKT 掌握度模型参数（编辑模式，全局生效）。"""
     from app.models import SystemConfig
     from app.services.kp_analytics import _PARAM_KEYS
     errors = []

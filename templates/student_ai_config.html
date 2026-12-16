@@ -23,21 +23,21 @@
     <div class="card-body">
       <div class="mb-3">
         <label for="providerSelect" class="form-label">服务商类型</label>
-        <select id="providerSelect" class="form-select" onchange="onProviderChange()" aria-label="输入项">
+        <select id="providerSelect" class="form-select" onchange="onProviderChange()" >
           <option value="openai" {% if not student_config.provider or student_config.provider == 'openai' %}selected{% endif %}>OpenAI 兼容（OpenAI/DeepSeek/通义/智谱/月之暗面等）</option>
           <option value="anthropic" {% if student_config.provider == 'anthropic' %}selected{% endif %}>Anthropic（Claude 原生）</option>
         </select>
       </div>
       <div class="mb-3">
         <label for="apiUrl" class="form-label">API 地址</label>
-        <input type="text" class="form-control" id="apiUrl" placeholder="例如: https://api.deepseek.com/v1" value="{{ student_config.api_url }}" aria-label="例如: https://api.deepseek.com/v1">
+        <input type="text" class="form-control" id="apiUrl" placeholder="例如: https://api.deepseek.com/v1" value="{{ student_config.api_url }}" >
         <div class="form-text" id="apiUrlHint">填写OpenAI兼容的API服务地址</div>
         <div class="form-text">DeepSeek 官方地址（api.deepseek.com）+ deepseek-flash 时，AI 助手自动启用联网搜索、阅读链接、文件输入与内容安全，并提供语音输入与朗读入口。</div>
       </div>
       <div class="mb-3">
         <label for="apiKey" class="form-label">API Key</label>
         <div class="input-group">
-          <input type="password" class="form-control" id="apiKey" placeholder="sk-..." value="{{ student_config.api_key }}" aria-label="sk-...">
+          <input type="password" class="form-control" id="apiKey" placeholder="sk-..." value="{{ student_config.api_key }}" >
           <button class="btn btn-outline-secondary" type="button" onclick="toggleKeyVisibility()" aria-label="查看">
             <i class="fas fa-eye"></i>
           </button>
@@ -47,7 +47,7 @@
       <div class="mb-3">
         <label for="modelSelect" class="form-label">模型</label>
         <div class="input-group">
-          <select class="form-select" id="modelSelect" aria-label="输入项">
+          <select class="form-select" id="modelSelect" >
             {% if student_config.model %}
             <option value="{{ student_config.model }}" selected>{{ student_config.model }}</option>
             {% else %}

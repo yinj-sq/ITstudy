@@ -28,6 +28,17 @@
       <div class="alert alert-info">
         <i class="fas fa-info-circle me-1"></i>Python 填空题需要按代码文件作答，请在「在线测试」中完成；此处不提供即时重练。
       </div>
+      {% if not show_result %}
+      <form method="post" class="d-flex gap-2 flex-wrap">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" name="self_assess" value="mastered" class="btn btn-outline-success rounded-pill">
+          <i class="fas fa-check me-1"></i>已掌握
+        </button>
+        <button type="submit" name="self_assess" value="review" class="btn btn-outline-warning rounded-pill">
+          <i class="fas fa-rotate-right me-1"></i>仍需复习
+        </button>
+      </form>
+      {% endif %}
 
       {% elif not show_result %}
       <form method="post">
@@ -35,8 +46,7 @@
         {% if item.question_type in ('single', 'multiple') %}
           {% for opt in options %}
           <div class="form-check mb-2">
-            <input class="form-check-input" type="{{ 'radio' if item.question_type == 'single' else 'checkbox' }}"
-                   name="answer" id="opt{{ opt.letter }}" value="{{ opt.letter }}" aria-label="答案">
+            <input class="form-check-input" type="{{ 'radio' if item.question_type == 'single' else 'checkbox' }}" name="answer" id="opt{{ opt.letter }}" value="{{ opt.letter }}" >
             <label class="form-check-label" for="opt{{ opt.letter }}">{{ opt.letter }}. {{ opt.text|sanitize_rich_text }}</label>
           </div>
           {% endfor %}
@@ -52,10 +62,10 @@
           </div>
         {% elif item.question_type == 'fill' %}
           <label class="form-label" for="answerInput">你的答案（多个空用 | 分隔）</label>
-          <input class="form-control" id="answerInput" type="text" name="answer" autocomplete="off" aria-label="答案">
+          <input class="form-control" id="answerInput" type="text" name="answer" autocomplete="off" >
         {% else %}
           <label class="form-label" for="answerInput">你的答案</label>
-          <textarea class="form-control" id="answerInput" name="answer" rows="5" placeholder="请在此作答..." aria-label="请在此作答..."></textarea>
+          <textarea class="form-control" id="answerInput" name="answer" rows="5" placeholder="请在此作答..." ></textarea>
         {% endif %}
         <button type="submit" class="btn btn-primary rounded-pill mt-3">
           <i class="fas fa-paper-plane me-1"></i>提交答案
@@ -67,6 +77,15 @@
       <div class="alert alert-info">
         <i class="fas fa-info-circle me-1"></i>已提交作答。该题为开放式作答，无法自动判分，请对照下方参考答案/解析自查。
       </div>
+      <form method="post" class="d-flex gap-2 flex-wrap mb-3">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" name="self_assess" value="mastered" class="btn btn-outline-success rounded-pill">
+          <i class="fas fa-check me-1"></i>已掌握
+        </button>
+        <button type="submit" name="self_assess" value="review" class="btn btn-outline-warning rounded-pill">
+          <i class="fas fa-rotate-right me-1"></i>仍需复习
+        </button>
+      </form>
       {% elif result_correct %}
       <div class="alert alert-success">
         <i class="fas fa-check-circle me-1"></i>回答正确！得分 {{ result_score|round(1) }} / {{ item.max_score|round(1) }}

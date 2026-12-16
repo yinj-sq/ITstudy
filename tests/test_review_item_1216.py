@@ -32,7 +32,7 @@ def test_review_item_sync_due_and_redo_updates(app):
         db.session.flush()
         stu.class_id = cls.id
         exam = Exam(name=f'__ri_exam_{sfx}', exam_mode='exam',
-                    is_active=True, is_visible=True, is_enabled=True,
+                    is_active=True, is_visible=True, is_enabled=True, is_collected=True,
                     duration=60, allow_view_results=True)
         db.session.add(exam)
         db.session.flush()

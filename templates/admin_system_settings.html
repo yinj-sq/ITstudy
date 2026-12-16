@@ -29,7 +29,7 @@
           <div style="width:9rem">
             <input class="form-control" type="number" min="1" max="64" step="1"
                    name="ai_max_concurrent_streams" value="{{ ai_stream_limit }}"
-                   placeholder="部署默认 {{ ai_stream_default }}" aria-label="输入项 ai_max_concurrent_streams">
+                   placeholder="部署默认 {{ ai_stream_default }}" aria-label="AI 流式并发上限">
           </div>
         </div>
         <div class="d-flex justify-content-between align-items-center border-bottom py-3">
@@ -55,7 +55,7 @@
                    min="{{ waitress_threads_min }}" max="{{ waitress_threads_max }}"
                    step="1" name="waitress_threads"
                    value="{{ waitress_threads_saved }}"
-                   placeholder="默认 {{ waitress_threads_default }}" aria-label="输入项 waitress_threads">
+                   placeholder="默认 {{ waitress_threads_default }}" aria-label="Waitress 线程数">
           </div>
         </div>
         <div class="pt-3">

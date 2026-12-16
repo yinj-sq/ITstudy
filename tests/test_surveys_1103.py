@@ -314,15 +314,38 @@ def test_survey_lifecycle_teacher_and_admin(app):
                      'visible': {'teacher': True, 'student': True}}]}],
                 ensure_ascii=False)
             db.session.commit()
+        # 已有答卷后禁止结构性修改（删题/改题型），避免旧答卷按题 id 失联
         resp = _post(owner, f'/teacher/surveys/{ids["survey"]}/edit', {
             'title': f'__sv_survey2_{sfx}', 'description': '',
             'q_type': ['radio'], 'q_title': ['改名后题目'],
             'q_options': ['甲\n乙'], 'q_rows': ['']})
         assert resp.status_code in (302, 303)
         with app.app_context():
+            assert Survey.query.filter_by(id=ids['survey']).one().title \
+                .startswith('__sv_survey_')
+        # 保留原题目结构仅改标题：旧答卷/题目 id 保持有效，课堂树同步新标题
+        with app.app_context():
+            survey_obj = db.session.get(Survey, ids['survey'])
+            orig_qs = sorted(survey_obj.questions, key=lambda q: q.sort_order)
+            edit_form = {
+                'title': f'__sv_survey2_{sfx}', 'description': '',
+                'q_id': [str(q.id) for q in orig_qs],
+                'q_type': [q.q_type for q in orig_qs],
+                'q_title': [q.title for q in orig_qs],
+                'q_options': ['\n'.join(json.loads(q.options or '[]'))
+                              for q in orig_qs],
+                'q_rows': ['\n'.join(json.loads(q.row_titles or '[]'))
+                           for q in orig_qs],
+                'q_required': ['1' if q.required else '0' for q in orig_qs],
+            }
+        resp = _post(owner, f'/teacher/surveys/{ids["survey"]}/edit', edit_form)
+        assert resp.status_code in (302, 303)
+        with app.app_context():
             res = db.session.get(Resource, ids['res'])
             tree = json.loads(res.lesson_tree)
             assert tree[0]['items'][0]['title'] == f'__sv_survey2_{sfx}'
+            assert Survey.query.filter_by(id=ids['survey']).one().title == f'__sv_survey2_{sfx}'
+            assert SurveyAnswer.query.filter_by(survey_id=ids['survey']).count() == 1
         resp = _post(owner, f'/teacher/surveys/{ids["survey"]}/delete')
         assert resp.status_code in (302, 303)
         with app.app_context():

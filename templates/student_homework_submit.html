@@ -63,11 +63,11 @@
           <form method="post" enctype="multipart/form-data">
             <div class="mb-3">
               <label class="form-label">文字作答</label>
-              <textarea name="text_content" class="form-control" rows="6" placeholder="输入你的答案..." aria-label="输入你的答案...">{{ existing.text_content if existing else '' }}</textarea>
+              <textarea name="text_content" class="form-control" rows="6" placeholder="输入你的答案..." aria-label="文字作答">{{ existing.text_content if existing else '' }}</textarea>
             </div>
             <div class="mb-3">
               <label class="form-label">上传文件</label>
-              <input type="file" name="attachments" class="form-control" multiple aria-label="输入项 attachments">
+              <input type="file" name="attachments" class="form-control" multiple aria-label="上传文件">
               <small class="text-muted">支持图片/PDF/音视频/Office文档</small>
             </div>
             <div class="d-flex gap-2">

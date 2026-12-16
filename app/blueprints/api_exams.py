@@ -207,6 +207,10 @@ def get_exam(exam_id):
             exam_ended = True
         elif not attempt and not collected and not _cross_site:
             try:
+                from app.models import AnswerBehavior as _AB
+                _AB.query.filter_by(
+                    student_id=session.get('student_id'),
+                    exam_id=exam_id).delete(synchronize_session=False)
                 attempt = ExamAttempt(
                     student_id=session.get('student_id'), exam_id=exam_id,
                     start_time=datetime.now())
@@ -451,8 +455,19 @@ def delete_exam(exam_id):
 @api_bp.route('/exam/<int:exam_id>/answer-behavior', methods=['POST'])
 @api_login_required
 def record_answer_behavior(exam_id):
-    """学生答题行为采集（耗时/修改次数/信心，每生每题 upsert）。"""
-    from app.models import AnswerBehavior, ExamQuestion
+    """学生答题行为采集（耗时/修改次数/信心，每生每题 upsert）。
+
+    仅允许当前确实在考（存在未超时开考记录）或刚交卷 10 分钟内的学生上报，
+    避免任意账号向未发放/任意试卷预写行为数据；同一秒并发上报使用
+    PostgreSQL ON CONFLICT upsert，失败不会整批丢失。
+    """
+    import math
+    from datetime import datetime, timedelta
+    from sqlalchemy.dialects.postgresql import insert as _pg_insert
+    from app.models import (AnswerBehavior, ExamAttempt, ExamQuestion,
+                            Result)
+    from app.services import exam_access
+    from app.services.scoring_service import attempt_is_stale
     student_id = session.get('student_id')
     if not student_id:
         return jsonify({'success': False, 'message': '仅学生可记录答题行为',
@@ -460,6 +475,25 @@ def record_answer_behavior(exam_id):
     exam = db.session.get(Exam, exam_id)
     if not exam:
         return jsonify({'success': False, 'message': '试卷不存在'}), 404
+    class_id = exam_access.student_class_id(
+        student_id, session.get('student_class_id'))
+    attempt = ExamAttempt.query.filter_by(
+        student_id=student_id, exam_id=exam_id).first()
+    live_attempt = bool(attempt and not attempt_is_stale(exam, attempt))
+    recent_submit = False
+    if not live_attempt:
+        latest = Result.query.filter_by(
+            student_id=student_id, exam_id=exam_id).order_by(
+            Result.submit_time.desc()).first()
+        if latest and latest.submit_time and \
+                latest.submit_time >= datetime.now() - timedelta(minutes=10):
+            recent_submit = True
+    if not live_attempt and not recent_submit:
+        return jsonify({'success': False, 'message': '当前不在考试中，无法记录答题行为',
+                        'code': 403}), 403
+    if not live_attempt and not exam_access.exam_available(exam, class_id):
+        return jsonify({'success': False, 'message': '试卷不可访问',
+                        'code': 403}), 403
     data = request.get_json(silent=True) or {}
     if 'items' in data:
         items = data.get('items')
@@ -470,6 +504,16 @@ def record_answer_behavior(exam_id):
     items = [item for item in items[:200] if isinstance(item, dict)]
     if not items:
         return jsonify({'success': False, 'message': '没有可记录的数据'}), 400
+
+    def _parse_int(raw, lo, hi, default=None):
+        try:
+            v = float(raw)
+        except (TypeError, ValueError, OverflowError):
+            return default
+        if not math.isfinite(v):
+            return default
+        return max(lo, min(hi, int(v)))
+
     qids = set()
     for item in items:
         qid = parse_int(item.get('question_id'))
@@ -481,49 +525,53 @@ def record_answer_behavior(exam_id):
             ExamQuestion.question_id).filter(
             ExamQuestion.exam_id == exam_id,
             ExamQuestion.question_id.in_(qids)).all()}
-    existing = {row.question_id: row for row in AnswerBehavior.query.filter_by(
-        student_id=student_id, exam_id=exam_id).filter(
-        AnswerBehavior.question_id.in_(linked or {0})).all()}
-    updated = 0
-    for item in items:
-        qid = parse_int(item.get('question_id'))
-        if not qid or qid not in linked:
-            continue
-        try:
-            elapsed_ms = max(0, min(int(float(item.get('elapsed_ms') or 0)),
-                                    24 * 3600 * 1000))
-        except (TypeError, ValueError):
-            elapsed_ms = 0
-        try:
-            modify_count = max(0, min(int(float(item.get('modify_count') or 0)),
-                                      10000))
-        except (TypeError, ValueError):
-            modify_count = 0
-        confidence = None
-        raw_conf = item.get('confidence')
-        if raw_conf not in (None, ''):
-            try:
-                c = int(raw_conf)
-                if 1 <= c <= 5:
-                    confidence = c
-            except (TypeError, ValueError):
-                confidence = None
-        row = existing.get(qid)
-        if row is None:
-            row = AnswerBehavior(student_id=student_id, exam_id=exam_id,
-                                 question_id=qid)
-            db.session.add(row)
-            existing[qid] = row
-        row.elapsed_ms = max(int(row.elapsed_ms or 0), elapsed_ms)
-        row.modify_count = max(int(row.modify_count or 0), modify_count)
-        if confidence is not None:
-            row.confidence = confidence
-        updated += 1
+    now = datetime.now()
+    updated_qids = set()
     try:
+        for item in items:
+            qid = parse_int(item.get('question_id'))
+            if not qid or qid not in linked:
+                continue
+            elapsed_ms = _parse_int(
+                item.get('elapsed_ms'), 0, 24 * 3600 * 1000, default=0) or 0
+            modify_count = _parse_int(
+                item.get('modify_count'), 0, 10000, default=0) or 0
+            conf_update = False
+            confidence = None
+            if 'confidence' in item:
+                raw_conf = item.get('confidence')
+                if raw_conf in (None, ''):
+                    conf_update = True
+                    confidence = None
+                else:
+                    c = _parse_int(raw_conf, 1, 5, default=None)
+                    if c is not None:
+                        conf_update = True
+                        confidence = c
+            values = {
+                'student_id': student_id, 'exam_id': exam_id,
+                'question_id': qid, 'elapsed_ms': elapsed_ms,
+                'modify_count': modify_count, 'confidence': confidence,
+                'updated_at': now,
+            }
+            set_ = {
+                'elapsed_ms': func.greatest(
+                    func.coalesce(AnswerBehavior.elapsed_ms, 0), elapsed_ms),
+                'modify_count': func.greatest(
+                    func.coalesce(AnswerBehavior.modify_count, 0), modify_count),
+                'updated_at': now,
+            }
+            if conf_update:
+                set_['confidence'] = confidence
+            stmt = _pg_insert(AnswerBehavior).values(**values)
+            stmt = stmt.on_conflict_do_update(
+                index_elements=['student_id', 'exam_id', 'question_id'],
+                set_=set_)
+            db.session.execute(stmt)
+            updated_qids.add(qid)
         db.session.commit()
     except Exception:
         db.session.rollback()
         current_app.logger.error('记录答题行为失败', exc_info=True)
         return jsonify({'success': False, 'message': '记录失败'}), 500
-    return jsonify({'success': True, 'updated': updated})
-
+    return jsonify({'success': True, 'updated': len(updated_qids)})

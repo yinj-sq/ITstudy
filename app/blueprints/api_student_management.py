@@ -171,10 +171,12 @@ def api_delete_student(student_id):
     try:
         # 先清理外键引用（与批量删除/class_management 一致），
         # 否则有考试结果等关联记录时删除触发 IntegrityError → 500
-        from app.blueprints.class_management import _cleanup_student_records
-        _cleanup_student_records(student_id)
+        from app.blueprints.class_management import (
+            _cleanup_student_records, _cleanup_student_disk_files)
+        sub_ids, disk_paths = _cleanup_student_records(student_id)
         db.session.delete(student)
         db.session.commit()
+        _cleanup_student_disk_files(sub_ids, disk_paths)
         invalidate_lookup_cache('classes')
         return jsonify({'success': True, 'message': '学生已删除'})
     except Exception as e:
@@ -212,10 +214,12 @@ def api_batch_delete_students():
         # 先清理外键引用（与 class_management 删除单个学生一致），
         # 否则有考试结果等关联记录时 bulk delete 触发 IntegrityError → 500；
         # 按 id 集合一次性清理，避免逐人循环 14 次 DB 往返
-        from app.blueprints.class_management import _cleanup_student_records_batch
-        _cleanup_student_records_batch(ids)
+        from app.blueprints.class_management import (
+            _cleanup_student_records_batch, _cleanup_student_disk_files)
+        sub_ids, disk_paths = _cleanup_student_records_batch(ids)
         deleted = Student.query.filter(Student.id.in_(ids)).delete(synchronize_session=False)
         db.session.commit()
+        _cleanup_student_disk_files(sub_ids, disk_paths)
         invalidate_lookup_cache('classes')
         return jsonify({'success': True, 'message': f'已删除 {deleted} 名学生'})
     except Exception as e:
@@ -255,19 +259,22 @@ def api_batch_reset_password():
     new_pw = data.get('new_password', '').strip()
     if not ids:
         return jsonify({'success': False, 'message': '请选择学生'}), 400
-    ok_pw, pw_msg = validate_password(new_pw)
-    if not ok_pw:
-        return jsonify({'success': False, 'message': pw_msg}), 400
+    targets = [db.session.get(Student, sid) for sid in ids]
+    targets = [s for s in targets if s]
+    for student in targets:
+        ok_pw, pw_msg = validate_password(
+            new_pw, username=student.name,
+            student_number=student.student_number or '')
+        if not ok_pw:
+            return jsonify({'success': False, 'message': pw_msg}), 400
     count = 0
     reset_students = []
-    for sid in ids:
-        student = db.session.get(Student, sid)
-        if student:
-            student.set_password(new_pw)
-            student.has_changed_password = False
-            reset_students.append(
-                (student.student_number, student.name, student.ip_address))
-            count += 1
+    for student in targets:
+        student.set_password(new_pw)
+        student.has_changed_password = False
+        reset_students.append(
+            (student.student_number, student.name, student.ip_address))
+        count += 1
     db.session.commit()
     admin_ip = get_client_ip()
     for number, name, last_ip in reset_students:

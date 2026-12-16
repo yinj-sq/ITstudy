@@ -784,9 +784,8 @@ Section Uninstall
     ; 位于 static\uploads/homework/submissions/question_img/chunks）——保留便于
     ; 重装恢复。旧版根目录 uploads 只是历史外链 .url 目录，不是项目数据目录：
     ; 删除数据分支整目录清理，保留分支仅在为空时顺手移除（含 .url 则保留）。
-    ; backups（日志归档）两个分支都会清理：它只是 archive_logs.py 已导出日志的
-    ; 副本，保留无价值且体积随运行持续增长（故下面 keep_data 里也删它，
-    ; 弹窗文案必须如实写明，否则用户会以为"否"能保住备份）
+    ; backups 含审计日志归档（合规要求留存不少于 6 个月）与管理员备份：
+    ; 删除数据分支一并清理；保留数据分支必须保留，否则卸载即丢失审计留存
     ; 命令行 /DELDATA=1 删除运行数据、/DELDATA=0 保留（供静默卸载
     ; `uninst.exe /S` 使用）；未指定才弹窗，且静默缺省「否」= 保留
     ; （/SD IDNO：无人值守卸载绝不擅自删数据）
@@ -799,7 +798,7 @@ Section Uninstall
     ${If} $R9 == "0"
         Goto keep_data
     ${EndIf}
-    MessageBox MB_YESNO|MB_ICONQUESTION "是否同时删除运行数据？$\n$\n「是」：删除 instance（密钥/配置）、data、backups、static（含 static\uploads 等全部上传数据）、旧版 uploads（如存在）$\n「否」：保留 instance、data、static（含 static\uploads 等上传数据）及根目录账号/数据库配置文件（推荐，重装后数据与管理员密码无损）$\n$\n注：Introduction\ 插件目录、内置题库与 backups（日志归档）两个选项都会清理" /SD IDNO IDYES del_data
+    MessageBox MB_YESNO|MB_ICONQUESTION "是否同时删除运行数据？$\n$\n「是」：删除 instance（密钥/配置）、data、backups（含审计日志归档）、static（含 static\uploads 等全部上传数据）、旧版 uploads（如存在）$\n「否」：保留 instance、data、backups、static（含 static\uploads 等上传数据）及根目录账号/数据库配置文件（推荐，重装后数据与管理员密码无损）$\n$\n注：Introduction\ 插件目录与内置题库两个选项都会清理" /SD IDNO IDYES del_data
     Goto keep_data
   del_data:
     RMDir /r "$INSTDIR\instance"
@@ -816,7 +815,7 @@ Section Uninstall
     ; question_img 等真实上传数据；重装时程序资产被新版本覆盖，数据无损）；
     ; 旧版根目录 uploads 若为空则移除，若含历史 .url 外链文件则原样保留
     RMDir "$INSTDIR\uploads"
-    RMDir /r "$INSTDIR\backups"
+    ; backups 含审计日志归档（留存≥6个月）与备份文件，保留数据分支不得删除
     ; 根目录的账号文件与数据库连接配置同属运行数据：先备份进保留的
     ; instance 目录，del_prog 清理根目录后再恢复到原位——此前被
     ; Delete "$INSTDIR\*.*" 一并删掉，重装后改过的管理员密码失效、
@@ -855,6 +854,17 @@ Section Uninstall
         ${If} ${FileExists} "$INSTDIR\instance\postgresql.txt"
             CopyFiles /SILENT "$INSTDIR\instance\postgresql.txt" "$INSTDIR\postgresql.txt"
             Delete "$INSTDIR\instance\postgresql.txt"
+        ${EndIf}
+        ; CopyFiles 回根目录会继承 Program Files 默认 ACL（Users 可读明文口令/
+        ; 密码哈希），回拷后重新收紧为 SYSTEM + Administrators
+        ${If} ${FileExists} "$INSTDIR\postgresql.txt"
+            ExecWait 'icacls "$INSTDIR\postgresql.txt" /inheritance:r /grant:r SYSTEM:F Administrators:F' $0
+        ${EndIf}
+        ${If} ${FileExists} "$INSTDIR\admin_account.txt"
+            ExecWait 'icacls "$INSTDIR\admin_account.txt" /inheritance:r /grant:r SYSTEM:F Administrators:F' $0
+        ${EndIf}
+        ${If} ${FileExists} "$INSTDIR\admin_account.initial.txt"
+            ExecWait 'icacls "$INSTDIR\admin_account.initial.txt" /inheritance:r /grant:r SYSTEM:F Administrators:F' $0
         ${EndIf}
     ${EndIf}
     ; 内置资源是程序资产而非运行数据，两个数据选项都应删除；

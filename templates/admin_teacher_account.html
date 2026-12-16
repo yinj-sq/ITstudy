@@ -43,11 +43,11 @@
         </div>
         <div class="col-md-3">
           <label class="form-label">显示名称</label>
-          <input type="text" name="display_name" class="form-control" placeholder="如：张老师" aria-label="如：张老师">
+          <input type="text" name="display_name" class="form-control" placeholder="如：张老师" aria-label="显示名称">
         </div>
         <div class="col-md-2">
           <label class="form-label">初始密码</label>
-          <input type="password" name="password" class="form-control" minlength="6" required aria-label="密码">
+          <input type="password" name="password" class="form-control" minlength="6" required aria-label="初始密码">
         </div>
         <div class="col-md-2">
           <label class="form-label">年级 <span class="text-danger">*</span></label>
@@ -84,7 +84,7 @@
           <input type="hidden" name="action" value="set_readonly_code">
           <div>
             <label class="form-label small mb-1">设置/重置访问码</label>
-            <input type="password" name="readonly_code" class="form-control form-control-sm" minlength="6" placeholder="至少6位" required aria-label="至少6位">
+            <input type="password" name="readonly_code" class="form-control form-control-sm" minlength="6" placeholder="至少6位" required aria-label="设置/重置访问码">
           </div>
           <button class="btn btn-primary btn-sm">保存</button>
         </form>
@@ -209,7 +209,7 @@
         <div class="modal-body">
           <p class="small text-muted">教师：<strong class="password-name"></strong></p>
           <label class="form-label">新密码 <span class="text-danger">*</span></label>
-          <input type="password" name="password" class="form-control" minlength="6" required aria-label="密码">
+          <input type="password" name="password" class="form-control" minlength="6" required aria-label="新密码">
           <small class="text-muted">至少 6 位；保存后该教师已登录的旧会话立即失效。</small>
         </div>
         <div class="modal-footer">

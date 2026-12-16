@@ -61,7 +61,8 @@ def metrics():
     if token:
         auth = request.headers.get('Authorization') or ''
         provided = auth[7:].strip() if auth.lower().startswith('bearer ') else ''
-        if not provided or not hmac.compare_digest(provided, token):
+        if not provided or not hmac.compare_digest(
+                provided.encode('utf-8'), token.encode('utf-8')):
             return Response('Unauthorized', status=401,
                             mimetype='text/plain; charset=utf-8')
     now = time.time()

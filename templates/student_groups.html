@@ -53,11 +53,11 @@
                 <form method="post" action="{{ url_for('student_groups.update_group') }}" class="row g-2 align-items-end">
                   <div class="col-md-6">
                     <label class="form-label small mb-1">修改口号</label>
-                    <input type="text" class="form-control form-control-sm" name="slogan" value="{{ my_group.slogan or '' }}" placeholder="小组口号" aria-label="小组口号">
+                    <input type="text" class="form-control form-control-sm" name="slogan" value="{{ my_group.slogan or '' }}" placeholder="小组口号" aria-label="修改口号">
                   </div>
                   <div class="col-md-4">
                     <label class="form-label small mb-1">转让组长</label>
-                    <select class="form-select form-select-sm" name="new_leader_id" aria-label="输入项 new_leader_id">
+                    <select class="form-select form-select-sm" name="new_leader_id" aria-label="转让组长">
                       <option value="">不转让</option>
                       {% for m in my_group.members %}
                       {% if m.id != student.id %}
@@ -120,6 +120,9 @@
               <i class="fas fa-clock me-1"></i>你有 {{ my_requests|length }} 条入组申请等待审批
             </div>
             {% endif %}
+            <button class="btn btn-outline-danger w-100 mt-2" data-bs-toggle="modal" data-bs-target="#appealModal">
+              <i class="fas fa-exclamation-triangle me-1"></i>申诉
+            </button>
           {% endif %}
         </div>
       </div>

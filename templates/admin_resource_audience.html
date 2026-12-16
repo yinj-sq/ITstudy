@@ -42,7 +42,7 @@
               <input class="form-check-input" type="checkbox" name="all_grades" value="1" id="allGrades">
               <label class="form-check-label" for="allGrades">不限年级（全体年级可用）</label>
             </div>
-            <select multiple class="form-select form-select-sm" name="grades" size="6" id="gradeSel" aria-label="输入项 grades">
+            <select multiple class="form-select form-select-sm" name="grades" size="6" id="gradeSel" aria-label="不限年级（全体年级可用）">
               {% for g in grade_options %}<option value="{{ g }}">{{ g }}</option>{% endfor %}
             </select>
             <div class="small text-muted mt-1">未勾选「不限」时至少选择 1 个年级</div>
@@ -52,7 +52,7 @@
               <input class="form-check-input" type="checkbox" name="all_subjects" value="1" id="allSubjects">
               <label class="form-check-label" for="allSubjects">不限学科（全体学科可用）</label>
             </div>
-            <select multiple class="form-select form-select-sm" name="subject_ids" size="6" id="subjectSel" aria-label="输入项 subject_ids">
+            <select multiple class="form-select form-select-sm" name="subject_ids" size="6" id="subjectSel" aria-label="不限学科（全体学科可用）">
               {% for s in subjects %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
             </select>
             <div class="small text-muted mt-1">教师任教学科需命中任一所选学科</div>

@@ -79,7 +79,7 @@
             <div class="row g-3 align-items-end">
                 <div class="col-md-3">
                     <label class="form-label">按班级查看</label>
-                    <select class="form-select" id="classFilter" onchange="loadAttendance()" aria-label="输入项">
+                    <select class="form-select" id="classFilter" onchange="loadAttendance()" aria-label="按班级查看">
                         <option value="">全部班级</option>
                         {% for c in classes %}
                         <option value="{{ c.id }}" {% if class_id == c.id|string %}selected{% endif %}>{{ c.name }}</option>
@@ -146,11 +146,11 @@
                     <div class="col-md-3">
                         <label class="form-label">日期</label>
                         <input type="date" class="form-control" id="historyDate"
-                               value="{{ today }}" aria-label="输入项">
+                               value="{{ today }}" aria-label="日期">
                     </div>
                     <div class="col-md-3">
                         <label class="form-label">班级</label>
-                        <select class="form-select" id="historyClass" aria-label="输入项">
+                        <select class="form-select" id="historyClass" aria-label="班级">
                             <option value="">选择班级</option>
                             {% for c in classes %}
                             <option value="{{ c.id }}">{{ c.name }}</option>
@@ -206,11 +206,11 @@
                 <div class="row g-3 align-items-end">
                     <div class="col-md-2">
                         <label class="form-label" for="periodDate">日期</label>
-                        <input type="date" class="form-control" id="periodDate" value="{{ today }}" aria-label="输入项">
+                        <input type="date" class="form-control" id="periodDate" value="{{ today }}" >
                     </div>
                     <div class="col-md-3">
                         <label class="form-label" for="periodClass">班级</label>
-                        <select class="form-select" id="periodClass" aria-label="输入项">
+                        <select class="form-select" id="periodClass" >
                             <option value="">选择班级</option>
                             {% for c in classes %}
                             <option value="{{ c.id }}">{{ c.name }}</option>
@@ -219,7 +219,7 @@
                     </div>
                     <div class="col-md-2">
                         <label class="form-label" for="periodName">节次</label>
-                        <select class="form-select" id="periodName" aria-label="输入项">
+                        <select class="form-select" id="periodName" >
                             {% for pn in period_names %}<option value="{{ pn }}">{{ pn }}</option>{% endfor %}
                         </select>
                     </div>

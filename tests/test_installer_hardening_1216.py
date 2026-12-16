@@ -51,3 +51,7 @@ def test_keep_data_preserves_account_and_db_config_files():
         assert f'CopyFiles /SILENT "$INSTDIR\\instance\\{name}" "$INSTDIR\\{name}"' in prog
     assert 'StrCpy $R8 "1"' in keep
     assert '保留根目录账号/数据库配置文件' in src
+    # 保留数据分支不得删除 backups（含审计日志归档/备份）；回拷配置需重收紧 ACL
+    assert 'RMDir /r "$INSTDIR\\backups"' not in keep
+    assert 'icacls "$INSTDIR\\postgresql.txt" /inheritance:r /grant:r SYSTEM:F Administrators:F' in prog
+    assert 'icacls "$INSTDIR\\admin_account.txt" /inheritance:r /grant:r SYSTEM:F Administrators:F' in prog

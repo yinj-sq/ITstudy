@@ -56,7 +56,7 @@
   <!-- 筛选 -->
   <div class="row g-2 mb-3">
     <div class="col-auto">
-      <select class="form-select form-select-sm rounded-pill" onchange="location.href='?exam_id='+this.value+'&class_id={{ class_filter }}'" aria-label="输入项">
+      <select class="form-select form-select-sm rounded-pill" onchange="location.href='?exam_id='+this.value+'&class_id={{ class_filter }}'" aria-label="试卷筛选">
         <option value="">全部试卷</option>
         {% for e in exams %}
         <option value="{{ e.id }}" {% if exam_filter == e.id|string %}selected{% endif %}>{{ e.name }}</option>
@@ -64,7 +64,7 @@
       </select>
     </div>
     <div class="col-auto">
-      <select class="form-select form-select-sm rounded-pill" onchange="location.href='?exam_id={{ exam_filter }}&class_id='+this.value" aria-label="输入项">
+      <select class="form-select form-select-sm rounded-pill" onchange="location.href='?exam_id={{ exam_filter }}&class_id='+this.value" aria-label="班级筛选">
         <option value="">全部班级</option>
         {% for c in classes %}
         <option value="{{ c.id }}" {% if class_filter == c.id|string %}selected{% endif %}>{{ c.name }}</option>

@@ -431,7 +431,7 @@ def toggle_exam_flag(exam_id):
                             Result.exam_id == exam_id).all():
                     if sid and (sid not in latest_result or rid > latest_result[sid]):
                         latest_result[sid] = rid
-                for sid, rid in list(latest_result.items())[:500]:
+                for sid, rid in list(latest_result.items())[:5000]:
                     add_notification('student', sid, 'grade',
                                      f'成绩已公布：{exam.name}',
                                      '点击查看成绩详情。', f'/result/{rid}')
@@ -767,18 +767,14 @@ def teacher_exam_copy(exam_id):
 
 
 def _auto_compose_context(teacher_id=None):
-    from app.models import GaokaoKp, Question
-    from app.services.auto_compose import available_sources
-    from app.services.kp_classifier import split_knowledge_points
-    generic = set()
-    for (kp_text,) in db.session.query(Question.knowledge_point).filter(
-            Question.knowledge_point.isnot(None)).all():
-        generic.update(split_knowledge_points(kp_text))
+    from app.models import GaokaoKp
+    from app.services.auto_compose import (available_sources,
+                                           available_generic_kps)
     return {
         'source_options': available_sources(teacher_id),
         'gaokao_kps': GaokaoKp.query.order_by(
             GaokaoKp.level, GaokaoKp.path).all(),
-        'generic_kps': sorted(generic),
+        'generic_kps': available_generic_kps(teacher_id),
         'back_url': (url_for('questions.teacher_questions') if teacher_id
                      else url_for('exam_management.admin_exams')),
         'form_action': (url_for('exam_management.teacher_auto_compose')

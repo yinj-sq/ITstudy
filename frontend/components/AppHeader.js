@@ -11,7 +11,7 @@
 const AppHeader = {
   name: 'AppHeader',
   template: `
-    <header class="bg-blue-600 text-white shadow-md">
+    <header class="bg-blue-600 text-white shadow-md" @keydown.esc="closeDetails">
       <nav class="container mx-auto px-4">
         <div class="flex items-center justify-between h-14">
           <!-- Logo / 品牌 -->
@@ -25,6 +25,8 @@ const AppHeader = {
             @click="mobileMenuOpen = !mobileMenuOpen"
             class="md:hidden p-2 rounded-lg hover:bg-blue-700 transition-colors"
             aria-label="切换导航菜单"
+            :aria-expanded="mobileMenuOpen ? 'true' : 'false'"
+            aria-controls="spa-mobile-nav"
           >
             <i :class="mobileMenuOpen ? 'fas fa-times' : 'fas fa-bars'" class="text-lg"></i>
           </button>
@@ -98,6 +100,7 @@ const AppHeader = {
                   <router-link to="/admin/exams" class="block px-3 py-2 text-sm hover:bg-gray-100">试卷管理</router-link>
                   <router-link to="/admin/questions" class="block px-3 py-2 text-sm hover:bg-gray-100">题库管理</router-link>
                   <a href="/admin/grading" class="block px-3 py-2 text-sm hover:bg-gray-100">批改中心</a>
+                  <a href="/teacher/analysis_review" class="block px-3 py-2 text-sm hover:bg-gray-100">解析复核</a>
                   <a href="/admin/tools/import-python-fill" class="block px-3 py-2 text-sm hover:bg-gray-100">导入 Python 填空题</a>
                 </div>
               </details>
@@ -162,7 +165,7 @@ const AppHeader = {
 
         <!-- 移动端导航菜单 -->
         <transition name="slide-down">
-          <div v-if="mobileMenuOpen" class="md:hidden pb-3 border-t border-blue-500">
+          <div v-if="mobileMenuOpen" id="spa-mobile-nav" class="md:hidden pb-3 border-t border-blue-500">
             <template v-if="userRole === 'guest'">
               <router-link to="/" @click="mobileMenuOpen = false"
                 class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors mt-1">
@@ -190,14 +193,15 @@ const AppHeader = {
                 class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors">
                 <i class="fas fa-pencil-alt mr-2"></i>在线测试
               </router-link>
-              <a href="/student/home" class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors"><i class="fas fa-house mr-2"></i>今日学习</a>
-              <a href="/student/homework" class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors"><i class="fas fa-tasks mr-2"></i>我的作业</a>
-              <a href="/student/wrong-questions" class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors"><i class="fas fa-bookmark mr-2"></i>错题本</a>
-              <a href="/student/knowledge" class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors"><i class="fas fa-diagram-project mr-2"></i>知识点掌握</a>
-              <a href="/student/drive" class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors"><i class="fas fa-cloud mr-2"></i>个人网盘</a>
-              <a href="/groups" class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors"><i class="fas fa-layer-group mr-2"></i>学习小组</a>
-              <a href="/student/leave" class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors"><i class="fas fa-calendar-minus mr-2"></i>请假申请</a>
-              <a href="/notifications" class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors"><i class="fas fa-bell mr-2"></i>消息通知</a>
+              <a href="/student/home" @click="mobileMenuOpen = false" class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors"><i class="fas fa-house mr-2"></i>今日学习</a>
+              <a href="/student/homework" @click="mobileMenuOpen = false" class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors"><i class="fas fa-tasks mr-2"></i>我的作业</a>
+              <a href="/student/wrong-questions" @click="mobileMenuOpen = false" class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors"><i class="fas fa-bookmark mr-2"></i>错题本</a>
+              <a href="/student/knowledge" @click="mobileMenuOpen = false" class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors"><i class="fas fa-diagram-project mr-2"></i>知识点掌握</a>
+              <a href="/student/drive" @click="mobileMenuOpen = false" class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors"><i class="fas fa-cloud mr-2"></i>个人网盘</a>
+              <a href="/groups" @click="mobileMenuOpen = false" class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors"><i class="fas fa-layer-group mr-2"></i>学习小组</a>
+              <a href="/student/leave" @click="mobileMenuOpen = false" class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors"><i class="fas fa-calendar-minus mr-2"></i>请假申请</a>
+              <a href="/notifications" @click="mobileMenuOpen = false" class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors"><i class="fas fa-bell mr-2"></i>消息通知</a>
+              <a href="/change-password" @click="mobileMenuOpen = false" class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors"><i class="fas fa-key mr-2"></i>修改密码</a>
               <router-link to="/trend" @click="mobileMenuOpen = false"
                 class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors">
                 <i class="fas fa-chart-line mr-2"></i>成绩趋势
@@ -219,6 +223,8 @@ const AppHeader = {
               <router-link to="/admin/questions" @click="mobileMenuOpen = false"
                 class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors">题库管理</router-link>
               <a href="/admin/grading" class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors">批改中心</a>
+              <a href="/teacher/analysis_review" class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors">解析复核</a>
+              <a href="/admin/tools/import-python-fill" class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors">导入 Python 填空题</a>
               <div class="px-3 pt-2 pb-1 text-xs text-blue-200">班级与考勤</div>
               <a href="/admin/classes" class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors">班级信息</a>
               <a href="/admin/groups" class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors">学习小组</a>
@@ -333,22 +339,41 @@ const AppHeader = {
       }
     };
 
-    // 点击外部关闭移动菜单
+    const closeDetails = () => {
+      document.querySelectorAll('header details[open]').forEach((d) => d.removeAttribute('open'));
+    };
+
+    // 点击外部/菜单链接后关闭移动菜单与展开的桌面下拉
     const handleClickOutside = (event) => {
+      const target = event.target;
       if (mobileMenuOpen.value) {
-        const header = event.target.closest('header');
-        if (!header) {
-          mobileMenuOpen.value = false;
-        }
+        const header = target.closest('header');
+        if (!header) mobileMenuOpen.value = false;
+      }
+      if (target.closest('header details a')) {
+        const det = target.closest('details');
+        if (det) det.removeAttribute('open');
+      }
+      document.querySelectorAll('header details[open]').forEach((d) => {
+        if (!d.contains(target)) d.removeAttribute('open');
+      });
+    };
+
+    const handleEsc = (event) => {
+      if (event.key === 'Escape') {
+        closeDetails();
+        mobileMenuOpen.value = false;
       }
     };
 
     onMounted(() => {
       document.addEventListener('click', handleClickOutside);
+      document.addEventListener('keydown', handleEsc);
     });
 
     onUnmounted(() => {
       document.removeEventListener('click', handleClickOutside);
+      document.removeEventListener('keydown', handleEsc);
     });
 
     return {
@@ -356,7 +381,8 @@ const AppHeader = {
       userRole,
       userName,
       isActive,
-      handleLogout
+      handleLogout,
+      closeDetails
     };
   }
 };

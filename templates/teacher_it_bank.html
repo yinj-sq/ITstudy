@@ -34,7 +34,7 @@
         </div>
         <div class="col-md-3">
           <label class="form-label small">来源</label>
-          <select name="source" class="form-select form-select-sm" aria-label="输入项 source">
+          <select name="source" class="form-select form-select-sm" aria-label="来源">
             <option value="">全部</option>
             {% for s in sources %}
             <option value="{{ s }}" {% if request.args.get('source') == s %}selected{% endif %}>{{ s }}</option>
@@ -43,7 +43,7 @@
         </div>
         <div class="col-md-4">
           <label class="form-label small">关键词</label>
-          <input type="text" name="q" class="form-control form-control-sm" value="{{ request.args.get('q', '') }}" placeholder="搜索题干…" aria-label="搜索题干…">
+          <input type="text" name="q" class="form-control form-control-sm" value="{{ request.args.get('q', '') }}" placeholder="搜索题干…" aria-label="关键词">
         </div>
         <div class="col-md-1">
           <button class="btn btn-primary btn-sm w-100" aria-label="搜索"><i class="fas fa-search"></i></button>

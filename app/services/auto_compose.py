@@ -122,6 +122,19 @@ def load_candidates(source, teacher_id=None):
     return []
 
 
+def available_generic_kps(teacher_id=None):
+    """当前角色可选来源中出现的通用知识点标签（不泄露其他教师个人题库）。"""
+    generic = set()
+    for source, _label in available_sources(teacher_id):
+        if source == 'gaokao':
+            continue
+        for candidate in _question_candidates(source, teacher_id=teacher_id):
+            for kp in candidate['all_kps']:
+                if kp.startswith('g:'):
+                    generic.add(kp[2:])
+    return sorted(generic)
+
+
 def _kp_prereq_order(source, target_kps):
     """先修/层级顺序：上级（低 level）知识点排在前面。"""
     order = {}
@@ -245,7 +258,8 @@ def compose_exam(name, source, counts, target_kps=None, cover_all=False,
     name = (name or '').strip()
     if not name:
         return False, '试卷名称不能为空', None, None
-    if Exam.query.filter_by(name=name).first():
+    stored_name = name[:100]
+    if Exam.query.filter_by(name=stored_name).first():
         return False, '试卷名称已存在，请使用其他名称', None, None
     easy = int(counts.get('easy', 0) or 0)
     medium = int(counts.get('medium', 0) or 0)
@@ -274,7 +288,7 @@ def compose_exam(name, source, counts, target_kps=None, cover_all=False,
     selected = report['selected']
     if not selected:
         return False, '没有满足条件的题目（请检查来源/知识点/难度配额）', None, report
-    exam = Exam(name=name[:100], subject_id=subject_id,
+    exam = Exam(name=stored_name, subject_id=subject_id,
                 teacher_id=teacher_id, is_active=True, is_visible=True,
                 is_enabled=False, exam_mode=exam_mode, duration=duration,
                 allow_view_results=False)

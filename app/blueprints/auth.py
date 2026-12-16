@@ -903,6 +903,36 @@ def admin_teacher_account():
             from app.models import ExamClassAccess as _ExamClassAccess
             _ExamClassAccess.query.filter_by(released_by=_teacher_id).update(
                 {_ExamClassAccess.released_by: None}, synchronize_session=False)
+            # 教师创建的试卷与个人题库题目：转交管理员（置空归属外键）而非随账号
+            # 删除，避免全新建库的外键约束阻止删账号并保留已有成绩/题目内容
+            from app.models import Exam as _Exam, Question as _Question
+            from app.models import QuestionBasketItem as _QuestionBasketItem
+            _Exam.query.filter_by(teacher_id=_teacher_id).update(
+                {_Exam.teacher_id: None}, synchronize_session=False)
+            _Question.query.filter_by(owner_teacher_id=_teacher_id).update(
+                {_Question.owner_teacher_id: None}, synchronize_session=False)
+            _QuestionBasketItem.query.filter_by(
+                owner_type='teacher', owner_id=_teacher_id).delete(
+                synchronize_session=False)
+            # 账号登录轨迹（按账号 id 关联，无外键但属个人数据，随账号删除）
+            from app.models import AccountSession as _AccountSession
+            from app.models import AccountPageView as _AccountPageView
+            _t_sess_ids = [sid for (sid,) in db.session.query(
+                _AccountSession.id).filter(
+                _AccountSession.account_type == 'teacher',
+                _AccountSession.account_id == _teacher_id).all()]
+            _AccountPageView.query.filter(
+                _AccountPageView.account_type == 'teacher',
+                _AccountPageView.account_id == _teacher_id).delete(
+                synchronize_session=False)
+            if _t_sess_ids:
+                _AccountPageView.query.filter(
+                    _AccountPageView.session_id.in_(_t_sess_ids)).delete(
+                    synchronize_session=False)
+            _AccountSession.query.filter(
+                _AccountSession.account_type == 'teacher',
+                _AccountSession.account_id == _teacher_id).delete(
+                synchronize_session=False)
             # teacher_subject / resource_share 由 ORM 多对多关系在删除教师时
             # 自动清理；不要先手动 DELETE，否则 flush 会因关联行已不存在
             # 抛出 StaleDataError。
@@ -1003,6 +1033,28 @@ def admin_accounts():
                 # 此前不看目标状态，已停用的账号在只剩一个启用账号时删不掉
                 flash('至少保留一个启用的管理员账号', 'danger')
             else:
+                from app.models import QuestionBasketItem as _QuestionBasketItem
+                _QuestionBasketItem.query.filter_by(
+                    owner_type='admin', owner_id=account.id).delete(
+                    synchronize_session=False)
+                from app.models import AccountSession as _AccountSession
+                from app.models import AccountPageView as _AccountPageView
+                _a_sess_ids = [sid for (sid,) in db.session.query(
+                    _AccountSession.id).filter(
+                    _AccountSession.account_type == 'admin',
+                    _AccountSession.account_id == account.id).all()]
+                _AccountPageView.query.filter(
+                    _AccountPageView.account_type == 'admin',
+                    _AccountPageView.account_id == account.id).delete(
+                    synchronize_session=False)
+                if _a_sess_ids:
+                    _AccountPageView.query.filter(
+                        _AccountPageView.session_id.in_(_a_sess_ids)).delete(
+                        synchronize_session=False)
+                _AccountSession.query.filter(
+                    _AccountSession.account_type == 'admin',
+                    _AccountSession.account_id == account.id).delete(
+                    synchronize_session=False)
                 db.session.delete(account)
                 db.session.commit()
                 # 删除即时失效已登录会话

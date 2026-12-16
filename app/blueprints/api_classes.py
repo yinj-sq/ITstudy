@@ -105,6 +105,9 @@ def api_delete_class(class_id):
         from app.models import ExamClassAccess
         ExamClassAccess.query.filter_by(class_id=class_id).delete(
             synchronize_session=False)
+        from app.models import TeacherAIShare
+        TeacherAIShare.query.filter_by(class_id=class_id).delete(
+            synchronize_session=False)
         # 解除 classroom_setting.active_class_id 对该班级的引用
         ClassroomSetting.query.filter_by(active_class_id=class_id).update(
             {ClassroomSetting.active_class_id: None}, synchronize_session=False)

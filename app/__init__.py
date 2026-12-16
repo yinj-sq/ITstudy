@@ -670,7 +670,17 @@ def create_app():
             path = 'index.html'
         else:
             path = safe_path
-        resp = send_from_directory(frontend_dir, path)
+        if path == 'index.html':
+            from flask import Response, abort
+            # SPA 入口 HTML 必须走严格 CSP（nonce + 属性哈希）：send_from_directory
+            # 返回 direct_passthrough=True，会被 CSP 中间件跳过而回落 unsafe-inline
+            try:
+                with open(os.path.join(frontend_dir, path), encoding='utf-8') as f:
+                    resp = Response(f.read(), mimetype='text/html; charset=utf-8')
+            except OSError:
+                abort(404)
+        else:
+            resp = send_from_directory(frontend_dir, path)
         # SPA 静态资源缓存头（此前无任何缓存策略，每次访问都重取全部脚本；
         # send_from_directory 自带 Last-Modified → 条件请求 304。业务脚本
         # 无版本参数，短缓存 10 分钟 + ETag 校验足够）

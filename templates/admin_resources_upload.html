@@ -14,11 +14,11 @@
         <div class="row g-3 mb-3">
           <div class="col-md-5">
             <label class="form-label">资源标题 <span class="text-danger">*</span></label>
-            <input type="text" class="form-control" id="title" name="title" required placeholder="输入资源名称" aria-label="输入资源名称">
+            <input type="text" class="form-control" id="title" name="title" required placeholder="输入资源名称" aria-label="资源标题">
           </div>
           <div class="col-md-5">
             <label class="form-label" for="subjectId">所属学科</label>
-            <select class="form-select" name="subject_id" id="subjectId" aria-label="学科">
+            <select class="form-select" name="subject_id" id="subjectId" >
               <option value="">未分类</option>
               {% for s in subjects %}
               <option value="{{ s.id }}">{{ s.name }}</option>
@@ -39,7 +39,7 @@
         </div>
         <div class="mb-3">
           <label class="form-label">子文件夹 <small class="text-muted">(可选)</small></label>
-          <input type="text" class="form-control" id="subfolder" name="subfolder" placeholder="留空则存入根目录" aria-label="留空则存入根目录">
+          <input type="text" class="form-control" id="subfolder" name="subfolder" placeholder="留空则存入根目录" aria-label="子文件夹(可选)">
         </div>
         <div class="mb-3">
           <label class="form-label">答题数据采集 <i class="fas fa-question-circle text-muted" title="选择如何采集学生答题数据"></i></label>
@@ -62,12 +62,12 @@
         <div class="row g-2 mb-3">
           <div class="col-md-6">
             <label class="form-label" for="file">选择文件 <span class="text-danger">*</span></label>
-            <input type="file" class="form-control" id="file" name="file" multiple aria-label="文件">
+            <input type="file" class="form-control" id="file" name="file" multiple >
             <small class="text-muted">可选多个文件；不支持 exe/bat/cmd/msi/ps1/dll/jar 等可执行/脚本类型</small>
           </div>
           <div class="col-md-6">
             <label class="form-label" for="folderInput">或选择整个文件夹</label>
-            <input type="file" class="form-control" id="folderInput" name="folder" webkitdirectory directory multiple aria-label="输入项 folder">
+            <input type="file" class="form-control" id="folderInput" name="folder" webkitdirectory directory multiple >
             <small class="text-muted">上传整个文件夹（含子目录）；含禁止类型时会先列出具体文件并阻止上传</small>
           </div>
         </div>

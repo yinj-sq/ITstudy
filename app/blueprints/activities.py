@@ -11,7 +11,7 @@ from sqlalchemy.orm import joinedload
 from app.extensions import db, cache
 from app.models import (Resource, Log, LearningActivity, StudentWork,
                         WorkEvaluation, ExcellenceThreshold, Class, Student)
-from app.decorators import teacher_login_required, authenticated_required
+from app.decorators import teacher_login_required, teacher_edit_required, authenticated_required
 from app.services.student_drive_service import (
     get_preview_type, validate_drive_filename, _discard_orphan)
 from app.services.resource_access import (
@@ -792,6 +792,23 @@ def admin_work_delete(work_id):
     return redirect(url_for('activities.admin_works_activity', act_id=act_id))
 
 
+@activities_bp.route('/admin/works/<int:work_id>/rotate-public-token',
+                      methods=['POST'])
+@teacher_edit_required
+def admin_work_rotate_public_token(work_id):
+    """重置优秀作品公开链接（撤销旧的公开访问 token，需重新分享新链接）。"""
+    import uuid
+    work = db.get_or_404(StudentWork, work_id)
+    if not _teacher_can_manage_resource(work.activity.resource):
+        flash('只有活动创建者可以重置公开链接', 'danger')
+        return redirect(url_for('activities.admin_works'))
+    work.public_token = uuid.uuid4().hex
+    db.session.commit()
+    flash('公开链接已重置，旧公开链接立即失效', 'success')
+    return redirect(url_for('activities.admin_works_activity',
+                            act_id=work.activity_id))
+
+
 @activities_bp.route('/admin/works/evaluate/<int:work_id>', methods=['GET', 'POST'])
 @activities_bp.route('/teacher/works/evaluate/<int:work_id>', methods=['GET', 'POST'])
 @teacher_login_required
@@ -834,11 +851,11 @@ def admin_work_evaluate(work_id):
 
 @activities_bp.route('/admin/works/threshold/<int:act_id>', methods=['POST'])
 @activities_bp.route('/teacher/works/threshold/<int:act_id>', methods=['POST'])
-@teacher_login_required
+@teacher_edit_required
 def admin_work_threshold(act_id):
     activity = db.get_or_404(LearningActivity, act_id)
-    if not _teacher_resource_visible(activity.resource):
-        flash('该资源不在教师课堂端展示', 'danger')
+    if not _teacher_can_manage_resource(activity.resource):
+        flash('只有活动创建者可以调整优秀作品阈值', 'danger')
         return redirect(url_for('activities.admin_works'))
     threshold = ExcellenceThreshold.query.filter_by(activity_id=act_id).first()
     if not threshold:

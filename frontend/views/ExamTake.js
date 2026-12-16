@@ -33,8 +33,10 @@ const ExamTake = {
           </div>
           <div v-if="currentQuestion.id" class="mt-3 flex items-center gap-2 text-sm text-gray-600 flex-wrap">
             <label :for="'confidence-' + currentQuestion.id" class="font-medium">本题作答信心：</label>
-            <select :id="'confidence-' + currentQuestion.id" v-model="confidence[currentQuestion.id]"
-                    @change="flushBehavior" class="px-2 py-1 border border-gray-300 rounded" aria-label="本题作答信心">
+            <select :id="'confidence-' + currentQuestion.id"
+                    :value="confidence[currentQuestion.id] || ''"
+                    @change="setConfidence($event.target.value)"
+                    class="px-2 py-1 border border-gray-300 rounded">
               <option value="">未选择</option>
               <option value="1">1 完全没把握</option>
               <option value="2">2 不太有把握</option>
@@ -79,7 +81,10 @@ const ExamTake = {
               <div v-for="(opt, idx) in parsedOptions" :key="idx"
                 class="p-3 border rounded-lg cursor-pointer transition hover:border-blue-400"
                 :class="isOptionSelected(idx) ? 'border-blue-500 bg-blue-50' : 'border-gray-200'"
-                @click="selectOption(idx)">
+                role="button" tabindex="0" :aria-pressed="isOptionSelected(idx) ? 'true' : 'false'"
+                @click="selectOption(idx)"
+                @keydown.enter.prevent="selectOption(idx)"
+                @keydown.space.prevent="selectOption(idx)">
                 <span class="font-medium text-gray-600 mr-2">{{ optionLetter(idx) }}.</span>
                 <span>{{ opt }}</span>
                 <img v-if="optionImage(currentQuestion, idx, opt)" :src="optionImage(currentQuestion, idx, opt)"
@@ -98,13 +103,15 @@ const ExamTake = {
             <!-- 填空题 -->
             <div v-if="currentQuestion.question_type === 'fill'" class="space-y-2">
               <input v-model="currentAnswer" type="text" placeholder="多个填空用 | 分隔"
-                class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500" / aria-label="多个填空用 | 分隔">
+                :aria-label="'第' + (currentQuestion.seq || (currentIndex + 1)) + '题填空答案（多个填空用 | 分隔）'"
+                class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500" />
             </div>
 
             <!-- 简答题（主题型）：此前 SPA 无作答控件，该题只显示题干，
                  交卷按未作答处理且无提示；SSR 考试页有同型 textarea -->
             <div v-if="currentQuestion.question_type === 'short_answer'" class="space-y-2">
               <textarea v-model="currentAnswer" rows="5" placeholder="请在此作答..."
+                :aria-label="'第' + (currentQuestion.seq || (currentIndex + 1)) + '题简答作答'"
                 class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"></textarea>
               <p class="text-sm text-gray-500">简答题提交后由教师批改评分</p>
             </div>
@@ -137,14 +144,18 @@ const ExamTake = {
                   <div v-for="(opt, oidx) in parseSubOptions(sub)" :key="oidx"
                     class="text-sm p-2 rounded cursor-pointer"
                     :class="isSubOptionSelected(sub, optionLetter(oidx)) ? 'bg-blue-100 text-blue-700' : ''"
-                    @click="setSubAnswer(sub, optionLetter(oidx))">
+                    role="button" tabindex="0" :aria-pressed="isSubOptionSelected(sub, optionLetter(oidx)) ? 'true' : 'false'"
+                    @click="setSubAnswer(sub, optionLetter(oidx))"
+                    @keydown.enter.prevent="setSubAnswer(sub, optionLetter(oidx))"
+                    @keydown.space.prevent="setSubAnswer(sub, optionLetter(oidx))">
                     {{ optionLetter(oidx) }}. {{ opt }}
                     <img v-if="optionImage(sub, oidx, opt)" :src="optionImage(sub, oidx, opt)"
                       alt="选项图片" class="img-fluid mt-1 rounded" style="max-height:120px;">
                   </div>
                 </div>
                 <input v-else-if="sub.question_type === 'fill'" v-model="subAnswers[sub.id]" type="text"
-                  class="mt-1 w-full px-3 py-1 border border-gray-300 rounded text-sm" placeholder="多个填空用 | 分隔" / aria-label="多个填空用 | 分隔">
+                  class="mt-1 w-full px-3 py-1 border border-gray-300 rounded text-sm" placeholder="多个填空用 | 分隔"
+                  :aria-label="'综合题第' + (idx + 1) + '小题填空答案（多个填空用 | 分隔）'" />
                 <!-- 判断小题：对/错按钮，选中态高亮；提交值 true/false 与 HTML 版一致 -->
                 <div v-else-if="sub.question_type === 'judge'" class="mt-2 flex space-x-2">
                   <button v-for="val in ['true','false']" :key="val"
@@ -154,7 +165,8 @@ const ExamTake = {
                 </div>
                 <!-- 简答小题：文本域作答 -->
                 <textarea v-else-if="sub.question_type === 'short_answer'" v-model="subAnswers[sub.id]" rows="4"
-                  class="mt-1 w-full px-3 py-1 border border-gray-300 rounded text-sm" placeholder="请在此作答..."></textarea>
+                  class="mt-1 w-full px-3 py-1 border border-gray-300 rounded text-sm" placeholder="请在此作答..."
+                  :aria-label="'综合题第' + (idx + 1) + '小题简答作答'"></textarea>
               </div>
             </div>
             <!-- 综合题结尾说明 / 参考代码 -->
@@ -247,12 +259,14 @@ const ExamTake = {
     const behaviorMap = {}
     let questionTimerStart = Date.now()
     let behaviorFlushTimer = null
+    let suppressBehaviorCount = false
     function ensureBehavior(qid) {
       if (!behaviorMap[qid]) behaviorMap[qid] = { elapsedMs: 0, modifyCount: 0 }
       return behaviorMap[qid]
     }
-    function pauseQuestionTimer() {
-      const q = currentQuestion.value
+    function pauseQuestionTimer(question) {
+      // 传入旧题对象：watch(currentIndex) 回调里 currentQuestion 已是新题
+      const q = question || currentQuestion.value
       if (q && q.id) {
         ensureBehavior(q.id).elapsedMs += Date.now() - questionTimerStart
       }
@@ -266,7 +280,7 @@ const ExamTake = {
         const b = ensureBehavior(q.id)
         const elapsed = b.elapsedMs + (cur && cur.id === q.id ? now - questionTimerStart : 0)
         const conf = confidence[q.id] ? parseInt(confidence[q.id], 10) : null
-        if (elapsed > 0 || b.modifyCount > 0 || conf) {
+        if (elapsed > 0 || b.modifyCount > 0 || conf || (q.id in confidence)) {
           items.push({ question_id: q.id, elapsed_ms: Math.round(elapsed),
                        modify_count: b.modifyCount, confidence: conf })
         }
@@ -278,10 +292,20 @@ const ExamTake = {
       const items = buildBehaviorItems()
       if (!items.length) return
       try {
-        axios.post('/api/exam/' + exam.value.id + '/answer-behavior',
-          { items: items }, { withCredentials: true })
-          .catch(function () {})
+        // fetch + keepalive：pagehide/unmount 时 axios XHR 可能被浏览器取消
+        // （CSRF 头由全局 ui-feedback.js fetch 补丁自动注入）
+        window.fetch('/api/exam/' + exam.value.id + '/answer-behavior', {
+          method: 'POST', keepalive: true, credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ items: items })
+        }).catch(function () {})
       } catch (e) {}
+    }
+    function setConfidence(val) {
+      const q = currentQuestion.value
+      if (!q || !q.id) return
+      confidence[q.id] = val || ''
+      flushBehavior()
     }
     function scheduleBehaviorFlush() {
       if (behaviorFlushTimer) clearTimeout(behaviorFlushTimer)
@@ -333,6 +357,7 @@ const ExamTake = {
         ;(q.sub_questions || []).forEach((s) => validSub.add(String(s.id)))
       })
       let any = false
+      suppressBehaviorCount = true
       if (draft.answers && typeof draft.answers === 'object') {
         Object.keys(draft.answers).forEach((k) => {
           const v = draft.answers[k]
@@ -365,9 +390,11 @@ const ExamTake = {
         if (sc > 0) switchCount = sc
         if (am > 0) awayMs = am
       }
+      Vue.nextTick(function () { suppressBehaviorCount = false })
       return any
     }
     function discardDraft() {
+      suppressBehaviorCount = true
       Object.keys(answers).forEach((k) => { delete answers[k] })
       Object.keys(subAnswers).forEach((k) => { delete subAnswers[k] })
       Object.keys(pythonUploaded).forEach((k) => { delete pythonUploaded[k] })
@@ -377,20 +404,23 @@ const ExamTake = {
       clearDraft()
       draftRestored.value = false
       draftSubmitted = false
+      Vue.nextTick(function () { suppressBehaviorCount = false })
     }
     Vue.watch(answers, scheduleSaveDraft, { deep: true })
     Vue.watch(subAnswers, scheduleSaveDraft, { deep: true })
     Vue.watch(answers, function () {
+      if (suppressBehaviorCount) return
       const q = currentQuestion.value
       if (q && q.id) { ensureBehavior(q.id).modifyCount += 1; scheduleBehaviorFlush() }
     }, { deep: true })
     Vue.watch(subAnswers, function () {
+      if (suppressBehaviorCount) return
       const q = currentQuestion.value
       if (q && q.id) { ensureBehavior(q.id).modifyCount += 1; scheduleBehaviorFlush() }
     }, { deep: true })
     Vue.watch(pythonUploaded, scheduleSaveDraft, { deep: true })
-    Vue.watch(currentIndex, function () {
-      pauseQuestionTimer()
+    Vue.watch(currentIndex, function (newIdx, oldIdx) {
+      pauseQuestionTimer(questions.value[oldIdx])
       flushBehavior()
     })
 
@@ -649,6 +679,7 @@ const ExamTake = {
         ? extraFields.question_id
         : currentQuestion.value.id
       pythonUploaded[qid] = true
+      if (qid) { ensureBehavior(qid).modifyCount += 1; scheduleBehaviorFlush() }
       // 上传成功（响应留待页面状态反映，不再打印响应细节）
     }
 
@@ -711,6 +742,7 @@ const ExamTake = {
     return {
       confidence,
       flushBehavior,
+      setConfidence,
       exam, questions, currentIndex, answers, subAnswers, loading, error, submitting,
       timeLeftText, draftRestored, reloginCount,
       currentQuestion, answeredCount, progressPercent, progressColor,

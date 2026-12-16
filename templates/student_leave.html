@@ -16,12 +16,11 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <div class="col-md-4">
           <label class="form-label" for="leaveDate">请假日期</label>
-          <input type="date" class="form-control" id="leaveDate" name="leave_date"
-                 min="{{ today }}" value="{{ today }}" required aria-label="输入项 leave_date">
+          <input type="date" class="form-control" id="leaveDate" name="leave_date" min="{{ today }}" value="{{ today }}" required >
         </div>
         <div class="col-md-4">
           <label class="form-label" for="leaveType">请假类型</label>
-          <select class="form-select" id="leaveType" name="leave_type" aria-label="输入项 leave_type">
+          <select class="form-select" id="leaveType" name="leave_type" >
             {% for key, label in leave_types.items() %}
             <option value="{{ key }}">{{ label }}</option>
             {% endfor %}
@@ -29,8 +28,7 @@
         </div>
         <div class="col-12">
           <label class="form-label" for="leaveReason">请假原因</label>
-          <textarea class="form-control" id="leaveReason" name="reason" rows="3"
-                    maxlength="200" placeholder="请填写请假原因（200 字以内）" required aria-label="请填写请假原因（200 字以内）"></textarea>
+          <textarea class="form-control" id="leaveReason" name="reason" rows="3" maxlength="200" placeholder="请填写请假原因（200 字以内）" required ></textarea>
         </div>
         <div class="col-12">
           <button type="submit" class="btn btn-primary rounded-pill">
