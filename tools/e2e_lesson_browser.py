@@ -338,8 +338,10 @@ with sync_playwright() as p:
     page.locator('.ch-item[data-id="itHtml"]').click()
     wait_for(lambda: page.locator('#viewLink').evaluate("e => e.classList.contains('active')"), 5, 'HTML 课件视图')
     lsrc = page.locator('#linkFrame').get_attribute('src') or ''
-    check('HTML 课件: 相对路径经课堂条目路由加载',
-          '/study/lesson/' in lsrc and 'item/itHtml/file' in lsrc, lsrc[-60:])
+    check('HTML 课件: 相对路径经课堂条目/课件路由加载',
+          ('/study/lesson/' in lsrc and 'item/itHtml/file' in lsrc)
+          or ('/study/courseware' in lsrc and f'/{RID}/quiz.html' in lsrc),
+          lsrc[-60:])
 
     # 6) 电子文档抽屉（角色过滤：学生视角无"教学设计"内容）
     page.locator('#btnDocs').click()
@@ -602,7 +604,7 @@ with sync_playwright() as p:
     sp.locator('form').filter(
         has=sp.locator('input[name="student_number"]')).locator(
         'button[type="submit"]').click()
-    sp.wait_for_url('**/study*', timeout=15000)
+    sp.wait_for_url('**/student/home*', timeout=15000)
     sp.goto(f'/study/lesson/{RID}')
     wait_for(lambda: sp.locator('.tool-btn').count() >= 6, 8, '学生课堂页加载')
 

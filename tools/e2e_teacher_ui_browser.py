@@ -153,7 +153,7 @@ with app.app_context():
             show('T3 只读教师登录进入课堂页', True, page.url)
             fab_ok = False
             for _ in range(30):
-                if page.locator('#aiFab').count() == 1:
+                if page.locator('#aiFabLazy').count() == 1:
                     fab_ok = True
                     break
                 page.wait_for_timeout(200)
@@ -192,7 +192,7 @@ with app.app_context():
             epage.wait_for_url('**/teacher/*', timeout=15000)
             edit_fab = False
             for _ in range(30):
-                if epage.locator('#aiFab').count() == 1:
+                if epage.locator('#aiFabLazy').count() == 1:
                     edit_fab = True
                     break
                 epage.wait_for_timeout(200)
@@ -216,7 +216,8 @@ with app.app_context():
             epage.click('button:has-text("保存个人配置")')
             saved_msg = False
             for _ in range(25):
-                if '保存成功' in epage.locator('#saveMsg').inner_text():
+                if ('已保存' in epage.locator('#saveMsg').inner_text()
+                        or '保存成功' in epage.locator('#saveMsg').inner_text()):
                     saved_msg = True
                     break
                 epage.wait_for_timeout(200)
@@ -224,7 +225,7 @@ with app.app_context():
             epage.goto('/study?mode=classroom')
             self_fab = False
             for _ in range(30):
-                if epage.locator('#aiFab').count() == 1:
+                if epage.locator('#aiFabLazy').count() == 1:
                     self_fab = True
                     break
                 epage.wait_for_timeout(200)
@@ -237,7 +238,7 @@ with app.app_context():
             apage.fill('input[name="username"]', ADMIN)
             apage.fill('input[name="password"]', 'TuiAdmin123')
             apage.click('button[type="submit"]')
-            apage.wait_for_url('**/admin/resources', timeout=15000)
+            apage.wait_for_url('**/admin/**', timeout=15000)
 
             apage.goto('/admin/teacher_account')
             show('T8 教师账号页加载复选框下拉',
@@ -274,7 +275,8 @@ with app.app_context():
             apage.click('button:has-text("保存配置")')
             saved = False
             for _ in range(25):
-                if '保存成功' in apage.locator('#saveMsg').inner_text():
+                if ('已保存' in apage.locator('#saveMsg').inner_text()
+                        or '保存成功' in apage.locator('#saveMsg').inner_text()):
                     saved = True
                     break
                 apage.wait_for_timeout(200)

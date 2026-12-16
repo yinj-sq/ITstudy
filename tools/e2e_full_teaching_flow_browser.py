@@ -31,7 +31,7 @@ sys.path.insert(0, os.getcwd())
 
 from app import create_app  # noqa: E402
 from app.extensions import db  # noqa: E402
-from app.models import (AdminAccount, AttendanceRecord, Class,  # noqa: E402
+from app.models import (AdminAccount, AnswerBehavior, AttendanceRecord, Class,  # noqa: E402
                         ClassroomSession, Exam, ExamAttempt, ExamQuestion,
                         ExcellenceThreshold, Homework, HomeworkSubmission,
                         LearningActivity, PythonAnswer, PythonFile, Question,
@@ -111,6 +111,9 @@ def cleanup():
                 PythonFile.query.filter(
                     PythonFile.question_id.in_(q_ids)).delete(
                         synchronize_session=False)
+            AnswerBehavior.query.filter(
+                AnswerBehavior.exam_id.in_(ex_ids)).delete(
+                    synchronize_session=False)
             ExamQuestion.query.filter(
                 ExamQuestion.exam_id.in_(ex_ids)).delete(
                     synchronize_session=False)
@@ -169,8 +172,11 @@ def cleanup():
             AttendanceRecord.query.filter(
                 AttendanceRecord.student_id.in_(stu_ids)).delete(
                     synchronize_session=False)
+            AnswerBehavior.query.filter(
+                AnswerBehavior.student_id.in_(stu_ids)).delete(
+                    synchronize_session=False)
             Student.query.filter(Student.id.in_(stu_ids)).delete(
-                synchronize_session=False)
+                    synchronize_session=False)
         tids = [r[0] for r in db.session.query(Teacher.id).filter(
             Teacher.username.like('__flow_%')).all()]
         if tids:
@@ -314,6 +320,9 @@ def login_student(page):
     page.locator('form').filter(
         has=page.locator('input[name="student_number"]')).locator(
         'button[type="submit"]').click()
+    # 学生登录后先进入学生首页，再进入资源学习页
+    page.wait_for_url('**/student/home*', timeout=15000)
+    page.goto('/study')
     page.wait_for_url('**/study*', timeout=15000)
 
 

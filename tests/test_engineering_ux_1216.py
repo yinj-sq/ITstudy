@@ -101,6 +101,20 @@ def test_schema_alembic_v34_tables(app):
                 'question_basket_item'} <= tables
 
 
+def test_schema_migrations_repairs_missing_table(app):
+    """旧库曾被误 stamp 到 head 时，启动迁移仍应补建缺失表（v34 回归）。"""
+    from sqlalchemy import inspect, text
+    from app.services import schema_migrations as sm
+    with app.app_context():
+        db.session.execute(text('DROP TABLE IF EXISTS answer_behavior CASCADE'))
+        db.session.commit()
+        url = str(app.config.get('SQLALCHEMY_DATABASE_URI') or '')
+        sm._DONE_URLS.discard(url)
+        engine_used = sm.ensure_schema(app)
+        assert engine_used == 'alembic'
+        assert 'answer_behavior' in inspect(db.engine).get_table_names()
+
+
 def test_answer_behavior_api_upsert_and_validation(app):
     sfx = uuid.uuid4().hex[:8]
     ids = {}
@@ -393,6 +407,12 @@ def test_split_modules_reexports_and_env_guards():
     assert hasattr(u, 'has_dot_segment') and hasattr(u, 'has_win_path_alias')
     assert hasattr(resources, '_merge_chunks_to_file')
     assert hasattr(resources, '_acquire_chunk_task_lock')
+    assert hasattr(resources, '_sanitize_lesson_tree')
+    assert hasattr(resources, '_invalidate_audience_caches')
+    assert hasattr(ai, '_read_limited_json') and hasattr(ai, '_deepseek_root')
+    assert hasattr(ai, '_build_diagram_eval_prompt')
+    assert hasattr(ai, 'STUDENT_PAGE_ONLY_KEY')
+    assert hasattr(ai, '_teacher_ai_config')
     assert len(ai.VISION_MODEL_PRESETS) >= 8
     assert len(ai.IMAGE_MODEL_PRESETS) >= 5
     assert ai._valid_model_name('gpt-4o-mini') and not ai._valid_model_name('bad name')

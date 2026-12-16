@@ -33,10 +33,17 @@ def ensure_schema(app):
             tables = set(inspector.get_table_names())
             if tables and 'alembic_version' not in tables:
                 # 历史部署由 create_all + migrate_db 建库，没有 Alembic 版本表：
-                # 先标记为当前 head，再由下方 migrate_db 幂等补齐全部历史 DDL
+                # 先 create_all 补建缺失新表，再标记当前 head，后续由
+                # migrate_db 幂等补齐历史列级 DDL
+                db.create_all()
                 alembic_stamp(directory=migrations_dir(app), revision='head')
-            alembic_upgrade(directory=migrations_dir(app), revision='head')
-            engine_used = 'alembic'
+                engine_used = 'create_all'
+            else:
+                alembic_upgrade(directory=migrations_dir(app), revision='head')
+                # 兜底：旧版本若曾仅被 stamp 到 head 或迁移断链，补建缺失表；
+                # create_all 只建不存在的表，不改动已有表结构
+                db.create_all()
+                engine_used = 'alembic'
         except Exception:
             db.session.rollback()
             app.logger.warning(

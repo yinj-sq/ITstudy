@@ -25,7 +25,7 @@ sys.path.insert(0, os.getcwd())
 
 from app import create_app  # noqa: E402
 from app.extensions import cache, db  # noqa: E402
-from app.models import (Class, ClassroomSession, Exam, ExamAttempt,  # noqa: E402
+from app.models import (AnswerBehavior, Class, ClassroomSession, Exam, ExamAttempt,  # noqa: E402
                         ExamQuestion, Log, Question, Result, Student)  # noqa: E402
 
 PORT = 5050
@@ -51,6 +51,9 @@ def cleanup():
     with app.app_context():
         eids = [e.id for e in Exam.query.filter(Exam.name.like('__oe_%')).all()]
         if eids:
+            AnswerBehavior.query.filter(
+                AnswerBehavior.exam_id.in_(eids)).delete(
+                    synchronize_session=False)
             ExamAttempt.query.filter(ExamAttempt.exam_id.in_(eids)).delete(
                 synchronize_session=False)
             Result.query.filter(Result.exam_id.in_(eids)).delete(
@@ -129,7 +132,7 @@ def login_student(browser, number):
     page.fill('input[name="password"]', 'OePass123')
     page.locator('form').filter(has=page.locator('input[name="student_number"]')) \
         .locator('button[type="submit"]').click()
-    page.wait_for_url('**/study*', timeout=15000)
+    page.wait_for_url('**/student/home*', timeout=15000)
     return ctx, page
 
 

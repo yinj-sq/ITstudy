@@ -91,6 +91,7 @@
             <tr><td>缓存后端</td><td>{{ runtime.cache_type }}<span class="small text-muted ms-1">{{ runtime.cache_dir }}</span></td></tr>
             <tr><td>可信反向代理</td><td>{{ '已启用' if runtime.trust_proxy else '未启用' }}</td></tr>
             <tr><td>Cookie Secure</td><td>{{ '已启用' if runtime.cookie_secure else '未启用' }}</td></tr>
+            <tr><td>数据库迁移引擎</td><td>{{ runtime.schema_engine or '-' }}</td></tr>
           </table>
         </div>
       </div>
