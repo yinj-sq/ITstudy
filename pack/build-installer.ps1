@@ -37,8 +37,14 @@ Write-Host "Version: $Version (from installer.nsi)"
 Write-Host "Downloading offline wheels to pack\wheels ..." -ForegroundColor Cyan
 Write-Host "注意：二进制 wheel（psycopg2/cryptography/pywin32 等）与构建机 Python 小版本绑定，" -ForegroundColor Yellow
 Write-Host "目标机须使用相同小版本的 Python（当前构建机：$(python -V)）。" -ForegroundColor Yellow
+# PowerShell 5.1 下原生程序写 stderr（如 pip 的升级提示）在
+# ErrorActionPreference=Stop 时会变成终止错误，这里改为按退出码判断成功与否。
+$prevEap = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
 python -m pip download -r (Join-Path $RepoRoot "requirements.txt") -c (Join-Path $RepoRoot "constraints.txt") --only-binary=:all: -d (Join-Path $ScriptDir "wheels")
-if ($LASTEXITCODE -ne 0) {
+$pipExit = $LASTEXITCODE
+$ErrorActionPreference = $prevEap
+if ($pipExit -ne 0) {
     Write-Warning "wheel 下载失败。联网安装不受影响（安装器回退在线镜像）；断网环境部署前必须补齐 pack\wheels。"
 }
 

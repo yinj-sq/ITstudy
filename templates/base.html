@@ -5,6 +5,7 @@
     <title>{% block title %}学科教学及测试平台{% endblock %}</title>
     <link rel="icon" type="image/x-icon" href="{{ versioned_static('favicon.ico') }}">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="license" content="GPL-3.0-only">
     <script>
     // 早于样式渲染应用已保存主题（浅色/护眼/深色），避免首屏闪烁
     (function () {
@@ -515,6 +516,7 @@ window.addEventListener('error', function(e) {
 <footer class="text-center text-muted py-2" style="font-size:11px;">
   ITstudy V{{ app_version }} &copy; {{ app_copyright }} &mdash; {{ app_license }}
   <div class="mt-1">
+    <a class="text-muted me-2" href="/license">开源许可（GPL-3.0）</a>
     <a class="text-muted me-2" href="/privacy">隐私政策</a>
     <a class="text-muted me-2" href="/terms">用户协议</a>
     <a class="text-muted" href="/third-party">第三方组件说明</a>

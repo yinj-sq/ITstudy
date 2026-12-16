@@ -1,7 +1,7 @@
 ; ============================================================
 ; ITstudy v6.3.0 安装脚本 (NSIS)
 ; 版权所有 (C) 2025-2026 YINJUN
-; 仅供个人使用，不得商用
+; 基于 GNU GPL v3.0 开源许可
 ; ============================================================
 
 !define PRODUCT_NAME "ITstudy"
@@ -518,6 +518,7 @@ Section "MainSection" SEC01
     ; （服务方式无控制台时，密码同时写入受 ACL 保护的
     ;  admin_account.initial.txt，首次登录成功后自动删除）
     File "..\LICENSE"
+    File "..\THIRD_PARTY_NOTICES.md"
     File /oname=LICENSE-v6.0.txt "license-v6.0.txt"
     File "..\cdn_config.json"
     ; 项目入口说明（快速入口表/核心能力/开发与回归命令），便于安装后查阅

@@ -28,8 +28,8 @@ IT_SUBJECT_NAME = '信息科技'
 # 与 tools/add_builtin_copyright.py 保持一致；已安装环境启动时按此文案
 # 更新 static/uploads 中三套 Python 资源的版权声明（含联系方式）。
 COPYRIGHT_TEXT = (
-    '© 2025-2026 YINJUN 版权所有 · 允许教学与个人学习使用 · '
-    '商业用途请联系权利人 YINJUN（188878477@qq.com）获得授权')
+    '© 2025-2026 YINJUN 及贡献者 · 基于 GNU GPL v3.0 协议开源 · '
+    '可自由使用、修改与分发（完整协议见 LICENSE）')
 _COPYRIGHT_BLOCK_RE = re.compile(
     r'<!--\s*ITSTUDY_COPYRIGHT:begin\s*-->.*?'
     r'<!--\s*ITSTUDY_COPYRIGHT:end\s*-->',

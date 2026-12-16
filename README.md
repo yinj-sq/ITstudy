@@ -5,7 +5,7 @@
 > 管理员用浏览器建班级、管账号、看数据。**老师和学生都不需要安装任何软件。**
 
 当前版本：`V6.3.0` ｜ 适用场景：学校机房、校园局域网、单机试用
-版权：Copyright (C) 2025-2026 YINJUN，仅供个人学习使用，不得商用；商用请联系 188878477@qq.com。
+开源许可：GNU GPL v3.0（Copyright (C) 2025-2026 YINJUN 及贡献者；可自由使用、修改与分发，完整协议见 [LICENSE](LICENSE) 或站内 `/license`）。
 
 ---
 
@@ -423,8 +423,9 @@ psql -U postgres -d itstudy < backup.sql
 | Nginx、HTTPS、技术栈、调优参数 | [docs/技术参考.md](docs/技术参考.md) |
 | 版本变化、审查修复、功能升级历史 | [docs/审查与升级记录.md](docs/审查与升级记录.md) |
 | 自己重新打安装包 | [pack/封装说明.md](pack/封装说明.md) |
+| 第三方组件许可与 GPL 合规说明 | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) |
 
 - 当前 Windows 安装包：[ITstudy-v6.3.0-Setup.exe](pack/ITstudy-v6.3.0-Setup.exe)；
   [SHA256 校验文件](pack/ITstudy-v6.3.0-Setup.exe.sha256)。
 - 详细升级历史、审查修复记录、测试结果见 [docs/审查与升级记录.md](docs/审查与升级记录.md)。
-- Copyright (C) 2025-2026 YINJUN。仅供个人学习使用，不得商用；商用请联系 188878477@qq.com。
+- Copyright (C) 2025-2026 YINJUN 及贡献者，基于 GNU GPL v3.0 协议开源；详见 [LICENSE](LICENSE)、[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 与站内 `/license`。
