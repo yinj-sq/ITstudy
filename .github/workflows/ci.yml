@@ -60,7 +60,7 @@ jobs:
       - name: Pytest
         shell: bash
         run: |
-          set -o pipefail
+          set +e
           python -m pytest -q --tb=short 2>&1 | tee pytest.log
           status=${PIPESTATUS[0]}
           if [ "$status" -ne 0 ]; then
