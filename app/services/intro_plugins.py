@@ -614,6 +614,30 @@ _BACK_LINK = (
     'title="返回 ITstudy 平台（按当前身份进入）">← 返回 ITstudy</a>'
 )
 _AI_TAG = f'<script src="{AI_SCRIPT}"></script>'
+_SANDBOX_SHIM = r"""<script>/* __ITSTUDY_SANDBOX_SHIM__ */
+(function () {
+  if (window.__ITSTUDY_SANDBOX_SHIM__) return;
+  window.__ITSTUDY_SANDBOX_SHIM__ = true;
+  function makeStore() {
+    var data = Object.create(null);
+    return {
+      getItem: function (k) { return Object.prototype.hasOwnProperty.call(data, k) ? data[k] : null; },
+      setItem: function (k, v) { data[k] = String(v); },
+      removeItem: function (k) { delete data[k]; },
+      clear: function () { data = Object.create(null); },
+      key: function (i) { var ks = Object.keys(data); return i >= 0 && i < ks.length ? ks[i] : null; },
+      get length() { return Object.keys(data).length; }
+    };
+  }
+  function ensure(name) {
+    try { var probe = window[name]; probe.getItem("__itstudy_probe__"); return; } catch (e) {}
+    var store = makeStore();
+    try { Object.defineProperty(window, name, { configurable: true, enumerable: true, get: function () { return store; } }); }
+    catch (e2) { try { window[name] = store; } catch (e3) {} }
+  }
+  ensure("localStorage"); ensure("sessionStorage");
+})();
+</script>"""
 _COPYRIGHT_TEXT = (
     '© 2025-2026 YINJUN 版权所有 · 允许教学与个人学习使用 · '
     '商业用途请联系权利人 YINJUN（188878477@qq.com）获得授权')
@@ -707,15 +731,22 @@ def _apply_rewrites(plugin, rel_path, text):
 def _inject_assistant(text, fixed=False):
     """加载平台 AI 助手、返回入口，并注入 YINJUN 版权声明。"""
     extra = ''
+    inject_tags = ''
+    # 插件页面已用 CSP sandbox 隔离为 opaque origin，localStorage 会抛
+    # SecurityError；注入内存态 Storage shim，保证插件渲染与状态可用。
+    if '__ITSTUDY_SANDBOX_SHIM__' not in text:
+        inject_tags += _SANDBOX_SHIM + '\n'
     if 'intro-ai.js' not in text:
         # AI 入口注入到 <head> 起始处同步执行：必须早于页面内联脚本
         # （离线 SPA 会覆盖 window.fetch，先执行才能保存原生 fetch）。
+        inject_tags += _AI_TAG + '\n'
+    if inject_tags:
         head = re.search(r'<head\b[^>]*>', text, re.IGNORECASE)
         if head:
             idx = head.end()
-            text = text[:idx] + '\n' + _AI_TAG + text[idx:]
+            text = text[:idx] + '\n' + inject_tags + text[idx:]
         else:
-            text = _AI_TAG + '\n' + text
+            text = inject_tags + text
     if 'introBack' not in text:
         extra += _BACK_LINK + '\n'
     if 'ITSTUDY_COPYRIGHT' not in text:
@@ -726,7 +757,6 @@ def _inject_assistant(text, fixed=False):
     if idx < 0:
         return text + '\n' + extra
     return text[:idx] + extra + text[idx:]
-
 
 def _read_transformed(path, cache_tag, transform):
     stat = os.stat(path)

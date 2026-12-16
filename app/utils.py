@@ -428,27 +428,39 @@ class _DeleteOnCloseFile(io.FileIO):
                 pass
 
 
-def send_temp_zip(build, download_name):
+def send_temp_zip(build, download_name, post_build=None):
     """在磁盘临时文件上打包 zip 并流式发送，发送结束（文件关闭）后删除。
 
-    build(zf) 负责往 ZipFile 写条目。整份 zip 不进内存：此前作业打包/全量备份
-    用 BytesIO，内存峰值约等于附件总量（几十份 50MB 作业即上 GB），并发几次即 OOM。
-    conditional=True 支持 Range 断点续传。
+    build(zf) 负责往 ZipFile 写条目。post_build 可选：接收 zip 临时文件路径，
+    返回转换后的新临时文件路径（如加密为 .zip.enc），清理由本函数负责。
+    整份 zip 不进内存：此前作业打包/全量备份用 BytesIO，内存峰值约等于附件
+    总量（几十份 50MB 作业即上 GB），并发几次即 OOM。conditional=True 支持
+    Range 断点续传。
     """
     import tempfile
     import zipfile
     from flask import send_file
     fd, tmp_path = tempfile.mkstemp(suffix='.zip')
     os.close(fd)
+    final_path = tmp_path
     try:
         with zipfile.ZipFile(tmp_path, 'w', zipfile.ZIP_DEFLATED) as zf:
             build(zf)
-        fobj = _DeleteOnCloseFile(tmp_path, 'r')
+        if post_build is not None:
+            new_path = post_build(tmp_path)
+            if new_path and new_path != tmp_path:
+                try:
+                    os.remove(tmp_path)
+                except OSError:
+                    pass
+                final_path = new_path
+        fobj = _DeleteOnCloseFile(final_path, 'r')
     except Exception:
-        try:
-            os.remove(tmp_path)
-        except OSError:
-            pass
+        for p in {tmp_path, final_path}:
+            try:
+                os.remove(p)
+            except OSError:
+                pass
         raise
     try:
         size = os.fstat(fobj.fileno()).st_size

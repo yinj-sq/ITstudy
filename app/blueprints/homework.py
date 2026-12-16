@@ -1829,6 +1829,16 @@ def admin_backup_download():
     import tempfile
     from app.config import Config
 
+    encrypt = request.form.get('encrypt') == '1'
+    passphrase = (request.form.get('passphrase') or '').strip()
+    if encrypt:
+        if len(passphrase) < 8:
+            flash('备份加密口令至少 8 位', 'danger')
+            return redirect(url_for('homework.admin_backup'))
+        if len(passphrase) > 128:
+            flash('备份加密口令不超过 128 位', 'danger')
+            return redirect(url_for('homework.admin_backup'))
+
     base_dir = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
 
     # 使用解析后的绝对路径，避免 PATH 中同名恶意程序劫持。
@@ -1888,8 +1898,27 @@ def admin_backup_download():
             finally:
                 _remove_dump()
 
+        stamp = datetime.now().strftime('%Y%m%d_%H%M%S')
         try:
-            return send_temp_zip(_build, f'backup_{datetime.now().strftime("%Y%m%d_%H%M%S")}.zip')
+            if encrypt:
+                from app.services.backup_crypto import encrypt_file
+
+                def _encrypt_zip(src_path):
+                    fd2, enc_path = tempfile.mkstemp(
+                        prefix='itstudy_backup_', suffix='.zip.enc')
+                    os.close(fd2)
+                    try:
+                        return encrypt_file(src_path, enc_path, passphrase)
+                    except Exception:
+                        try:
+                            os.remove(enc_path)
+                        except OSError:
+                            pass
+                        raise
+
+                return send_temp_zip(_build, f'backup_{stamp}.zip.enc',
+                                     post_build=_encrypt_zip)
+            return send_temp_zip(_build, f'backup_{stamp}.zip')
         except Exception:
             _remove_dump()
             raise

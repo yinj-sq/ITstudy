@@ -802,132 +802,140 @@ def create_app():
             _permissions = ('geolocation=(), microphone=(), camera=(), payment=(), '
                             'fullscreen=(self)')
         response.headers.setdefault('Permissions-Policy', _permissions)
-        # 内容安全策略（纵深防御）：限制脚本/对象/基址/连接来源，防注入数据外泄。
-        # 静态依赖以本地为首选；默认 CSP 仅放行本地 'self'（离线/局域网加固），
-        # 如确需公共 CDN 回退可在 deploy.conf 设 csp_allow_cdn=1 恢复来源白名单。
-        _cdn_sources = (
-            'https://cdn.bootcdn.net https://cdn.staticfile.org '
-            'https://lib.baomitu.com https://npm.elemecdn.com '
-            'https://cdn.jsdelivr.net https://unpkg.com '
-            'https://cdn.tailwindcss.com'
-        ) if app.config.get('CSP_ALLOW_CDN') else ''
-        _cdn_suffix = (' ' + _cdn_sources) if _cdn_sources else ''
-        _csp = ("default-src 'self'; "
-                f"script-src 'self' 'unsafe-inline'{_cdn_suffix}; "
-                f"style-src 'self' 'unsafe-inline'{_cdn_suffix}; "
-                "img-src 'self' data: blob:; "
-                f"font-src 'self' data:{_cdn_suffix}; "
-                "connect-src 'self'; "
-                # worker-src：JitViewer 等文档渲染器以 blob: Worker 解析
-                # office 文件；未声明时回退 script-src（无 blob:）→ 预览静默失败
-                "worker-src 'self' blob:; "
-                "object-src 'none'; "
-                "base-uri 'self'; "
-                "frame-src 'self'; "
-                "frame-ancestors 'self'; "
-                "form-action 'self'")
-        # /study/link 外链课件页与课堂页（/study/lesson）需 iframe 嵌入
-        # 外部 URL/课件条目（sandbox 已隔离、URL 经 _is_safe_url / 编排树
-        # 白名单校验），单独放行 frame-src https:，否则外链条目空白
+        # 内容安全策略（纵深防御）：动态页面默认使用 nonce + 属性哈希，不再使用
+        # 'unsafe-inline'；静态/上传第三方资产路径保留兼容策略。公共 CDN 默认关闭，
+        # 确需回退时在 deploy.conf 设 csp_allow_cdn=1。
+        _is_static_asset = _p.startswith('/static/')
+        _strict_csp = False
+        _nonce = None
+        _handler_hashes = []
+        _style_hashes = []
+        if (not _is_static_asset and response.mimetype == 'text/html'
+                and not response.direct_passthrough
+                and response.status_code not in (204, 304)):
+            try:
+                from app.services.csp import prepare_html
+                _html_text = response.get_data(as_text=True)
+                if _html_text:
+                    _new_html, _nonce, _handler_hashes, _style_hashes = (
+                        prepare_html(_html_text))
+                    if _new_html != _html_text:
+                        response.set_data(_new_html.encode('utf-8'))
+                        response.headers['Content-Type'] = 'text/html; charset=utf-8'
+                    _strict_csp = True
+            except Exception:
+                app.logger.debug('CSP nonce 处理失败，回退兼容策略', exc_info=True)
+        _allow_cdn = bool(app.config.get('CSP_ALLOW_CDN'))
+        _cdn_tokens = ([
+            'https://cdn.bootcdn.net', 'https://cdn.staticfile.org',
+            'https://lib.baomitu.com', 'https://npm.elemecdn.com',
+            'https://cdn.jsdelivr.net', 'https://unpkg.com',
+            'https://cdn.tailwindcss.com',
+        ] if _allow_cdn else [])
+        if _strict_csp:
+            _script_src = ["'self'", f"'nonce-{_nonce}'"]
+            _style_src = ["'self'", f"'nonce-{_nonce}'"]
+        else:
+            _script_src = ["'self'", "'unsafe-inline'"]
+            _style_src = ["'self'", "'unsafe-inline'"]
+        _script_src += _cdn_tokens
+        _style_src += _cdn_tokens
+        _img_src = ["'self'", 'data:', 'blob:']
+        _media_src = None
+        _font_src = ["'self'", 'data:'] + _cdn_tokens
+        _connect_src = ["'self'"]
+        _worker_src = ["'self'", 'blob:']
+        _frame_src = ["'self'"]
+
+        # /study/link 外链课件页与课堂页（/study/lesson）需 iframe 嵌入外部 URL
         if _p.startswith(('/study/link', '/study/lesson')):
-            _csp = _csp.replace("frame-src 'self';", "frame-src 'self' https:;")
-        # /app SPA（Vue 3 全局构建，免构建部署）：组件为 template 字符串，
-        # 运行时编译依赖 new Function → 必须放行 'unsafe-eval'，否则 Vue
-        # 挂载抛 CSP 违规、整页白屏（真实浏览器 E2E 实证）。仅 SPA 路径
-        # 放宽，其余页面维持严格 script-src。
+            _frame_src = ["'self'", 'https:']
+        # /app SPA（Vue 3 全局构建）运行时编译依赖 new Function → 仅 SPA 放行 eval
         if _p == '/app' or _p.startswith('/app/'):
-            _csp = _csp.replace("script-src 'self' 'unsafe-inline'",
-                                "script-src 'self' 'unsafe-inline' 'unsafe-eval'")
-        # 硬件仿真静态页按需放宽：掌控板的仿真解释器用 new AsyncFunction，
-        # 上传音频用 data: <audio>，天气/讯飞走外部 HTTPS/WSS；ESP32-S3
-        # 只额外需要 Google Fonts。宿主页 /hardware-sim 不运行仿真脚本，
-        # 仅放宽 Permissions-Policy，CSP 保持严格。
+            _script_src.append("'unsafe-eval'")
+        # 硬件仿真静态页按需放宽（静态路径为兼容策略；宿主页保持严格策略）
         if _is_hw_mmake:
-            _csp = _csp.replace("script-src 'self' 'unsafe-inline'",
-                                "script-src 'self' 'unsafe-inline' 'unsafe-eval'")
-            _csp = _csp.replace("img-src 'self' data: blob:;",
-                                "img-src 'self' data: blob:; "
-                                "media-src 'self' data: blob:;")
-            _csp = _csp.replace(
-                "connect-src 'self';",
-                "connect-src https://api.open-meteo.com "
-                "https://geocoding-api.open-meteo.com "
-                "https://iat-api.xfyun.cn https://tts-api.xfyun.cn "
-                "https://webapi.xfyun.cn https://tupapi.xfyun.cn "
-                "https://rest-api.xfyun.cn https://api.xf-yun.com "
-                "wss://iat-api.xfyun.cn wss://tts-api.xfyun.cn;")
-        # ESP32-S3 字体已自托管；其 fetch 只读取自身 data/firmware/reference，
-        # connect-src 限定到本应用目录前缀，阻断同源 /api/ 调用。
+            _script_src.append("'unsafe-eval'")
+            _media_src = ["'self'", 'data:', 'blob:']
+            _connect_src = [
+                'https://api.open-meteo.com',
+                'https://geocoding-api.open-meteo.com',
+                'https://iat-api.xfyun.cn', 'https://tts-api.xfyun.cn',
+                'https://webapi.xfyun.cn', 'https://tupapi.xfyun.cn',
+                'https://rest-api.xfyun.cn', 'https://api.xf-yun.com',
+                'wss://iat-api.xfyun.cn', 'wss://tts-api.xfyun.cn',
+            ]
         elif _is_hw_esp32:
             _host = _req.host_url.rstrip('/')
             _path = '/static/hardware-sim/esp32-s3/'
             _https = _host.replace('http://', 'https://', 1)
-            _csp = _csp.replace(
-                "connect-src 'self';",
-                f"connect-src {_host}{_path} {_https}{_path};")
-        # 化学仿真帧、Ketcher 编辑器与静态目录：Molstar / Ketcher / 可视化
-        # 化学运行于同源上下文，connect-src 收窄到本目录前缀，阻断第三方
-        # 脚本携带会话 Cookie 调同源 /api/ 等接口。帧路由由 Flask 下发，
-        # 保证 Nginx 直服静态时 CSP 在所有部署拓扑下有效。
+            _connect_src = [f'{_host}{_path}', f'{_https}{_path}']
         elif _is_chem_page:
-            # 宿主页只运行 3Dmol.js（WebGL），不放行 eval；
-            # Ketcher/Molstar 同源 iframe 由各自 CSP 约束。
-            _csp = _csp.replace(
-                "connect-src 'self';",
-                "connect-src 'self' data: blob:;")
+            _connect_src = ["'self'", 'data:', 'blob:']
         elif _is_flow_lab:
-            _csp = _csp.replace(
-                "script-src 'self' 'unsafe-inline'",
-                "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'")
-            _csp = _csp.replace(
-                "connect-src 'self';",
-                "connect-src 'self' data: blob:;")
+            _script_src.append("'wasm-unsafe-eval'")
+            _connect_src = ["'self'", 'data:', 'blob:']
         elif _is_chem_intro:
-            # Introduction 学习资源插件子站：需要同源静态资源、SPA 资源
-            # 和平台 AI 接口。这里用 'self' 而不是手写主机：反向代理常用
-            # Host 不带端口（如浏览器在 :8081、request.host_url 却是 :80），
-            # 手写源会错误拦截浏览器实际使用的 8081 端口。
-            _csp = _csp.replace(
-                "script-src 'self' 'unsafe-inline'",
-                "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'")
-            _csp = _csp.replace(
-                "img-src 'self' data: blob:;",
-                "img-src 'self' data: blob:; "
-                "media-src 'self' data: blob:;")
-            _csp = _csp.replace(
-                "connect-src 'self';",
-                "connect-src 'self' data: blob:;")
+            _script_src.append("'wasm-unsafe-eval'")
+            _media_src = ["'self'", 'data:', 'blob:']
+            _connect_src = ["'self'", 'data:', 'blob:']
         elif (_is_chem_sketch or _is_chem_static or _is_chem_frame
               or _is_chem_visual):
-            # Ketcher standalone 的 Indigo WASM/Worker 与 Molstar 解析器
-            # 需要 eval/wasm 编译；仅对编辑器帧、帧路由与静态目录放行。
-            _csp = _csp.replace(
-                "script-src 'self' 'unsafe-inline'",
-                "script-src 'self' 'unsafe-inline' 'unsafe-eval' "
-                "'wasm-unsafe-eval'")
-            _csp = _csp.replace(
-                "worker-src 'self' blob:;",
-                "worker-src 'self' blob: data:;")
+            _script_src.extend(["'unsafe-eval'", "'wasm-unsafe-eval'"])
+            _worker_src.append('data:')
             _host = _req.host_url.rstrip('/')
             _path = '/static/chem-lab/'
             _https = _host.replace('http://', 'https://', 1)
-            _csp = _csp.replace(
-                "connect-src 'self';",
-                f"connect-src {_host}{_path} {_https}{_path} "
-                f"{_host}/chem-lab/visual-chem/ "
-                f"{_https}/chem-lab/visual-chem/ data: blob:;")
+            _connect_src = [
+                f'{_host}{_path}', f'{_https}{_path}',
+                f'{_host}/chem-lab/visual-chem/',
+                f'{_https}/chem-lab/visual-chem/', 'data:', 'blob:',
+            ]
         if _is_courseware_frame:
-            # 令牌已限定资源范围；opaque sandbox 祖先没有网络 scheme，
-            # 无法被 frame-ancestors 的任何 source 匹配，故镜像帧不下发
-            # 该指令（同时已移除 X-Frame-Options），允许嵌套子页面加载。
-            # 上传课件常把 three.js/OrbitControls 内联为
-            # data:text/javascript;base64 模块（importmap 或动态 import），
-            # 该帧本身已是无 Cookie 的 opaque sandbox，允许 data: 脚本
-            # 与既有 'unsafe-inline' 同级，不波及平台页面。
-            _csp = _csp.replace(
-                "script-src 'self' 'unsafe-inline'",
-                "script-src 'self' 'unsafe-inline' data:")
-            _csp = _csp.replace("frame-ancestors 'self'; ", "")
+            # 上传课件常将 three.js 等内联为 data: 模块；令牌/opaque sandbox 已隔离
+            _script_src.append('data:')
+
+        _directives = [
+            "default-src 'self'",
+            'script-src ' + ' '.join(_script_src),
+        ]
+        if _strict_csp:
+            if _handler_hashes:
+                _directives.append(
+                    "script-src-attr 'unsafe-hashes' " + ' '.join(_handler_hashes))
+            else:
+                _directives.append("script-src-attr 'none'")
+        _directives.append('style-src ' + ' '.join(_style_src))
+        if _strict_csp:
+            if _style_hashes:
+                _directives.append(
+                    "style-src-attr 'unsafe-hashes' " + ' '.join(_style_hashes))
+            else:
+                _directives.append("style-src-attr 'none'")
+        _directives.append('img-src ' + ' '.join(_img_src))
+        if _media_src:
+            _directives.append('media-src ' + ' '.join(_media_src))
+        _directives.extend([
+            'font-src ' + ' '.join(_font_src),
+            'connect-src ' + ' '.join(_connect_src),
+            'worker-src ' + ' '.join(_worker_src),
+            "object-src 'none'",
+            "base-uri 'self'",
+            'frame-src ' + ' '.join(_frame_src),
+        ])
+        if not _is_courseware_frame:
+            _directives.append("frame-ancestors 'self'")
+        _directives.append("form-action 'self'")
+        if _is_chem_intro:
+            # 插件页面与平台同源，必须用 CSP sandbox 隔离为 opaque origin：
+            # 阻止插件内脚本读取平台登录态/调用同源 API；同时放行脚本、表单、
+            # 弹窗（target=_blank 链接）与用户触发的顶层导航，保证页面链接可用。
+            response.headers.setdefault('Access-Control-Allow-Origin', '*')
+            _directives.append(
+                'sandbox allow-scripts allow-forms allow-modals allow-popups '
+                'allow-popups-to-escape-sandbox allow-downloads '
+                'allow-top-navigation-by-user-activation')
+        _csp = '; '.join(_directives)
         response.headers.setdefault('Content-Security-Policy', _csp)
         return response
 

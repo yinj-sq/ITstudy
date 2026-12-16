@@ -395,12 +395,12 @@ import * as THREE from "https://unpkg.com/three@0.186.1/build/three.module.js";
         assert 'cdn.jsdelivr.net' not in three_page
         assert '/study/three/0.186.1/build/three.module.js' in three_page
         assert '/study/three/0.186.1/examples/jsm/' in three_page
-        assert three_page.count('<script type="importmap">') == 1
+        assert len(re.findall(r'type="importmap"', three_page)) == 1
         assert '实验室' in three_page
         # 无 importmap 的页面补一份本地映射
         nomap = student.get(_url('pkg/three-nomap.html')).get_data(as_text=True)
         assert 'unpkg.com' not in nomap
-        assert nomap.count('<script type="importmap">') == 1
+        assert len(re.findall(r'type="importmap"', nomap)) == 1
         assert '"three":"/study/three/0.186.1/build/three.module.js"' in nomap
         # 传统编码页面按声明编码转码后注入，内容不破坏
         legacy = student.get(_url('pkg/legacy.html'))

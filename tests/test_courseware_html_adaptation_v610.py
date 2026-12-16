@@ -497,10 +497,14 @@ def test_courseware_frame_allows_data_script_modules(app, courseware_package):
     resp = anon.get(root + 'pkg/index.html')
     assert resp.status_code == 200
     csp = resp.headers.get('Content-Security-Policy', '')
-    assert "script-src 'self' 'unsafe-inline' data:" in csp
+    script_part = csp.split('script-src ', 1)[1].split(';', 1)[0]
+    assert "'self'" in script_part and "'nonce-" in script_part
+    assert 'data:' in script_part
+    assert "'unsafe-inline'" not in csp, 'CSP 应使用 nonce 而非 unsafe-inline'
     assert 'frame-ancestors' not in csp
     normal = client.get('/study').headers.get('Content-Security-Policy', '')
     assert 'data:' not in normal.split('script-src', 1)[1].split(';', 1)[0]
+    assert "'unsafe-inline'" not in normal
 
 
 def test_study_link_back_avoids_iframe_joint_history():

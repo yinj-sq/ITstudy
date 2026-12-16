@@ -100,7 +100,14 @@
     document.head.appendChild(style);
   }
 
+  function isSandboxedDocument() {
+    try { document.cookie; return false; } catch (e) { return true; }
+  }
+
   function boot() {
+    // 插件页面启用 CSP sandbox（opaque origin）后无法携带平台登录态访问
+    // /api/ai/*，也不应绕过隔离；此时不注入 AI 助手入口，页面其余功能正常。
+    if (isSandboxedDocument()) return;
     var doFetch = window.__ITSTUDY_NATIVE_FETCH__ || window.fetch;
     if (typeof doFetch !== 'function') return;
     doFetch('/api/ai/status', { credentials: 'same-origin' })
