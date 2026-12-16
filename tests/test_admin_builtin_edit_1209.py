@@ -258,8 +258,10 @@ def test_it_bank_corrections_fix_known_values(app):
 
 
 def test_bank_json_contains_corrected_answers():
-    bank = json.loads((ROOT / 'builtin-it-tiku' / 'bank.json').read_text(
-        encoding='utf-8'))
+    bank_path = ROOT / 'builtin-it-tiku' / 'bank.json'
+    if not bank_path.is_file():
+        pytest.skip('纯源码环境没有离线题库产物')
+    bank = json.loads(bank_path.read_text(encoding='utf-8'))
     q68 = next(q for q in bank['questions']
                if q['background'] == '信息科技·2025级综合分析·第68题')
     assert sorted(q68['subs'], key=lambda s: s['no'])[-1]['answer'] == 'ACD'
