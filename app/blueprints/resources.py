@@ -3930,6 +3930,86 @@ _CHUNK_SYNC_MERGE_MAX_BYTES = 512 * 1024 * 1024
 _CHUNK_MERGE_LOG = logging.getLogger(__name__)
 
 
+def _chunk_upload_scope():
+    """分块上传任务命名空间：管理员与各教师互相隔离，防跨账号窥探/删除。"""
+    if session.get('is_admin'):
+        return 'admin'
+    tid = session.get('teacher_id')
+    return f't{tid}' if tid else 'anon'
+
+
+def _scoped_upload_id(upload_id):
+    safe = secure_filename_with_unicode(upload_id or '')
+    if not safe:
+        return ''
+    return f'{_chunk_upload_scope()}__{safe}'
+
+
+def _chunk_task_total_bytes(tmp_dir):
+    """任务已接收分块总字节（优先 .size 元数据，缺失时扫描分块文件）。"""
+    meta = os.path.join(tmp_dir, '.size')
+    try:
+        with open(meta, encoding='utf-8') as f:
+            return max(0, int(f.read().strip() or 0))
+    except (OSError, ValueError):
+        total = 0
+        try:
+            for name in os.listdir(tmp_dir):
+                if name.isdigit():
+                    try:
+                        total += os.path.getsize(os.path.join(tmp_dir, name))
+                    except OSError:
+                        pass
+        except OSError:
+            pass
+        return total
+
+
+def _write_chunk_task_total(tmp_dir, total):
+    try:
+        tmp = os.path.join(tmp_dir, '.size.tmp')
+        with open(tmp, 'w', encoding='utf-8') as f:
+            f.write(str(max(0, int(total))))
+        os.replace(tmp, os.path.join(tmp_dir, '.size'))
+    except OSError:
+        pass
+
+
+def _chunk_owner_usage(chunks_root):
+    """当前上传者名下全部分块任务占用总字节（用于配额检查）。"""
+    prefix = _chunk_upload_scope() + '__'
+    total = 0
+    try:
+        for name in os.listdir(chunks_root):
+            if not name.startswith(prefix):
+                continue
+            task_root = os.path.join(chunks_root, name)
+            if not os.path.isdir(task_root):
+                continue
+            try:
+                entries = os.listdir(task_root)
+            except OSError:
+                continue
+            for entry in entries:
+                sub_dir = os.path.join(task_root, entry)
+                if os.path.isdir(sub_dir):
+                    total += _chunk_task_total_bytes(sub_dir)
+    except OSError:
+        pass
+    return total
+
+
+def _incoming_chunk_size(chunk):
+    """当前分块字节数（FileStorage 流可 seek；退化时用请求体长度估算）。"""
+    try:
+        chunk.stream.seek(0, os.SEEK_END)
+        size = chunk.stream.tell()
+        chunk.stream.seek(0)
+        return max(0, int(size))
+    except Exception:
+        return max(0, int(request.content_length or 0))
+
+
 def _chunk_done_meta_path(chunks_root, safe_upload_id, tmp_name):
     """分块任务完成标记（与临时分块目录同级，合并后 tmp_dir 删除也不受影响）。"""
     return os.path.join(chunks_root, safe_upload_id, tmp_name + '.done')
@@ -4249,7 +4329,7 @@ def chunk_status():
     except (TypeError, ValueError):
         total_chunks = 0
 
-    safe_upload_id = secure_filename_with_unicode(upload_id)
+    safe_upload_id = _scoped_upload_id(upload_id)
     if not safe_upload_id:
         return jsonify({'success': False, 'msg': '非法上传ID'}), 400
     tmp_name = hashlib.sha256(filename.encode('utf-8', errors='ignore')).hexdigest()
@@ -4330,7 +4410,8 @@ def chunk_upload():
         if reject_msg:
             return jsonify({'success': False, 'msg': reject_msg}), 400
 
-        safe_upload_id = secure_filename_with_unicode(upload_id) or 'default'
+        safe_upload_id = _scoped_upload_id(upload_id) or (
+            _chunk_upload_scope() + '__default')
         tmp_name = hashlib.sha256(filename.encode('utf-8', errors='ignore')).hexdigest()
         chunks_root = os.path.realpath(os.path.join(_BASE, 'static', 'chunks'))
         # 全局超时任务清理（每小时最多一次）：回收完成标记与中断上传
@@ -4383,7 +4464,30 @@ def chunk_upload():
                     return jsonify({'success': False,
                                     'msg': '文件正在合并中，请稍后重试',
                                     'merging': True}), 409
-            chunk.save(os.path.join(tmp_dir, str(chunk_index)))
+            task_total = _chunk_task_total_bytes(tmp_dir)
+            chunk_path = os.path.join(tmp_dir, str(chunk_index))
+            prev_size = (os.path.getsize(chunk_path)
+                         if os.path.isfile(chunk_path) else 0)
+            incoming = _incoming_chunk_size(chunk)
+            projected_task = task_total - prev_size + incoming
+            if projected_task > MAX_RESOURCE_FILE_MERGE_BYTES:
+                return jsonify({
+                    'success': False,
+                    'msg': f'单个文件超过 {MAX_RESOURCE_FILE_MERGE_BYTES // (1024 ** 3)}GB 上传上限',
+                }), 413
+            quota = int(current_app.config.get('CHUNK_UPLOAD_QUOTA_BYTES', 0) or 0)
+            if quota > 0:
+                owner_usage = _chunk_owner_usage(chunks_root)
+                projected_owner = owner_usage - task_total + projected_task
+                if projected_owner > quota:
+                    return jsonify({
+                        'success': False,
+                        'msg': (f'待上传分块临时空间超过配额（{quota // (1024 * 1024)} MB），'
+                                '请等待超时清理或取消旧上传任务'),
+                    }), 413
+            chunk.save(chunk_path)
+            actual_size = os.path.getsize(chunk_path)
+            _write_chunk_task_total(tmp_dir, task_total - prev_size + actual_size)
             # 支持乱序分块：任意一个请求补齐全部分块后立即合并。
             will_merge = bool(all_chunks_present(tmp_dir, total_chunks))
             if will_merge:
@@ -4419,7 +4523,7 @@ def chunk_upload():
 def cancel_upload(upload_id):
     """取消上传并清理临时文件"""
     try:
-        safe_upload_id = secure_filename_with_unicode(upload_id)
+        safe_upload_id = _scoped_upload_id(upload_id)
         if not safe_upload_id:
             return jsonify({'success': False, 'msg': '非法上传ID'}), 400
         chunks_root = os.path.realpath(os.path.join(_BASE, 'static', 'chunks'))

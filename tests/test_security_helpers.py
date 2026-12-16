@@ -376,24 +376,21 @@ def test_admin_toggle_keeps_one_active(app):
             db.session.commit()
 
 
-def test_inactive_table_account_does_not_shadow_file(app):
-    """被停用的表账号不遮蔽同名文件账号（文件兜底仍可登录）"""
+def test_inactive_table_account_cannot_fall_back_to_file(app):
+    """被停用的表账号必须拒绝登录，不得回退同名文件账号（admin_account.txt）。"""
     from app.models import AdminAccount
     from app.extensions import db
     from app.utils import verify_admin_account
-    # 表账号 admin 停用（文件账号 admin 存在时）
     aid = _make_admin(app, 'admin', '表admin')
     try:
         with app.app_context():
             acct = db.session.get(AdminAccount, aid)
             acct.is_active = False
             db.session.commit()
-        # 文件账号 admin（真实密码未知）→ verify 走文件分支返回 (False, ('file', None))
-        # 不因表账号停用而提前拒绝为 ('inactive', ...)
-        ok, info = verify_admin_account('admin', 'wrong-password')
-        assert info[0] == 'file', '停用表账号后应回退文件兜底而非 inactive 拒绝'
-        assert ok is False, '错误密码应拒绝'
-        print('停用遮蔽修复 OK')
+            ok, info = verify_admin_account('admin', 'wrong-password')
+        assert ok is False, '停用表账号不得登录'
+        assert info[0] == 'inactive', '停用表账号应直接拒绝，不得回退文件账号'
+        print('停用表账号拒绝回退 OK')
     finally:
         with app.app_context():
             AdminAccount.query.filter_by(username='admin').delete(synchronize_session=False)

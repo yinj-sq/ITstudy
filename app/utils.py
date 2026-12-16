@@ -1282,9 +1282,9 @@ def verify_admin_account(username, password):
             return True, ('table', account)
         if account.is_active:
             return False, ('table', account)
-        # 被停用的表账号不直接拒绝：若与文件账号同名（升级共存场景），
-        # 停用表账号不应遮蔽文件兜底——继续走文件验证
-        account = None
+        # 被停用的表账号必须拒绝：不再回退同名文件账号（admin_account.txt），
+        # 否则停用表账号后仍可用旧文件账号登录，管理员停用形同虚设。
+        return False, ('inactive', account)
 
     # 文件账号兜底（旧部署兼容）
     try:

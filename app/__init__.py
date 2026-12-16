@@ -358,6 +358,8 @@ def create_app():
             # 维护模式（student_access_enabled=false）下 fail-open——
             # 学生仍能直取他人作品/活动文档
             '/works', '/activity',
+            # 仿真实验入口（学生可直连）：维护模式下同样必须 fail-closed
+            '/chem-lab', '/hardware-sim', '/sim-lab',
             '/api/heartbeat', '/api/auth/login'
         )
         _is_student_path = path == '/' or any(

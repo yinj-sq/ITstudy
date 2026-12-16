@@ -182,6 +182,10 @@ cache_type=SimpleCache
 # 进入下载专用池的文件大小阈值（MB）。仅附件下载且文件达到该大小时生效；
 # 0 关闭阈值（等同关闭专用池）
 # large_download_threshold_mb=16
+
+# 分块上传待合并临时文件配额（字节，按上传者累计；默认 50GB，0 关闭）。
+# 超过配额的新分块直接返回 413，避免单个上传者占满服务器磁盘
+# chunk_upload_quota_bytes=53687091200
 """
 
 
@@ -556,6 +560,12 @@ class Config:
         _deploy, 'LARGE_DOWNLOAD_POOL_SIZE', 'large_download_pool_size', 8)
     LARGE_DOWNLOAD_THRESHOLD_MB = _deploy_int(
         _deploy, 'LARGE_DOWNLOAD_THRESHOLD_MB', 'large_download_threshold_mb', 16)
+
+    # 分块上传待合并临时文件配额（字节，按上传者累计；默认 50GB，0 关闭）。
+    # 单文件 50GB 上限在每块写入前提前判定，避免传完 50GB 后才在合并阶段拒绝。
+    CHUNK_UPLOAD_QUOTA_BYTES = _deploy_int(
+        _deploy, 'CHUNK_UPLOAD_QUOTA_BYTES', 'chunk_upload_quota_bytes',
+        50 * 1024 ** 3, minimum=0)
 
     # study_resources 示例数据
     STUDY_RESOURCES = [

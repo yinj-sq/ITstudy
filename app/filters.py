@@ -61,6 +61,10 @@ def _is_safe_url(value, image=False):
     value = value.strip()
     if re.search(r'[\x00-\x1f\x7f]', value):
         return False
+    # 反斜杠会被浏览器归一化为斜杠（/\evil.com == //evil.com），
+    # 必须在协议判断前拒绝，防协议相对外链绕过
+    if '\\' in value:
+        return False
     if value.startswith('#'):
         return True
     if value.startswith('/') and not value.startswith('//'):

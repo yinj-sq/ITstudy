@@ -45,7 +45,7 @@ def test_template_blocks_cover_every_documented_key():
         'login_ip_global_max_fails', 'ai_max_concurrent_streams',
         'waitress_threads',
         'quiz_analysis_cache_seconds', 'large_download_pool_size',
-        'large_download_threshold_mb',
+        'large_download_threshold_mb', 'chunk_upload_quota_bytes',
     }
 
 
