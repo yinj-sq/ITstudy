@@ -16,6 +16,14 @@ from app.utils import excel_safe
 
 logger = logging.getLogger(__name__)
 
+STATUS_LABELS = {
+    'online': '已签到', 'offline': '未签到',
+    'late': '迟到', 'leave': '请假', 'absent': '缺勤',
+}
+LEAVE_TYPE_LABELS = {'sick': '病假', 'personal': '事假', 'other': '其他'}
+LEAVE_STATUS_LABELS = {'pending': '待审批', 'approved': '已通过',
+                       'rejected': '已驳回'}
+
 
 def _seat_number(student, offset):
     """按 IP 末段计算座位号（与 api.py _calc_seat 一致）。
@@ -89,8 +97,8 @@ def record_student_login(student):
             record_date=today, class_id=student.class_id,
             student_id=student.id).first()
         if rec:
-            # 窗口内心跳/登录确认到课；窗口外保持原状态（不降级）
-            if within and rec.status != 'online':
+            # 人工标注（迟到/请假/缺勤等）不被自动登录覆盖，仅更新活跃时间
+            if not rec.is_manual and within and rec.status != 'online':
                 rec.status = 'online'
             rec.name = student.name
             rec.login_time = student.login_time
@@ -128,7 +136,7 @@ def update_student_last_seen(student):
             student_id=student.id).first()
         if rec:
             rec.last_seen = student.last_seen
-            if within and rec.status != 'online':
+            if not rec.is_manual and within and rec.status != 'online':
                 rec.status = 'online'
             db.session.commit()
     except Exception:
@@ -177,7 +185,8 @@ def get_history(record_date, class_id):
     """按日期+班级查询签到记录（缺失学生懒补全为 offline）。
 
     Returns:
-        (records, stats): 记录列表（按座位号/姓名排序）、{'total', 'online', 'offline'}
+        (records, stats): 记录列表（按座位号/姓名排序），stats 含 total 与各状态计数
+        （online/offline/late/leave/absent）
     """
     from app.models import AttendanceRecord, Student
     cid = int(class_id)
@@ -185,7 +194,8 @@ def get_history(record_date, class_id):
     students = Student.query.filter_by(class_id=cid).order_by(
         Student.student_number, Student.name).all()
     if not students:
-        return [], {'total': 0, 'online': 0, 'offline': 0}
+        return [], {'total': 0, 'online': 0, 'offline': 0,
+                    'late': 0, 'leave': 0, 'absent': 0}
     # 懒补全仅限当天：历史日期用「当前班级名册」补 offline 会给后来入班的
     # 学生伪造过去缺勤记录，转出学生的旧记录也会被错误计入当前名册统计。
     from datetime import date as _date
@@ -195,12 +205,66 @@ def get_history(record_date, class_id):
     records = AttendanceRecord.query.filter_by(
         record_date=record_date, class_id=cid).all()
     records.sort(key=lambda r: (r.seat_number is None, r.seat_number or 0, r.name))
+    counts = {key: 0 for key in STATUS_LABELS}
+    for r in records:
+        key = r.status if r.status in counts else 'offline'
+        counts[key] += 1
     stats = {
         'total': len(records),
-        'online': sum(1 for r in records if r.status == 'online'),
-        'offline': sum(1 for r in records if r.status == 'offline'),
+        'online': counts['online'],
+        'offline': counts['offline'],
+        'late': counts['late'],
+        'leave': counts['leave'],
+        'absent': counts['absent'],
     }
     return records, stats
+
+
+def mark_attendance(record_date, class_id, student_id, status, note='',
+                    marked_by=''):
+    """人工标注某学生某天的考勤状态（迟到/请假/缺勤/已签到/未签到）。
+
+    is_manual=True 后，学生登录/心跳只更新活跃时间、不覆盖人工状态。
+    """
+    from app.models import AttendanceRecord, ClassroomSetting, Student
+    if status not in STATUS_LABELS:
+        raise ValueError('无效的考勤状态')
+    student = db.session.get(Student, student_id)
+    if not student or student.class_id != class_id:
+        raise ValueError('学生不在该班级')
+    rec = AttendanceRecord.query.filter_by(
+        record_date=record_date, class_id=class_id,
+        student_id=student_id).first()
+    now = datetime.now()
+    if rec is None:
+        setting = ClassroomSetting.query.first()
+        rec = AttendanceRecord(
+            record_date=record_date, class_id=class_id,
+            student_id=student_id, name=student.name, status=status,
+            login_time=student.login_time, last_seen=student.last_seen,
+            seat_number=_seat_number(
+                student, setting.seat_offset if setting else 0))
+        db.session.add(rec)
+    else:
+        rec.name = student.name
+        rec.status = status
+    rec.is_manual = True
+    rec.mark_note = (note or '').strip()[:200] or None
+    rec.marked_by = (marked_by or '')[:80] or None
+    rec.marked_at = now
+    db.session.commit()
+    return rec
+
+
+def apply_approved_leave(leave, reviewer=''):
+    """请假审批通过：把当天考勤标记为请假（人工状态）。"""
+    type_label = LEAVE_TYPE_LABELS.get(leave.leave_type, leave.leave_type or '请假')
+    note = f'请假审批通过（{type_label}）'
+    if leave.reason:
+        note += f'：{leave.reason}'
+    return mark_attendance(
+        leave.leave_date, leave.class_id, leave.student_id, 'leave',
+        note=note, marked_by=reviewer)
 
 
 def export_history(record_date, class_id, class_name):
@@ -218,10 +282,14 @@ def export_history(record_date, class_id, class_name):
     ws.merge_cells('A1:H1')
     ws['A1'].font = Font(bold=True, size=14)
     ws['A1'].alignment = Alignment(horizontal='center')
-    ws.append([f'应到 {stats["total"]} 人 | 已签到 {stats["online"]} 人 | 未签到 {stats["offline"]} 人'])
+    ws.append([
+        f'应到 {stats["total"]} 人 | 已签到 {stats["online"]} 人 | '
+        f'迟到 {stats["late"]} 人 | 请假 {stats["leave"]} 人 | '
+        f'缺勤 {stats["absent"]} 人 | 未签到 {stats["offline"]} 人'])
     ws.merge_cells('A2:H2')
     ws.append([])
-    headers = ['序号', '学号', '姓名', '签到状态', '签到时间', '最后活跃', '座位号']
+    headers = ['序号', '学号', '姓名', '签到状态', '签到时间', '最后活跃',
+               '座位号', '备注']
     ws.append(headers)
     for col, h in enumerate(headers, 1):
         cell = ws.cell(row=4, column=col, value=h)
@@ -234,20 +302,31 @@ def export_history(record_date, class_id, class_name):
                Student.query.filter(Student.id.in_([r.student_id for r in records])).all()}
     for idx, r in enumerate(records, 1):
         stu = sid_map.get(r.student_id)
+        note = r.mark_note or ''
+        if r.is_manual:
+            note = (f'手工标注（{r.marked_by or "管理员"}）：{note}'
+                    if note else f'手工标注（{r.marked_by or "管理员"}）')
         ws.append([
             idx,
             excel_safe(stu.student_number if stu else ''),
             excel_safe(r.name),
-            '已签到' if r.status == 'online' else '未签到',
+            STATUS_LABELS.get(r.status, '未签到'),
             r.login_time.strftime('%Y-%m-%d %H:%M:%S') if r.login_time else '',
             r.last_seen.strftime('%Y-%m-%d %H:%M:%S') if r.last_seen else '',
             r.seat_number if r.seat_number is not None else '',
+            excel_safe(note),
         ])
-        if r.status == 'offline':
-            for col in range(1, 8):
-                ws.cell(row=4 + idx, column=col).fill = \
-                    PatternFill(start_color='FDE9E9', end_color='FDE9E9', fill_type='solid')
-    for col, w in zip('ABCDEFG', [6, 12, 10, 10, 20, 20, 8]):
+        fill = None
+        if r.status in ('offline', 'absent'):
+            fill = PatternFill(start_color='FDE9E9', end_color='FDE9E9', fill_type='solid')
+        elif r.status == 'late':
+            fill = PatternFill(start_color='FFF3CD', end_color='FFF3CD', fill_type='solid')
+        elif r.status == 'leave':
+            fill = PatternFill(start_color='D1ECF1', end_color='D1ECF1', fill_type='solid')
+        if fill:
+            for col in range(1, 9):
+                ws.cell(row=4 + idx, column=col).fill = fill
+    for col, w in zip('ABCDEFGH', [6, 12, 10, 10, 20, 20, 8, 30]):
         ws.column_dimensions[col].width = w
 
     buf = BytesIO()

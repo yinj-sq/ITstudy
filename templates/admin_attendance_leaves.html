@@ -1,0 +1,91 @@
+{% extends 'base.html' %}
+{% block title %}请假审批 - 管理员{% endblock %}
+{% block content %}
+<div class="container py-4">
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <h2 class="mb-0"><i class="fas fa-calendar-check me-2"></i>请假审批</h2>
+    <a href="{{ url_for('attendance.admin_attendance') }}" class="btn btn-outline-secondary btn-sm rounded-pill">
+      <i class="fas fa-arrow-left me-1"></i>返回签到管理
+    </a>
+  </div>
+
+  <div class="mb-3 d-flex flex-wrap gap-2">
+    <a class="btn btn-sm rounded-pill {% if status == 'pending' %}btn-primary{% else %}btn-outline-primary{% endif %}"
+       href="{{ url_for('attendance.admin_attendance_leaves', status='pending') }}">
+      待审批 <span class="badge bg-light text-dark ms-1">{{ counts.pending }}</span>
+    </a>
+    <a class="btn btn-sm rounded-pill {% if status == 'approved' %}btn-success{% else %}btn-outline-success{% endif %}"
+       href="{{ url_for('attendance.admin_attendance_leaves', status='approved') }}">
+      已通过 <span class="badge bg-light text-dark ms-1">{{ counts.approved }}</span>
+    </a>
+    <a class="btn btn-sm rounded-pill {% if status == 'rejected' %}btn-danger{% else %}btn-outline-danger{% endif %}"
+       href="{{ url_for('attendance.admin_attendance_leaves', status='rejected') }}">
+      已驳回 <span class="badge bg-light text-dark ms-1">{{ counts.rejected }}</span>
+    </a>
+    <a class="btn btn-sm rounded-pill {% if status == 'all' %}btn-secondary{% else %}btn-outline-secondary{% endif %}"
+       href="{{ url_for('attendance.admin_attendance_leaves', status='all') }}">全部</a>
+  </div>
+
+  <div class="card shadow-sm">
+    <div class="card-body p-0">
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>请假日期</th>
+              <th>班级</th>
+              <th>学生</th>
+              <th>类型</th>
+              <th>原因</th>
+              <th>状态</th>
+              <th>审批信息</th>
+              <th style="min-width:260px;">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for l in leaves %}
+            <tr>
+              <td>{{ l.leave_date.strftime('%Y-%m-%d') if l.leave_date else '' }}</td>
+              <td>{{ l.class_.name if l.class_ else '—' }}</td>
+              <td>{{ l.student.name if l.student else '学生已删除' }}</td>
+              <td>{{ leave_types.get(l.leave_type, l.leave_type) }}</td>
+              <td style="white-space:pre-wrap;">{{ l.reason or '' }}</td>
+              <td>
+                {% if l.status == 'approved' %}
+                <span class="badge bg-success">{{ leave_status.get(l.status, l.status) }}</span>
+                {% elif l.status == 'rejected' %}
+                <span class="badge bg-danger">{{ leave_status.get(l.status, l.status) }}</span>
+                {% else %}
+                <span class="badge bg-warning text-dark">{{ leave_status.get(l.status, l.status) }}</span>
+                {% endif %}
+              </td>
+              <td class="small text-muted">
+                {% if l.reviewed_by %}{{ l.reviewed_by }}{% endif %}
+                {% if l.reviewed_at %} · {{ l.reviewed_at.strftime('%m-%d %H:%M') }}{% endif %}
+                {% if l.review_note %}<div>备注：{{ l.review_note }}</div>{% endif %}
+              </td>
+              <td>
+                {% if l.status == 'pending' %}
+                <form method="post" action="{{ url_for('attendance.review_leave', leave_id=l.id) }}"
+                      class="d-flex flex-wrap gap-1 align-items-center">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                  <input type="text" name="review_note" class="form-control form-control-sm"
+                         style="max-width:140px;" maxlength="200" placeholder="审批备注（可选）">
+                  <button type="submit" name="action" value="approve" class="btn btn-sm btn-success">通过</button>
+                  <button type="submit" name="action" value="reject" class="btn btn-sm btn-outline-danger">驳回</button>
+                </form>
+                {% else %}
+                <span class="text-muted small">已处理</span>
+                {% endif %}
+              </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="8" class="text-center text-muted py-4">暂无请假申请</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

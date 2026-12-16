@@ -227,6 +227,7 @@
           </li>
         {% elif session.get('student_id') %}
           <li class="nav-item"><a class="nav-link" href="/student/home"><i class="fas fa-house"></i> 今日学习</a></li>
+          <li class="nav-item"><a class="nav-link {% if request.path.startswith('/student/leave') %}active{% endif %}" href="/student/leave"><i class="fas fa-calendar-minus"></i> 请假</a></li>
           <li class="nav-item"><a class="nav-link" href="/study"><i class="fas fa-book"></i> 学习资源</a></li>
           <li class="nav-item"><a class="nav-link" href="/sim-lab"><i class="fas fa-flask"></i> 仿真实验</a></li>
           <li class="nav-item"><a class="nav-link" href="/student/homework"><i class="fas fa-tasks"></i> 我的作业</a></li>

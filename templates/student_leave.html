@@ -1,0 +1,90 @@
+{% extends 'base.html' %}
+{% block title %}请假申请{% endblock %}
+{% block content %}
+<div class="container py-4" style="max-width:900px;">
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <h2 class="mb-0"><i class="fas fa-calendar-minus me-2"></i>请假申请</h2>
+    <a href="{{ url_for('student_home.student_home') }}" class="btn btn-outline-secondary btn-sm rounded-pill">
+      <i class="fas fa-arrow-left me-1"></i>返回今日学习
+    </a>
+  </div>
+
+  <div class="card shadow-sm mb-4">
+    <div class="card-header"><strong>提交请假申请</strong></div>
+    <div class="card-body">
+      <form method="post" action="{{ url_for('attendance.student_leave') }}" class="row g-3">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <div class="col-md-4">
+          <label class="form-label" for="leaveDate">请假日期</label>
+          <input type="date" class="form-control" id="leaveDate" name="leave_date"
+                 min="{{ today }}" value="{{ today }}" required>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label" for="leaveType">请假类型</label>
+          <select class="form-select" id="leaveType" name="leave_type">
+            {% for key, label in leave_types.items() %}
+            <option value="{{ key }}">{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-12">
+          <label class="form-label" for="leaveReason">请假原因</label>
+          <textarea class="form-control" id="leaveReason" name="reason" rows="3"
+                    maxlength="200" placeholder="请填写请假原因（200 字以内）" required></textarea>
+        </div>
+        <div class="col-12">
+          <button type="submit" class="btn btn-primary rounded-pill">
+            <i class="fas fa-paper-plane me-1"></i>提交申请
+          </button>
+          <span class="text-muted small ms-2">提交后需管理员审批，审批结果将通过站内消息通知。</span>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="card shadow-sm">
+    <div class="card-header"><strong>我的请假记录</strong></div>
+    <div class="card-body p-0">
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>请假日期</th>
+              <th>类型</th>
+              <th>原因</th>
+              <th>状态</th>
+              <th>审批信息</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for l in leaves %}
+            <tr>
+              <td>{{ l.leave_date.strftime('%Y-%m-%d') if l.leave_date else '' }}</td>
+              <td>{{ leave_types.get(l.leave_type, l.leave_type) }}</td>
+              <td style="white-space:pre-wrap;">{{ l.reason or '' }}</td>
+              <td>
+                {% if l.status == 'approved' %}
+                <span class="badge bg-success">{{ leave_status.get(l.status, l.status) }}</span>
+                {% elif l.status == 'rejected' %}
+                <span class="badge bg-danger">{{ leave_status.get(l.status, l.status) }}</span>
+                {% else %}
+                <span class="badge bg-warning text-dark">{{ leave_status.get(l.status, l.status) }}</span>
+                {% endif %}
+              </td>
+              <td class="small text-muted">
+                {% if l.reviewed_by %}{{ l.reviewed_by }}{% endif %}
+                {% if l.reviewed_at %} · {{ l.reviewed_at.strftime('%Y-%m-%d %H:%M') }}{% endif %}
+                {% if l.review_note %}<div>备注：{{ l.review_note }}</div>{% endif %}
+                {% if not l.reviewed_by and not l.reviewed_at %}—{% endif %}
+              </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="5" class="text-center text-muted py-4">暂无请假记录</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

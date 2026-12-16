@@ -1411,6 +1411,8 @@ class AttendanceRecord(db.Model):
     - 学生登录成功 → upsert 当天记录 status='online'
     - 心跳 → 更新当天记录 last_seen
     - 查看/导出历史时对缺失学生补全 status='offline'
+    - 管理员/请假审批手动标注 status=late/leave/absent 等并置 is_manual=True，
+      后续登录/心跳仅更新活跃时间，不覆盖人工状态
     """
     __tablename__ = 'attendance_record'
 
@@ -1419,17 +1421,51 @@ class AttendanceRecord(db.Model):
     class_id = db.Column(db.Integer, db.ForeignKey('classes.id'), nullable=False, index=True)
     student_id = db.Column(db.Integer, db.ForeignKey('student.id'), nullable=False, index=True)
     name = db.Column(db.String(80), nullable=False)
-    status = db.Column(db.String(10), nullable=False, default='offline')  # online/offline
+    # online/offline/late/leave/absent
+    status = db.Column(db.String(10), nullable=False, default='offline')
     login_time = db.Column(db.DateTime, nullable=True)
     last_seen = db.Column(db.DateTime, nullable=True)
     seat_number = db.Column(db.Integer, nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.now)
+    # 人工标注（v30）：is_manual=True 时自动登录/心跳不覆盖状态
+    is_manual = db.Column(db.Boolean, default=False, nullable=False)
+    mark_note = db.Column(db.String(200), nullable=True)
+    marked_by = db.Column(db.String(80), nullable=True)
+    marked_at = db.Column(db.DateTime, nullable=True)
 
     __table_args__ = (
         db.UniqueConstraint('record_date', 'class_id', 'student_id',
                             name='uq_attendance_date_class_student'),
         db.Index('ix_attendance_date_class', 'record_date', 'class_id'),
     )
+
+
+class AttendanceLeave(db.Model):
+    """学生请假申请（按日期；审批通过后写入当天 AttendanceRecord=leave）。"""
+    __tablename__ = 'attendance_leave'
+    __table_args__ = (
+        db.UniqueConstraint('student_id', 'leave_date',
+                            name='uq_attendance_leave_student_date'),
+        db.Index('ix_attendance_leave_date_class', 'leave_date', 'class_id'),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    student_id = db.Column(db.Integer, db.ForeignKey('student.id'),
+                           nullable=False, index=True)
+    class_id = db.Column(db.Integer, db.ForeignKey('classes.id'),
+                         nullable=False, index=True)
+    leave_date = db.Column(db.Date, nullable=False, index=True)
+    leave_type = db.Column(db.String(20), nullable=False, default='personal')
+    reason = db.Column(db.String(500), nullable=True)
+    status = db.Column(db.String(20), nullable=False, default='pending',
+                       index=True)  # pending/approved/rejected
+    created_at = db.Column(db.DateTime, default=datetime.now, index=True)
+    reviewed_by = db.Column(db.String(80), nullable=True)
+    reviewed_at = db.Column(db.DateTime, nullable=True)
+    review_note = db.Column(db.String(200), nullable=True)
+
+    student = db.relationship('Student', foreign_keys=[student_id])
+    class_ = db.relationship('Class', foreign_keys=[class_id])
 
 
 class StudentDriveQuota(db.Model):
@@ -1775,7 +1811,7 @@ def migrate_ai_credentials():
 # 新增表结构变更时：1) 把下方常量递升一版（如 'v5'→'v6'，新迁移逻辑
 # 追加在函数末尾标记写入前，全部语句保持幂等）；2) 存量库自动重跑全量
 # 检测补新列。
-_DB_MIGRATION_VERSION = 'v29'
+_DB_MIGRATION_VERSION = 'v30'
 
 
 def _purge_copper_lab_resources():
@@ -2641,6 +2677,14 @@ def migrate_db():
             'reply': 'TEXT',
             'replied_by': 'VARCHAR(80)',
             'replied_at': 'TIMESTAMP',
+        })
+
+        # ── v30：考勤状态人工标注字段（请假表由 create_all 创建）──
+        _add_cols('attendance_record', {
+            'is_manual': 'BOOLEAN DEFAULT FALSE',
+            'mark_note': 'VARCHAR(200)',
+            'marked_by': 'VARCHAR(80)',
+            'marked_at': 'TIMESTAMP',
         })
 
         db.session.commit()

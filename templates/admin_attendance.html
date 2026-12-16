@@ -5,6 +5,10 @@
     <div class="d-flex justify-content-between align-items-center mb-4">
         <h2 class="mb-0"><i class="fas fa-clipboard-check me-2"></i>签到管理</h2>
         <div>
+            <a href="{{ url_for('attendance.admin_attendance_leaves') }}" class="btn btn-sm btn-outline-warning rounded-pill me-2">
+                <i class="fas fa-calendar-check me-1"></i>请假审批
+                {% if pending_leaves %}<span class="badge bg-danger ms-1">{{ pending_leaves }}</span>{% endif %}
+            </a>
             <span class="badge bg-success me-2" id="statusBadge">
                 <i class="fas fa-sync-alt fa-spin me-1"></i>自动刷新中
             </span>
@@ -174,10 +178,12 @@
                             <th>签到状态</th>
                             <th>签到时间</th>
                             <th>最后活跃</th>
+                            <th>备注</th>
+                            <th style="min-width:260px;">手动标注</th>
                         </tr>
                     </thead>
                     <tbody id="historyBody">
-                        <tr><td colspan="6" class="text-center py-4 text-muted">
+                        <tr><td colspan="8" class="text-center py-4 text-muted">
                             请选择日期与班级后查询
                         </td></tr>
                     </tbody>
@@ -192,6 +198,19 @@
 var attendanceData = [];
 var autoRefreshTimer = null;
 var historyLoaded = {};
+var CSRF_TOKEN = '{{ csrf_token }}';
+var STATUS_LABELS = {online: '已签到', offline: '未签到', late: '迟到', leave: '请假', absent: '缺勤'};
+var STATUS_BADGES = {online: 'bg-success', offline: 'bg-danger', late: 'bg-warning text-dark', leave: 'bg-info text-dark', absent: 'bg-dark'};
+
+function statusBadge(status, label, isManual, note) {
+    var key = STATUS_LABELS[status] ? status : 'offline';
+    var text = label || STATUS_LABELS[key];
+    var html = '<span class="badge ' + STATUS_BADGES[key] + '">' + escapeHtml(text) + '</span>';
+    if (isManual) {
+        html += ' <span class="badge bg-secondary" title="' + escapeHtml(note || '管理员手工标注') + '">手工</span>';
+    }
+    return html;
+}
 
 // ── 历史记录查询/导出 ──
 function loadHistory() {
@@ -200,16 +219,19 @@ function loadHistory() {
     if (!d) { alert('请选择日期'); return; }
     if (!cid) { alert('请选择班级'); return; }
     var body = document.getElementById('historyBody');
-    body.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-muted"><i class="fas fa-spinner fa-spin me-2"></i>查询中...</td></tr>';
+    body.innerHTML = '<tr><td colspan="8" class="text-center py-4 text-muted"><i class="fas fa-spinner fa-spin me-2"></i>查询中...</td></tr>';
     fetch('/admin/attendance/history?date=' + d + '&class_id=' + cid, { credentials: 'same-origin' })
         .then(function (r) { return r.json(); })
         .then(function (j) {
             if (!j.success) { alert(j.message); body.innerHTML = ''; return; }
             var data = j.data;
-            var online = data.stats.online, total = data.stats.total;
+            var st = data.stats;
             document.getElementById('historySummary').innerHTML =
-                '<span class="badge bg-success">已签到 ' + online + '/' + total + '</span> ' +
-                '<span class="badge bg-danger">未签到 ' + (total - online) + '</span>';
+                '<span class="badge bg-success">已签到 ' + st.online + '/' + st.total + '</span> ' +
+                '<span class="badge bg-warning text-dark">迟到 ' + (st.late || 0) + '</span> ' +
+                '<span class="badge bg-info text-dark">请假 ' + (st.leave || 0) + '</span> ' +
+                '<span class="badge bg-dark">缺勤 ' + (st.absent || 0) + '</span> ' +
+                '<span class="badge bg-danger">未签到 ' + (st.offline || 0) + '</span>';
             var exportBtn = document.getElementById('historyExportBtn');
             exportBtn.disabled = false;
             exportBtn.onclick = function () {
@@ -217,24 +239,74 @@ function loadHistory() {
             };
             body.innerHTML = '';
             if (!data.records.length) {
-                body.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-muted">当天该班无签到记录</td></tr>';
+                body.innerHTML = '<tr><td colspan="8" class="text-center py-4 text-muted">当天该班无签到记录</td></tr>';
                 return;
             }
             data.records.forEach(function (r) {
                 var tr = document.createElement('tr');
-                tr.className = r.status === 'offline' ? 'table-danger' : '';
+                if (r.status === 'offline' || r.status === 'absent') tr.className = 'table-danger';
+                else if (r.status === 'late') tr.className = 'table-warning';
+                var options = '';
+                ['online', 'offline', 'late', 'leave', 'absent'].forEach(function (key) {
+                    options += '<option value="' + key + '"' + (r.status === key ? ' selected' : '') + '>' +
+                        STATUS_LABELS[key] + '</option>';
+                });
+                var noteTitle = r.marked_by ? '标注人：' + r.marked_by : '';
                 tr.innerHTML = '<td>' + (r.seat_number != null ? r.seat_number : '-') + '</td>' +
                     '<td>' + escapeHtml(r.student_number || '-') + '</td>' +
                     '<td>' + escapeHtml(r.name) + '</td>' +
-                    '<td>' + (r.status === 'online'
-                        ? '<span class="badge bg-success">已签到</span>'
-                        : '<span class="badge bg-danger">未签到</span>') + '</td>' +
+                    '<td>' + statusBadge(r.status, r.status_label, r.is_manual, noteTitle) + '</td>' +
                     '<td>' + escapeHtml(r.login_time || '-') + '</td>' +
-                    '<td>' + escapeHtml(r.last_seen || '-') + '</td>';
+                    '<td>' + escapeHtml(r.last_seen || '-') + '</td>' +
+                    '<td class="small text-muted">' + escapeHtml(r.mark_note || '-') +
+                    (r.is_manual && r.marked_by ? '<div>标注人：' + escapeHtml(r.marked_by) + '</div>' : '') + '</td>' +
+                    '<td><form class="d-flex gap-1 align-items-center mark-form" onsubmit="return saveMark(event, this)">' +
+                    '<input type="hidden" name="date" value="' + escapeHtml(d) + '">' +
+                    '<input type="hidden" name="class_id" value="' + escapeHtml(cid) + '">' +
+                    '<input type="hidden" name="student_id" value="' + escapeHtml(r.student_id != null ? r.student_id : '') + '">' +
+                    '<select name="status" class="form-select form-select-sm" style="width:auto;">' + options + '</select>' +
+                    '<input type="text" name="note" class="form-control form-control-sm" style="max-width:120px;" maxlength="200" placeholder="备注" value="' + escapeHtml(r.mark_note || '') + '">' +
+                    '<button type="submit" class="btn btn-sm btn-outline-primary">保存</button></form></td>';
                 body.appendChild(tr);
             });
         })
         .catch(function () { alert('查询失败'); });
+}
+
+function saveMark(ev, form) {
+    ev.preventDefault();
+    fetch('/admin/attendance/mark', {
+        method: 'POST',
+        body: new FormData(form),
+        credentials: 'same-origin',
+        headers: {'X-CSRFToken': CSRF_TOKEN, 'X-Requested-With': 'XMLHttpRequest'}
+    }).then(function (r) { return r.json(); })
+      .then(function (j) {
+          if (j.success) { loadHistory(); }
+          else { alert(j.message || '保存失败'); }
+      })
+      .catch(function () { alert('保存失败'); });
+    return false;
+}
+
+function handleAttendanceQuery() {
+    var params = new URLSearchParams(window.location.search);
+    var cid = params.get('class_id');
+    var d = params.get('date');
+    if (cid) {
+        document.getElementById('historyClass').value = cid;
+        document.getElementById('classFilter').value = cid;
+    }
+    if (d) document.getElementById('historyDate').value = d;
+    if (params.get('tab') === 'history') {
+        var btn = document.getElementById('historyTabBtn');
+        if (window.bootstrap && bootstrap.Tab) {
+            bootstrap.Tab.getOrCreateInstance(btn).show();
+        } else {
+            btn.click();
+        }
+        if (document.getElementById('historyClass').value) loadHistory();
+    }
 }
 
 // 切到历史 tab 时自动加载今天/已选班级（若有）
@@ -246,6 +318,7 @@ document.getElementById('historyTabBtn').addEventListener('click', function () {
 document.addEventListener('DOMContentLoaded', function() {
     loadAttendance();
     startAutoRefresh();
+    handleAttendanceQuery();
 });
 
 function loadAttendance() {
@@ -304,18 +377,18 @@ function renderAttendance() {
     var classNames = Object.keys(grouped).sort();
     classNames.forEach(function(cn) {
         var classStudents = grouped[cn];
-        var classCheckedIn = classStudents.filter(function(s) { return s.is_online; }).length;
+        var classCheckedIn = classStudents.filter(function(s) { return (s.status || (s.is_online ? 'online' : 'offline')) === 'online'; }).length;
         html += '<tr class="table-secondary"><td colspan="8"><strong>' + escapeHtml(cn) +
                 '</strong> — ' + classStudents.length + '人，已签到 ' + classCheckedIn + '人' +
                 ' (' + (classStudents.length > 0 ? Math.round(classCheckedIn / classStudents.length * 100) : 0) + '%)' +
                 '</td></tr>';
 
         classStudents.forEach(function(s) {
-            if (hideChecked && s.is_online) return;
-            var rowClass = s.is_online ? '' : 'table-danger';
-            var statusHtml = s.is_online
-                ? '<span class="badge bg-success">已签到</span>'
-                : '<span class="badge bg-danger">未签到</span>';
+            var status = s.status || (s.is_online ? 'online' : 'offline');
+            if (hideChecked && status === 'online') return;
+            var rowClass = (status === 'offline' || status === 'absent') ? 'table-danger'
+                : (status === 'late' ? 'table-warning' : '');
+            var statusHtml = statusBadge(status, s.status_label, s.is_manual, s.mark_note || '');
             html += '<tr class="' + rowClass + '">';
             html += '<td><span class="badge bg-dark">' + escapeHtml(s.seat_number != null ? s.seat_number : '-') + '</span></td>';
             html += '<td>' + escapeHtml(s.student_number || '-') + '</td>';

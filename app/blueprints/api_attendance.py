@@ -1,10 +1,10 @@
 """由 API 门面模块加载的领域路由。"""
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from flask import jsonify, request
 
 from app.models import (
-    Class, ClassroomSetting, ClassroomSession, Student,
+    AttendanceRecord, Class, ClassroomSetting, ClassroomSession, Student,
 )
 from app.decorators import admin_login_required
 from app.utils import (
@@ -67,12 +67,27 @@ def api_attendance_status():
     if group_ids:
         from app.models import StudyGroup
         groups_map = {g.id: g.name for g in StudyGroup.query.filter(StudyGroup.id.in_(group_ids)).all()}
+    from app.services.attendance_service import STATUS_LABELS
+    today_records = {}
+    student_ids = [s.id for s in students]
+    if student_ids:
+        today_records = {r.student_id: r for r in AttendanceRecord.query.filter(
+            AttendanceRecord.record_date == date.today(),
+            AttendanceRecord.student_id.in_(student_ids)).all()}
     result = []
     checked_in = 0
     for s in students:
         seen_at = s.last_seen or s.login_time
         is_online = bool(seen_at and seen_at >= thirty_mins_ago)
-        if is_online:
+        status = 'online' if is_online else 'offline'
+        rec = today_records.get(s.id)
+        is_manual = False
+        mark_note = ''
+        if rec is not None and rec.is_manual and rec.status in STATUS_LABELS:
+            status = rec.status
+            is_manual = True
+            mark_note = rec.mark_note or ''
+        if status == 'online':
             checked_in += 1
         seat = _calc_seat(s.ip_address, seat_offset)
         result.append({
@@ -81,7 +96,11 @@ def api_attendance_status():
             'class_name': classes_map.get(s.class_id, s.student_class or '未分班'),
             'class_id': s.class_id,
             'group_name': groups_map.get(s.group_id, ''),
-            'is_online': is_online,
+            'is_online': status == 'online',
+            'status': status,
+            'status_label': STATUS_LABELS.get(status, '未签到'),
+            'is_manual': is_manual,
+            'mark_note': mark_note,
             'login_time': seen_at.strftime('%Y-%m-%d %H:%M:%S') if seen_at else None,
             'ip_address': s.ip_address or '',
             'seat_number': seat
