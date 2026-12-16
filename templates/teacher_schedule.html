@@ -29,6 +29,7 @@
     </div>
     <div class="table-responsive">
       <table class="table table-hover align-middle mb-0">
+<caption class="visually-hidden">数据表格</caption>
         <thead class="table-light">
           <tr><th>节次</th><th>时段名称</th><th>开始</th><th>结束</th><th>状态</th></tr>
         </thead>
@@ -66,13 +67,13 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <div class="col-md-2">
           <label class="form-label">星期</label>
-          <select name="weekday" class="form-select" required>
+          <select name="weekday" class="form-select" required aria-label="输入项 weekday">
             {% for wd in range(1, 8) %}<option value="{{ wd }}">{{ weekday_names.get(wd) }}</option>{% endfor %}
           </select>
         </div>
         <div class="col-md-4">
           <label class="form-label">节次</label>
-          <select name="period_number" class="form-select" required>
+          <select name="period_number" class="form-select" required aria-label="输入项 period_number">
             {% for s in schedules %}
             <option value="{{ loop.index }}">第{{ loop.index }}节 · {{ s.period_name }}（{{ s.start_time }}-{{ s.end_time }}）</option>
             {% endfor %}
@@ -80,7 +81,7 @@
         </div>
         <div class="col-md-4">
           <label class="form-label">班级</label>
-          <select name="class_name" class="form-select" required>
+          <select name="class_name" class="form-select" required aria-label="输入项 class_name">
             {% for c in classes %}<option value="{{ c.name }}">{{ c.name }}</option>{% endfor %}
           </select>
         </div>
@@ -103,6 +104,7 @@
     <div class="table-responsive">
       {% if schedules and classes %}
       <table class="table table-bordered table-hover align-middle mb-0">
+<caption class="visually-hidden">数据表格</caption>
         <thead class="table-dark">
           <tr>
             <th style="width:100px">节次</th>

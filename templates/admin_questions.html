@@ -12,6 +12,9 @@
                 <a href="{{ url_for('questions.question_import_wizard') }}" class="btn btn-info me-2">
                     <i class="bi bi-file-earmark-arrow-up me-1"></i>通用题库导入向导
                 </a>
+                <a href="{{ url_for('questions.question_basket') }}" class="btn btn-outline-success me-2">
+                    <i class="bi bi-basket me-1"></i>题篮
+                </a>
                 <a href="/admin/tools/import-python-fill" class="btn btn-warning me-2">
                     <i class="bi bi-file-earmark-code me-1"></i>批量导入Python填空题
                 </a>
@@ -48,7 +51,7 @@
                         <form id="importForm" method="post" action="/admin/questions/import_excel" enctype="multipart/form-data">
                             <div class="mb-3">
                                 <label class="form-label">关联试卷</label>
-                                <select name="exam_id" class="form-select" required>
+                                <select name="exam_id" class="form-select" required aria-label="试卷">
                                     <option value="" disabled selected>请选择试卷</option>
                                     {% for exam in exams %}
                                     <option value="{{ exam.id }}">{{ exam.name }}</option>
@@ -57,7 +60,7 @@
                             </div>
                             <div class="mb-3">
                                 <label class="form-label">Excel文件</label>
-                                <input type="file" name="excel_file" class="form-control" accept=".xlsx,.xls" required>
+                                <input type="file" name="excel_file" class="form-control" accept=".xlsx,.xls" required aria-label="输入项 excel_file">
                             </div>
                             <div class="d-flex justify-content-between align-items-center">
                                 <a href="/admin/questions/download_template" class="btn btn-outline-primary">
@@ -89,7 +92,7 @@
                         <form method="post" action="/admin/questions/add_link">
                             <div class="mb-3">
                                 <label class="form-label">关联试卷</label>
-                                <select name="exam_id" class="form-select" required>
+                                <select name="exam_id" class="form-select" required aria-label="试卷">
           <option value="" disabled selected>请选择试卷</option>
           {% for exam in link_available_exams %}
           <option value="{{ exam.id }}">{{ exam.name }}</option>
@@ -101,7 +104,7 @@
       </div>
                             <div class="mb-3">
                                 <label class="form-label">外链URL</label>
-                                <input type="url" name="external_link" class="form-control" required placeholder="请输入网址，如 https://example.com">
+                                <input type="url" name="external_link" class="form-control" required placeholder="请输入网址，如 https://example.com" aria-label="请输入网址，如 https://example.com">
                             </div>
                             <div class="text-end">
                                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
@@ -118,7 +121,7 @@
             <form method="get" class="row g-3">
                 <div class="col-md-4">
                     <label class="form-label">关联试卷</label>
-                    <select name="exam_id" class="form-select">
+                    <select name="exam_id" class="form-select" aria-label="试卷">
                         <option value="">全部试卷</option>
                         {% for exam in exams %}
                         <option value="{{ exam.id }}" {% if selected_exam_id == exam.id %}selected{% endif %}>
@@ -129,7 +132,7 @@
                 </div>
                 <div class="col-md-4">
                     <label class="form-label">题型</label>
-                    <select name="question_type" class="form-select">
+                    <select name="question_type" class="form-select" aria-label="题目类型">
                         <option value="">全部题型</option>
                         <option value="single" {% if selected_type == 'single' %}selected{% endif %}>单选题</option>
                         <option value="multiple" {% if selected_type == 'multiple' %}selected{% endif %}>多选题</option>
@@ -191,6 +194,7 @@
         <!-- 题目列表 -->
         <div class="table-responsive" style="max-height: 70vh; overflow-y: auto;">
             <table class="table table-hover" style="min-width: 1000px;">
+<caption class="visually-hidden">数据表格</caption>
                 <thead class="table-light sticky-top" style="position: sticky; top: 0; z-index: 1;">
                     <tr>
                         <th width="40">
@@ -231,6 +235,12 @@
                                class="btn btn-outline-info btn-sm d-block mb-1"
                                style="min-width: 64px;">子题</a>
                             {% endif %}
+                            <form method="post" action="{{ url_for('questions.question_basket_add') }}" style="margin:0 0 4px 0;">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                <input type="hidden" name="question_ids" value="{{ q.id }}">
+                                <input type="hidden" name="next" value="{{ request.full_path }}">
+                                <button type="submit" class="btn btn-outline-success btn-sm d-block" style="min-width:64px;">题篮</button>
+                            </form>
                             <button type="button"
                                     class="btn btn-outline-danger btn-sm d-block"
                                     style="min-width: 64px;"

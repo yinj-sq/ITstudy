@@ -111,6 +111,24 @@ def create_app():
 
     # 初始化扩展
     db.init_app(app)
+    # Redis 共享缓存（可选）：未安装 redis 包或未配置地址时回退 SimpleCache，
+    # 避免因可选依赖缺失导致应用无法启动
+    if app.config.get('CACHE_TYPE') in (
+            'RedisCache', 'RedisSentinelCache', 'RedisClusterCache'):
+        _cache_ok = True
+        try:
+            import redis as _redis  # noqa: F401
+        except ImportError:
+            _cache_ok = False
+            app.logger.warning('已配置 Redis 缓存但未安装 redis 包，回退 SimpleCache')
+        if not app.config.get('CACHE_REDIS_URL'):
+            _cache_ok = False
+            app.logger.warning('已配置 Redis 缓存但未设置 cache_redis_url，回退 SimpleCache')
+        if not _cache_ok:
+            app.config['CACHE_TYPE'] = 'SimpleCache'
+            app.config['CACHE_OPTIONS'] = {}
+        else:
+            app.config.setdefault('CACHE_REDIS_URL', '')
     cache.init_app(app)
     migrate.init_app(app, db)
 
@@ -534,6 +552,7 @@ def create_app():
     from app.blueprints.it_bank import it_bank_bp
     from app.blueprints.notifications import notifications_bp
     from app.blueprints.legal import legal_bp
+    from app.blueprints.metrics import metrics_bp
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(resources_bp)
@@ -567,6 +586,7 @@ def create_app():
     app.register_blueprint(it_bank_bp)
     app.register_blueprint(notifications_bp)
     app.register_blueprint(legal_bp)
+    app.register_blueprint(metrics_bp)
 
     # 注册 API 蓝图
     from app.blueprints.api import api_bp
@@ -661,17 +681,11 @@ def create_app():
             resp.headers['Cache-Control'] = 'no-cache'
         return resp
 
-    # 首次启动创建所有表（后续增量由 flask db upgrade 管理）
+    # 统一结构迁移入口：优先 Alembic 迁移链，异常时回退 create_all；
+    # 随后执行幂等数据迁移/回填与缺失索引补全。
     with app.app_context():
-        db.create_all()
-        # 自动为已有表添加新列（migrate_db 检测 information_schema，幂等安全）
-        from app.models import migrate_db, migrate_ai_credentials, create_db_indexes
-        migrate_db()
-        migrated_credentials = migrate_ai_credentials()
-        if migrated_credentials:
-            app.logger.info('已加密迁移 %d 条 AI API Key', migrated_credentials)
-        # 创建缺失的性能索引（幂等安全）
-        create_db_indexes()
+        from app.services.schema_migrations import ensure_schema
+        ensure_schema(app)
         # 内置资源种子（幂等）：化学仿真工作台，按课堂授权范围展示
         try:
             from app.blueprints.chem_lab import ensure_chem_lab_resource

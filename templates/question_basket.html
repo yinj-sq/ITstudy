@@ -1,0 +1,80 @@
+{% extends 'base.html' %}
+{% block title %}题篮{% endblock %}
+{% block content %}
+<div class="container py-4">
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <div>
+      <h2 class="mb-1"><i class="fas fa-shopping-basket me-2"></i>题篮（收藏夹）</h2>
+      <div class="small text-muted">收藏题目后可批量加入试卷，或导出为通用导入格式 Excel 用于其他试卷编排</div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+      <a href="{{ url_for('questions.question_basket_export') }}" class="btn btn-outline-success btn-sm rounded-pill">
+        <i class="fas fa-file-excel me-1"></i>导出题篮 Excel
+      </a>
+      {% if is_admin %}
+      <a href="{{ url_for('questions.admin_questions') }}" class="btn btn-outline-secondary btn-sm rounded-pill">
+        <i class="fas fa-arrow-left me-1"></i>返回题库管理
+      </a>
+      {% else %}
+      <a href="{{ url_for('questions.teacher_questions') }}" class="btn btn-outline-secondary btn-sm rounded-pill">
+        <i class="fas fa-arrow-left me-1"></i>返回我的题库
+      </a>
+      {% endif %}
+    </div>
+  </div>
+
+  <form id="basketExamForm" method="post" action="{{ url_for('questions.question_basket_add_to_exam') }}"
+        class="card shadow-sm mb-3">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="card-body d-flex flex-wrap gap-2 align-items-end">
+      <div>
+        <label class="form-label small mb-1" for="basketExam">加入试卷</label>
+        <select class="form-select form-select-sm" id="basketExam" name="exam_id">
+          <option value="">选择试卷…</option>
+          {% for e in exams %}<option value="{{ e.id }}">{{ e.name }}</option>{% endfor %}
+        </select>
+      </div>
+      <button type="submit" class="btn btn-sm btn-success rounded-pill"><i class="fas fa-plus me-1"></i>加入所选题篮题目</button>
+      <span class="small text-muted">勾选下方题目后加入试卷；已有成绩/已收卷/在考或外链卷不可调整。</span>
+    </div>
+  </form>
+
+  <div class="card shadow-sm">
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <caption class="visually-hidden">题篮题目列表</caption>
+        <thead class="table-light">
+          <tr><th style="width:32px;"></th><th>题型</th><th>题干</th><th>知识点 / 难度</th><th style="width:100px;">操作</th></tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+          {% set q = row.question %}
+          {% if q %}
+          <tr>
+            <td><input type="checkbox" name="question_ids" value="{{ q.id }}" form="basketExamForm" aria-label="选择题篮题目 {{ q.id }}"></td>
+            <td><span class="badge bg-secondary">{{ q.question_type }}</span></td>
+            <td><div style="max-height:80px;overflow:hidden;">{{ q.content|sanitize_rich_text }}</div></td>
+            <td class="small">
+              {% for kp in (q.knowledge_point or '').replace(',', '、').split('、') if kp.strip() %}
+              <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">{{ kp.strip() }}</span>
+              {% endfor %}
+              {% if q.difficulty is not none %}<div class="text-muted mt-1">难度 {{ '%.2f'|format(q.difficulty) }}</div>{% endif %}
+            </td>
+            <td>
+              <form method="post" action="{{ url_for('questions.question_basket_remove') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="question_ids" value="{{ q.id }}">
+                <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill">移除</button>
+              </form>
+            </td>
+          </tr>
+          {% endif %}
+          {% else %}
+          <tr><td colspan="5" class="text-center text-muted py-4">题篮为空，请在题库列表点击「加入题篮」收藏题目</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

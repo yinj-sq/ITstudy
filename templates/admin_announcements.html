@@ -16,16 +16,16 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <div class="mb-3">
           <label class="form-label" for="annTitle">公告标题</label>
-          <input type="text" class="form-control" id="annTitle" name="title" maxlength="100" required>
+          <input type="text" class="form-control" id="annTitle" name="title" maxlength="100" required aria-label="标题">
         </div>
         <div class="mb-3">
           <label class="form-label" for="annBody">公告正文</label>
-          <textarea class="form-control" id="annBody" name="body" rows="4" maxlength="1000"></textarea>
+          <textarea class="form-control" id="annBody" name="body" rows="4" maxlength="1000" aria-label="输入项 body"></textarea>
         </div>
         <div class="row g-2 mb-3">
           <div class="col-md-6">
             <label class="form-label" for="annAudience">通知对象</label>
-            <select class="form-select" id="annAudience" name="audience">
+            <select class="form-select" id="annAudience" name="audience" aria-label="输入项 audience">
               <option value="students">全体学生</option>
               <option value="teachers">全体教师</option>
               <option value="all">全体师生</option>
@@ -34,7 +34,7 @@
           </div>
           <div class="col-md-6">
             <label class="form-label" for="annClass">班级（通知对象为“指定班级学生”时生效）</label>
-            <select class="form-select" id="annClass" name="class_id">
+            <select class="form-select" id="annClass" name="class_id" aria-label="班级">
               <option value="">请选择班级…</option>
               {% for c in classes %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
             </select>
@@ -53,6 +53,7 @@
     <div class="card-body p-0">
       <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
+<caption class="visually-hidden">数据表格</caption>
           <thead class="table-light">
             <tr><th style="width:170px;">时间</th><th>公告内容</th></tr>
           </thead>

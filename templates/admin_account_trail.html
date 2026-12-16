@@ -30,7 +30,7 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <div>
           <label class="form-label small mb-1" for="trailPurgeClass">按班级批量清理（毕业/转班后）</label>
-          <select id="trailPurgeClass" name="class_id" class="form-select form-select-sm" required>
+          <select id="trailPurgeClass" name="class_id" class="form-select form-select-sm" required aria-label="班级">
             <option value="">选择班级…</option>
             {% for c in classes %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
           </select>
@@ -75,7 +75,7 @@
       <form method="get" class="row g-2 align-items-end">
         <div class="col-6 col-md-2">
           <label class="form-label small mb-1">账号类型</label>
-          <select name="type" class="form-select form-select-sm">
+          <select name="type" class="form-select form-select-sm" aria-label="输入项 type">
             <option value="">全部</option>
             {% for key, label in type_labels.items() %}
             <option value="{{ key }}" {% if account_type == key %}selected{% endif %}>{{ label }}</option>
@@ -84,15 +84,15 @@
         </div>
         <div class="col-6 col-md-2">
           <label class="form-label small mb-1">账号</label>
-          <input name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="姓名 / ID">
+          <input name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="姓名 / ID" aria-label="姓名 / ID">
         </div>
         <div class="col-6 col-md-2">
           <label class="form-label small mb-1">登录 IP</label>
-          <input name="ip" value="{{ ip }}" class="form-control form-control-sm" placeholder="IP 片段">
+          <input name="ip" value="{{ ip }}" class="form-control form-control-sm" placeholder="IP 片段" aria-label="IP 片段">
         </div>
         <div class="col-6 col-md-2">
           <label class="form-label small mb-1">状态</label>
-          <select name="status" class="form-select form-select-sm">
+          <select name="status" class="form-select form-select-sm" aria-label="状态">
             <option value="">全部</option>
             <option value="active" {% if status == 'active' %}selected{% endif %}>在线</option>
             <option value="offline" {% if status == 'offline' %}selected{% endif %}>可能离线</option>
@@ -101,11 +101,11 @@
         </div>
         <div class="col-6 col-md-2">
           <label class="form-label small mb-1">登录日期从</label>
-          <input type="date" name="date_from" value="{{ date_from }}" class="form-control form-control-sm">
+          <input type="date" name="date_from" value="{{ date_from }}" class="form-control form-control-sm" aria-label="输入项 date_from">
         </div>
         <div class="col-6 col-md-2">
           <label class="form-label small mb-1">到</label>
-          <input type="date" name="date_to" value="{{ date_to }}" class="form-control form-control-sm">
+          <input type="date" name="date_to" value="{{ date_to }}" class="form-control form-control-sm" aria-label="输入项 date_to">
         </div>
         <div class="col-12 d-flex gap-2">
           <button class="btn btn-primary btn-sm rounded-pill px-3"><i class="fas fa-search me-1"></i>筛选</button>
@@ -136,6 +136,7 @@
   <div class="card shadow-sm">
     <div class="table-responsive">
       <table class="table table-hover align-middle mb-0">
+<caption class="visually-hidden">数据表格</caption>
         <thead class="table-light">
           <tr>
             <th style="width:32px;"></th>

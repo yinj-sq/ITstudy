@@ -11,7 +11,7 @@
         <div class="card-body">
           <div class="mb-3">
             <label class="form-label">服务商协议</label>
-            <select id="providerSelect" class="form-select rounded-pill" onchange="onProviderChange()">
+            <select id="providerSelect" class="form-select rounded-pill" onchange="onProviderChange()" aria-label="输入项">
               <option value="openai" {% if not config.provider or config.provider == 'openai' %}selected{% endif %}>OpenAI 兼容（GPT / DeepSeek / 通义千问 / Kimi / 智谱 GLM / MiniMax / 阶跃 Step / Gemini / Agnes 等）</option>
               <option value="anthropic" {% if config.provider == 'anthropic' %}selected{% endif %}>Anthropic（Claude 原生 /v1/messages）</option>
             </select>
@@ -19,14 +19,14 @@
           </div>
           <div class="mb-3">
             <label class="form-label">API URL</label>
-            <input type="text" id="apiUrl" class="form-control rounded-pill" value="{{ config.api_url or '' }}" placeholder="例如: https://api.openai.com/v1">
+            <input type="text" id="apiUrl" class="form-control rounded-pill" value="{{ config.api_url or '' }}" placeholder="例如: https://api.openai.com/v1" aria-label="例如: https://api.openai.com/v1">
             <small class="text-muted" id="apiUrlHint">OpenAI 兼容 API 根地址（不含 /chat/completions）：<code>https://api.openai.com/v1</code>、<code>https://api.deepseek.com</code>、<code>https://dashscope.aliyuncs.com/compatible-mode/v1</code>（通义Qwen）、<code>https://api.moonshot.cn/v1</code>（Kimi）、<code>https://open.bigmodel.cn/api/paas/v4</code>（智谱GLM）、<code>https://api.minimax.cn/v1</code>、<code>https://api.stepfun.com/v1</code>（阶跃）、<code>https://generativelanguage.googleapis.com/v1beta/openai</code>（Gemini）、<code>https://apihub.agnes-ai.com/v1</code>（Agnes，国内站 api.agnes-ai.cn/v1）。也可直接选下方预设自动填入。</small>
             <small class="text-muted d-block mt-1">DeepSeek 官方地址（api.deepseek.com）+ deepseek-flash 时，AI 助手自动启用联网搜索、阅读链接、文件输入与内容安全，并在对话面板提供语音输入与朗读入口。</small>
           </div>
           <div class="mb-3">
             <label class="form-label">API Key</label>
             <div class="input-group">
-              <input type="password" id="apiKey" class="form-control rounded-start-pill" value="{{ masked_api_key or '' }}" placeholder="sk-...">
+              <input type="password" id="apiKey" class="form-control rounded-start-pill" value="{{ masked_api_key or '' }}" placeholder="sk-..." aria-label="sk-...">
               <button class="btn btn-outline-secondary rounded-end-pill" type="button" aria-label="显示或隐藏 API 密钥" onclick="toggleKeyVisibility()"><i class="fas fa-eye"></i></button>
             </div>
             <small class="text-muted">API密钥在数据库中加密保存；掩码值表示保留现有密钥</small>
@@ -34,7 +34,7 @@
           <div class="mb-3">
             <label class="form-label">模型</label>
             <div class="input-group">
-              <select id="modelSelect" class="form-select rounded-start-pill">
+              <select id="modelSelect" class="form-select rounded-start-pill" aria-label="输入项">
                 {% if config.model %}
                 <option value="{{ config.model }}" selected>{{ config.model }}</option>
                 {% else %}
@@ -56,12 +56,12 @@
           <div class="row g-3">
             <div class="col-md-6">
               <label class="form-label">Max Tokens</label>
-              <input type="number" id="maxTokens" class="form-control rounded-pill" value="{{ config.max_tokens or 2048 }}" min="256" max="8192">
+              <input type="number" id="maxTokens" class="form-control rounded-pill" value="{{ config.max_tokens or 2048 }}" min="256" max="8192" aria-label="输入项">
               <small class="text-muted">单次回复最大token数</small>
             </div>
             <div class="col-md-6">
               <label class="form-label">Temperature</label>
-              <input type="number" id="temperature" class="form-control rounded-pill" value="{{ config.temperature or 0.7 }}" min="0" max="2" step="0.1">
+              <input type="number" id="temperature" class="form-control rounded-pill" value="{{ config.temperature or 0.7 }}" min="0" max="2" step="0.1" aria-label="输入项">
               <small class="text-muted">创造性程度，越高越随机</small>
             </div>
           </div>
@@ -73,7 +73,7 @@
         <div class="card-body">
           <div class="mb-3">
             <label class="form-label" for="visionPresetSelect">主流服务商对话/视觉模型预设（2026-12 文档核对）</label>
-            <select id="visionPresetSelect" class="form-select rounded-pill" onchange="applyVisionPreset()">
+            <select id="visionPresetSelect" class="form-select rounded-pill" onchange="applyVisionPreset()" aria-label="输入项">
               <option value="">自定义 / 保持当前配置</option>
               {% for p in vision_presets %}
               <option value="{{ p.key }}" data-provider="{{ p.provider }}"
@@ -129,7 +129,7 @@
           </div>
           <div class="mb-3">
             <label class="form-label" for="moderationWords">敏感词列表（每行或逗号分隔一个词，仅在开启本地内容审核时生效）</label>
-            <textarea class="form-control" id="moderationWords" rows="4" maxlength="2000" placeholder="每行一个关键词">{{ moderation_words }}</textarea>
+            <textarea class="form-control" id="moderationWords" rows="4" maxlength="2000" placeholder="每行一个关键词" aria-label="每行一个关键词">{{ moderation_words }}</textarea>
           </div>
           <div class="form-check form-switch mb-3">
             <input class="form-check-input" type="checkbox" id="minorModeSwitch" {% if minor_mode_enabled %}checked{% endif %}>
@@ -138,7 +138,7 @@
           </div>
           <div class="mb-1">
             <label class="form-label" for="studentDailyLimit">学生每日 AI 提问上限（0 = 不限）</label>
-            <input type="number" class="form-control rounded-pill" id="studentDailyLimit" min="0" max="10000" value="{{ student_daily_limit }}">
+            <input type="number" class="form-control rounded-pill" id="studentDailyLimit" min="0" max="10000" value="{{ student_daily_limit }}" aria-label="输入项">
             <div class="form-text">可选防沉迷/限流：仅统计学生当日发送的提问条数，达到上限后返回提示并暂停使用；默认 0 不限制。</div>
           </div>
         </div>
@@ -173,7 +173,7 @@
           </div>
           <div class="mb-3">
             <label class="form-label" for="imagePresetSelect">生图服务商快速预设（可选）</label>
-            <select id="imagePresetSelect" class="form-select rounded-pill" onchange="applyImagePreset()">
+            <select id="imagePresetSelect" class="form-select rounded-pill" onchange="applyImagePreset()" aria-label="输入项">
               <option value="">自定义 / 保持当前配置</option>
               {% for p in image_presets or [] %}
               <option value="{{ p.key }}" data-api-url="{{ p.api_url }}" data-model="{{ p.model }}"
@@ -185,7 +185,7 @@
           <div class="row g-3">
             <div class="col-md-6">
               <label class="form-label">生图服务协议</label>
-              <select id="imageProvider" class="form-select rounded-pill">
+              <select id="imageProvider" class="form-select rounded-pill" aria-label="输入项">
                 <option value="openai_images" selected>OpenAI Images 兼容</option>
               </select>
             </div>
@@ -193,42 +193,42 @@
               <label class="form-label">API 地址</label>
               <input type="text" id="imageApiUrl" class="form-control rounded-pill"
                      value="{{ (image_config.api_url or '') if image_config else '' }}"
-                     placeholder="例如: https://api.openai.com/v1">
+                     placeholder="例如: https://api.openai.com/v1" aria-label="例如: https://api.openai.com/v1">
             </div>
             <div class="col-md-6">
               <label class="form-label">API Key</label>
               <input type="password" id="imageApiKey" class="form-control rounded-pill"
                      value="{{ masked_image_api_key }}"
-                     placeholder="留空则沿用上方对话模型 Key">
+                     placeholder="留空则沿用上方对话模型 Key" aria-label="留空则沿用上方对话模型 Key">
               <small class="text-muted">掩码表示保留原值；清空则沿用对话 Key</small>
             </div>
             <div class="col-md-6">
               <label class="form-label">生图模型</label>
               <input type="text" id="imageModel" class="form-control rounded-pill"
                      value="{{ (image_config.model or '') if image_config else '' }}"
-                     placeholder="例如: gpt-image-2.5-flare / qwen-image-3.0-pro / glm-image / MiniMax-H3-Image / gemini-3.1-flash-image">
+                     placeholder="例如: gpt-image-2.5-flare / qwen-image-3.0-pro / glm-image / MiniMax-H3-Image / gemini-3.1-flash-image" aria-label="例如: gpt-image-2.5-flare / qwen-image-3.0-pro / glm-image / MiniMax-H3-Image / gemini-3.1-flash-image">
             </div>
             <div class="col-md-3">
               <label class="form-label">默认尺寸</label>
               <input type="text" id="imageSize" class="form-control rounded-pill"
                      value="{{ (image_config.size or '1024x1024') if image_config else '1024x1024' }}"
-                     placeholder="如 1024x1024 / auto / 1K">
+                     placeholder="如 1024x1024 / auto / 1K" aria-label="如 1024x1024 / auto / 1K">
             </div>
             <div class="col-md-3">
               <label class="form-label">质量</label>
               <input type="text" id="imageQuality" class="form-control rounded-pill"
                      value="{{ (image_config.quality or '') if image_config else '' }}"
-                     placeholder="留空用服务端默认">
+                     placeholder="留空用服务端默认" aria-label="留空用服务端默认">
             </div>
             <div class="col-md-3">
               <label class="form-label">单次张数</label>
               <input type="number" id="imageMaxImages" class="form-control rounded-pill"
-                     min="1" max="4" value="{{ (image_config.max_images or 1) if image_config else 1 }}">
+                     min="1" max="4" value="{{ (image_config.max_images or 1) if image_config else 1 }}" aria-label="输入项">
             </div>
             <div class="col-md-3">
               <label class="form-label">超时（秒）</label>
               <input type="number" id="imageTimeout" class="form-control rounded-pill"
-                     min="10" max="300" value="{{ (image_config.timeout_seconds or 90) if image_config else 90 }}">
+                     min="10" max="300" value="{{ (image_config.timeout_seconds or 90) if image_config else 90 }}" aria-label="输入项">
             </div>
           </div>
           <div class="form-check form-switch mt-3">

@@ -12,7 +12,7 @@
       <form method="get" class="row g-2 align-items-end">
         <div class="col-md-4">
           <label class="form-label">班级</label>
-          <select name="class_id" class="form-select">
+          <select name="class_id" class="form-select" aria-label="班级">
             <option value="">全部班级</option>
             {% for c in classes %}
             <option value="{{ c.id }}" {% if class_id == c.id %}selected{% endif %}>{{ c.name }}</option>
@@ -21,7 +21,7 @@
         </div>
         <div class="col-md-5">
           <label class="form-label">学生姓名/学号</label>
-          <input type="text" name="q" class="form-control" value="{{ keyword or '' }}" placeholder="输入关键词">
+          <input type="text" name="q" class="form-control" value="{{ keyword or '' }}" placeholder="输入关键词" aria-label="输入关键词">
         </div>
         <div class="col-md-3 d-flex gap-2">
           <button class="btn btn-primary flex-fill"><i class="fas fa-search me-1"></i>筛选</button>
@@ -45,7 +45,7 @@
             <form id="quotaGlobalForm" class="d-flex gap-2">
               <div class="input-group">
                 <input type="number" name="quota_mb" class="form-control" min="1"
-                       value="{{ default_quota_mb }}" placeholder="MB">
+                       value="{{ default_quota_mb }}" placeholder="MB" aria-label="MB">
                 <span class="input-group-text">MB</span>
               </div>
               <button class="btn btn-primary btn-sm px-3" type="submit">保存</button>
@@ -58,14 +58,14 @@
           <div class="border rounded-3 p-3 h-100">
             <h6 class="mb-2"><i class="fas fa-school text-success me-1"></i>按班级批量设置</h6>
             <form id="quotaClassForm" class="d-flex gap-2 flex-wrap">
-              <select name="class_id" class="form-select form-select-sm" style="flex:1;min-width:130px;" required>
+              <select name="class_id" class="form-select form-select-sm" style="flex:1;min-width:130px;" required aria-label="班级">
                 <option value="">选择班级</option>
                 {% for c in classes %}
                 <option value="{{ c.id }}">{{ c.name }}</option>
                 {% endfor %}
               </select>
               <div class="input-group input-group-sm" style="width:120px;">
-                <input type="number" name="quota_mb" class="form-control" min="1" placeholder="MB" required>
+                <input type="number" name="quota_mb" class="form-control" min="1" placeholder="MB" required aria-label="MB">
                 <span class="input-group-text">MB</span>
               </div>
               <button class="btn btn-success btn-sm px-3" type="submit">应用</button>
@@ -93,12 +93,12 @@
               <div class="col-6">
                 <label class="form-label small mb-0">闲置天数</label>
                 <input type="number" name="idle_days" class="form-control form-control-sm" min="1"
-                       value="{{ cleanup_config.idle_days if cleanup_config else 90 }}">
+                       value="{{ cleanup_config.idle_days if cleanup_config else 90 }}" aria-label="输入项 idle_days">
               </div>
               <div class="col-6">
                 <label class="form-label small mb-0">检查周期(小时)</label>
                 <input type="number" name="interval_hours" class="form-control form-control-sm" min="1"
-                       value="{{ cleanup_config.interval_hours if cleanup_config else 24 }}">
+                       value="{{ cleanup_config.interval_hours if cleanup_config else 24 }}" aria-label="输入项 interval_hours">
               </div>
               <div class="col-12 d-flex gap-2">
                 <button class="btn btn-warning btn-sm flex-fill" type="submit">
@@ -122,7 +122,7 @@
         <span class="text-muted small" id="selectedCount">已选 0 名学生</span>
         <div class="ms-auto d-flex align-items-center gap-2">
           <div class="input-group input-group-sm" style="width:150px;">
-            <input type="number" id="batchQuotaMb" class="form-control" min="1" placeholder="容量(MB)">
+            <input type="number" id="batchQuotaMb" class="form-control" min="1" placeholder="容量(MB)" aria-label="容量(MB)">
             <span class="input-group-text">MB</span>
           </div>
           <button class="btn btn-outline-primary btn-sm" id="batchQuotaBtn">
@@ -136,6 +136,7 @@
   <div class="card shadow-sm">
     <div class="table-responsive">
       <table class="table table-hover align-middle mb-0">
+<caption class="visually-hidden">数据表格</caption>
         <thead class="table-light">
           <tr>
             <th style="width:36px;"><input class="form-check-input" type="checkbox" id="selectAllHead"></th>
@@ -212,6 +213,7 @@
         <p class="text-muted small" id="previewSummary"></p>
         <div class="table-responsive" style="max-height:320px;overflow-y:auto;">
           <table class="table table-sm table-hover mb-0">
+<caption class="visually-hidden">数据表格</caption>
             <thead class="table-light"><tr><th>学生</th><th>班级</th><th>文件</th><th>大小</th><th>上传时间</th></tr></thead>
             <tbody id="previewList"></tbody>
           </table>

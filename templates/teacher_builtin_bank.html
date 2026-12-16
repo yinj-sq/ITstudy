@@ -47,7 +47,7 @@
         <div class="card-body">
           <form method="post" action="{{ url_for('builtin_bank.teacher_builtin_bank_create_exam') }}" class="d-flex gap-1 mb-3 flex-wrap">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-            <input type="text" name="title" class="form-control form-control-sm" style="min-width:120px;flex:1" placeholder="试卷名（可留空）">
+            <input type="text" name="title" class="form-control form-control-sm" style="min-width:120px;flex:1" placeholder="试卷名（可留空）" aria-label="试卷名（可留空）">
             <select name="exam_mode" class="form-select form-select-sm" style="width:86px" title="用途">
               <option value="exam">考试</option>
               <option value="practice">练习</option>
@@ -128,13 +128,13 @@
         <div class="modal-body">
           <div class="mb-3">
             <label class="form-label">试卷标题</label>
-            <input type="text" class="form-control" name="title" id="styleTitle" required maxlength="100">
+            <input type="text" class="form-control" name="title" id="styleTitle" required maxlength="100" aria-label="标题">
           </div>
           <h6 class="text-primary border-bottom pb-1">标题样式</h6>
           <div class="row g-2 mb-3">
             <div class="col-6">
               <label class="form-label">标题字体</label>
-              <select class="form-select" name="paper_title_font" id="styleTitleFont">
+              <select class="form-select" name="paper_title_font" id="styleTitleFont" aria-label="输入项 paper_title_font">
                 <option value="宋体">宋体</option>
                 <option value="黑体">黑体</option>
                 <option value="楷体">楷体</option>
@@ -144,7 +144,7 @@
             </div>
             <div class="col-6">
               <label class="form-label">标题字号</label>
-              <select class="form-select" name="paper_title_font_size" id="styleTitleSize">
+              <select class="form-select" name="paper_title_font_size" id="styleTitleSize" aria-label="输入项 paper_title_font_size">
                 <option value="14pt">14pt</option>
                 <option value="16pt">16pt</option>
                 <option value="18pt">18pt</option>
@@ -157,7 +157,7 @@
             </div>
             <div class="col-6">
               <label class="form-label">标题字形</label>
-              <select class="form-select" name="paper_title_font_style" id="styleTitleStyle">
+              <select class="form-select" name="paper_title_font_style" id="styleTitleStyle" aria-label="输入项 paper_title_font_style">
                 <option value="normal">常规</option>
                 <option value="bold">加粗</option>
                 <option value="italic">倾斜</option>
@@ -166,7 +166,7 @@
             </div>
             <div class="col-6">
               <label class="form-label">标题对齐</label>
-              <select class="form-select" name="paper_title_align" id="styleTitleAlign">
+              <select class="form-select" name="paper_title_align" id="styleTitleAlign" aria-label="输入项 paper_title_align">
                 <option value="left">左对齐</option>
                 <option value="center">居中</option>
                 <option value="right">右对齐</option>
@@ -177,7 +177,7 @@
           <div class="row g-2 mb-3">
             <div class="col-6">
               <label class="form-label">字体</label>
-              <select class="form-select" name="paper_font" id="styleFont">
+              <select class="form-select" name="paper_font" id="styleFont" aria-label="输入项 paper_font">
                 <option value="宋体">宋体</option>
                 <option value="黑体">黑体</option>
                 <option value="楷体">楷体</option>
@@ -187,7 +187,7 @@
             </div>
             <div class="col-6">
               <label class="form-label">字号</label>
-              <select class="form-select" name="paper_font_size" id="styleSize">
+              <select class="form-select" name="paper_font_size" id="styleSize" aria-label="输入项 paper_font_size">
                 <option value="10.5pt">五号（10.5pt）</option>
                 <option value="12pt">小四（12pt）</option>
                 <option value="14pt">四号（14pt）</option>
@@ -196,7 +196,7 @@
             </div>
             <div class="col-6">
               <label class="form-label">字形</label>
-              <select class="form-select" name="paper_font_style" id="styleFontStyle">
+              <select class="form-select" name="paper_font_style" id="styleFontStyle" aria-label="输入项 paper_font_style">
                 <option value="normal">常规</option>
                 <option value="bold">加粗</option>
                 <option value="italic">倾斜</option>
@@ -205,7 +205,7 @@
             </div>
             <div class="col-6">
               <label class="form-label">对齐方式</label>
-              <select class="form-select" name="paper_align" id="styleAlign">
+              <select class="form-select" name="paper_align" id="styleAlign" aria-label="输入项 paper_align">
                 <option value="left">左对齐</option>
                 <option value="center">居中</option>
                 <option value="justify">两端对齐</option>
@@ -214,11 +214,11 @@
           </div>
           <div class="mb-3">
             <label class="form-label">页眉</label>
-            <input type="text" class="form-control" name="paper_header" id="styleHeader" maxlength="200" placeholder="如：××中学 2026 学年第一学期期末考试">
+            <input type="text" class="form-control" name="paper_header" id="styleHeader" maxlength="200" placeholder="如：××中学 2026 学年第一学期期末考试" aria-label="如：××中学 2026 学年第一学期期末考试">
           </div>
           <div class="mb-3">
             <label class="form-label">页脚</label>
-            <input type="text" class="form-control" name="paper_footer" id="styleFooter" maxlength="200" placeholder="如：数学试卷 · 考试时间 120 分钟">
+            <input type="text" class="form-control" name="paper_footer" id="styleFooter" maxlength="200" placeholder="如：数学试卷 · 考试时间 120 分钟" aria-label="如：数学试卷 · 考试时间 120 分钟">
             <div class="form-text">打印时页码可在浏览器打印对话框中启用。</div>
           </div>
           <h6 class="text-primary border-bottom pb-1">答案与解析</h6>

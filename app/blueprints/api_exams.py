@@ -435,6 +435,8 @@ def delete_exam(exam_id):
             {'e': exam_id})
         # 清理残留开考记录（瞬态数据，删除后学生需重新开考）
         ExamAttempt.query.filter_by(exam_id=exam_id).delete(synchronize_session=False)
+        from app.models import AnswerBehavior as _AB
+        _AB.query.filter_by(exam_id=exam_id).delete(synchronize_session=False)
         db.session.delete(exam)
         db.session.commit()
         _invalidate_exam_list_cache()
@@ -444,4 +446,84 @@ def delete_exam(exam_id):
         db.session.rollback()
         current_app.logger.error(f"API 删除试卷失败: {str(e)}")
         return jsonify({'success': False, 'message': '删除试卷失败'}), 500
+
+
+@api_bp.route('/exam/<int:exam_id>/answer-behavior', methods=['POST'])
+@api_login_required
+def record_answer_behavior(exam_id):
+    """学生答题行为采集（耗时/修改次数/信心，每生每题 upsert）。"""
+    from app.models import AnswerBehavior, ExamQuestion
+    student_id = session.get('student_id')
+    if not student_id:
+        return jsonify({'success': False, 'message': '仅学生可记录答题行为',
+                        'code': 403}), 403
+    exam = db.session.get(Exam, exam_id)
+    if not exam:
+        return jsonify({'success': False, 'message': '试卷不存在'}), 404
+    data = request.get_json(silent=True) or {}
+    if 'items' in data:
+        items = data.get('items')
+        if not isinstance(items, list):
+            return jsonify({'success': False, 'message': 'items 必须为数组'}), 400
+    else:
+        items = [data] if data else []
+    items = [item for item in items[:200] if isinstance(item, dict)]
+    if not items:
+        return jsonify({'success': False, 'message': '没有可记录的数据'}), 400
+    qids = set()
+    for item in items:
+        qid = parse_int(item.get('question_id'))
+        if qid:
+            qids.add(qid)
+    linked = set()
+    if qids:
+        linked = {qid for (qid,) in db.session.query(
+            ExamQuestion.question_id).filter(
+            ExamQuestion.exam_id == exam_id,
+            ExamQuestion.question_id.in_(qids)).all()}
+    existing = {row.question_id: row for row in AnswerBehavior.query.filter_by(
+        student_id=student_id, exam_id=exam_id).filter(
+        AnswerBehavior.question_id.in_(linked or {0})).all()}
+    updated = 0
+    for item in items:
+        qid = parse_int(item.get('question_id'))
+        if not qid or qid not in linked:
+            continue
+        try:
+            elapsed_ms = max(0, min(int(float(item.get('elapsed_ms') or 0)),
+                                    24 * 3600 * 1000))
+        except (TypeError, ValueError):
+            elapsed_ms = 0
+        try:
+            modify_count = max(0, min(int(float(item.get('modify_count') or 0)),
+                                      10000))
+        except (TypeError, ValueError):
+            modify_count = 0
+        confidence = None
+        raw_conf = item.get('confidence')
+        if raw_conf not in (None, ''):
+            try:
+                c = int(raw_conf)
+                if 1 <= c <= 5:
+                    confidence = c
+            except (TypeError, ValueError):
+                confidence = None
+        row = existing.get(qid)
+        if row is None:
+            row = AnswerBehavior(student_id=student_id, exam_id=exam_id,
+                                 question_id=qid)
+            db.session.add(row)
+            existing[qid] = row
+        row.elapsed_ms = max(int(row.elapsed_ms or 0), elapsed_ms)
+        row.modify_count = max(int(row.modify_count or 0), modify_count)
+        if confidence is not None:
+            row.confidence = confidence
+        updated += 1
+    try:
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        current_app.logger.error('记录答题行为失败', exc_info=True)
+        return jsonify({'success': False, 'message': '记录失败'}), 500
+    return jsonify({'success': True, 'updated': updated})
 

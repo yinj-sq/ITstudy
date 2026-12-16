@@ -10,6 +10,7 @@
         <div class="card-header bg-primary text-white"><strong><i class="fas fa-download me-1"></i>备份数据</strong></div>
         <div class="card-body">
           <table class="table table-sm">
+<caption class="visually-hidden">数据表格</caption>
             <tr><td>数据库</td><td>PostgreSQL</td></tr>
             <tr><td>数据库大小</td><td>{{ (db_size / 1024 / 1024)|round(1) }} MB</td></tr>
             <tr><td>上传文件数</td><td>{{ uploads_count }} 个</td></tr>
@@ -39,7 +40,7 @@
             </div>
             <div id="backupPassWrap" class="d-none mb-2">
               <label class="form-label small mb-1" for="backupPassphrase">加密口令（至少 8 位，丢失无法恢复）</label>
-              <input type="password" class="form-control form-control-sm" id="backupPassphrase" name="passphrase" minlength="8" maxlength="128" autocomplete="new-password">
+              <input type="password" class="form-control form-control-sm" id="backupPassphrase" name="passphrase" minlength="8" maxlength="128" autocomplete="new-password" aria-label="输入项 passphrase">
               <div class="form-text">加密后下载文件为 <code>.zip.enc</code>，可用 <code>tools/decrypt_backup.py</code> 输入同一口令解密还原 ZIP。</div>
             </div>
             <button type="submit" class="btn btn-primary rounded-pill w-100"><i class="fas fa-download me-1"></i>下载备份 (ZIP)</button>

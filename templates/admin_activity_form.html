@@ -10,20 +10,20 @@
           <form method="post" enctype="multipart/form-data">
             <div class="mb-3">
               <label class="form-label">所属资源</label>
-              <input class="form-control" value="{{ resource.title }}" disabled>
+              <input class="form-control" value="{{ resource.title }}" disabled aria-label="输入项">
             </div>
             <div class="mb-3">
               <label class="form-label">活动名称 <span class="text-danger">*</span></label>
-              <input type="text" name="title" class="form-control" value="{{ activity.title if activity else '' }}" required>
+              <input type="text" name="title" class="form-control" value="{{ activity.title if activity else '' }}" required aria-label="标题">
             </div>
             <div class="mb-3">
               <label class="form-label">活动描述/要求</label>
-              <textarea name="description" class="form-control" rows="6">{{ activity.description if activity else '' }}</textarea>
+              <textarea name="description" class="form-control" rows="6" aria-label="描述">{{ activity.description if activity else '' }}</textarea>
             </div>
             <div class="row g-3 mb-3">
               <div class="col-md-4">
                 <label class="form-label">排序</label>
-                <input type="number" name="sort_order" class="form-control" value="{{ activity.sort_order if activity else 0 }}">
+                <input type="number" name="sort_order" class="form-control" value="{{ activity.sort_order if activity else 0 }}" aria-label="输入项 sort_order">
               </div>
               <div class="col-md-4 d-flex align-items-end">
                 <label class="form-check">
@@ -42,22 +42,22 @@
               <div class="col-md-4">
                 <label class="form-label">提交开始时间 <span class="text-muted">(留空不限)</span></label>
                 <input type="datetime-local" name="start_time" class="form-control"
-                       value="{{ activity.start_time.strftime('%Y-%m-%dT%H:%M') if activity and activity.start_time else '' }}">
+                       value="{{ activity.start_time.strftime('%Y-%m-%dT%H:%M') if activity and activity.start_time else '' }}" aria-label="输入项 start_time">
               </div>
               <div class="col-md-4">
                 <label class="form-label">提交截止时间 <span class="text-muted">(留空不限)</span></label>
                 <input type="datetime-local" name="end_time" class="form-control"
-                       value="{{ activity.end_time.strftime('%Y-%m-%dT%H:%M') if activity and activity.end_time else '' }}">
+                       value="{{ activity.end_time.strftime('%Y-%m-%dT%H:%M') if activity and activity.end_time else '' }}" aria-label="输入项 end_time">
               </div>
               <div class="col-md-4">
                 <label class="form-label">提交人数上限 <span class="text-muted">(留空不限)</span></label>
                 <input type="number" name="capacity" min="1" class="form-control"
-                       value="{{ activity.capacity if activity and activity.capacity else '' }}">
+                       value="{{ activity.capacity if activity and activity.capacity else '' }}" aria-label="输入项 capacity">
               </div>
             </div>
             <div class="mb-3">
               <label class="form-label">活动说明文档</label>
-              <input type="file" name="document" class="form-control">
+              <input type="file" name="document" class="form-control" aria-label="输入项 document">
               {% if activity and activity.document_path %}
               <small class="text-muted">当前文档：{{ activity.document_name }}</small>
               {% endif %}

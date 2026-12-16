@@ -53,6 +53,7 @@
     <div class="card-body p-0">
       <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
+<caption class="visually-hidden">数据表格</caption>
           <thead class="table-light">
             <tr>
               <th>学生</th>
@@ -117,6 +118,7 @@
     <div class="card-body p-0">
       <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
+<caption class="visually-hidden">数据表格</caption>
           <thead class="table-light">
             <tr>
               <th style="width:60px">题号</th>
@@ -160,6 +162,7 @@
         <summary class="fw-semibold">{{ s.name }}（{{ s.attempt_count }} 次）</summary>
         <div class="table-responsive mt-2">
           <table class="table table-sm mb-0">
+<caption class="visually-hidden">数据表格</caption>
             <thead><tr><th>题</th><th>首次得分</th><th>最近得分</th><th>得分率变化</th></tr></thead>
             <tbody>
               {% for q in s.question_rows %}

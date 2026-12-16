@@ -24,12 +24,12 @@
       <form method="post" action="{{ url_for('student_drive.admin_student_drive_send', student_id=student.id) }}" enctype="multipart/form-data" class="row g-3">
         <div class="col-md-7">
           <label class="form-label">文件</label>
-          <input type="file" name="files" class="form-control" multiple required>
+          <input type="file" name="files" class="form-control" multiple required aria-label="输入项 files">
           <small class="text-muted">支持批量发送，单个文件不超过 {{ max_file_size_mb }}MB。</small>
         </div>
         <div class="col-md-3">
           <label class="form-label">备注</label>
-          <input type="text" name="note" class="form-control" placeholder="例如：课堂资料">
+          <input type="text" name="note" class="form-control" placeholder="例如：课堂资料" aria-label="例如：课堂资料">
         </div>
         <div class="col-md-2 d-flex align-items-end">
           <button class="btn btn-primary w-100 rounded-pill"><i class="fas fa-paper-plane me-1"></i>发送</button>
@@ -41,6 +41,7 @@
   <div class="card shadow-sm">
     <div class="table-responsive">
       <table class="table table-hover align-middle mb-0">
+<caption class="visually-hidden">数据表格</caption>
         <thead class="table-light">
           <tr><th>文件名</th><th>来源</th><th>大小</th><th>时间</th><th style="width:210px;">操作</th></tr>
         </thead>

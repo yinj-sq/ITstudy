@@ -28,6 +28,7 @@
   <h5 class="mb-3"><i class="fas fa-users me-2"></i>班级作业提交统计</h5>
   <div class="table-responsive mb-4">
     <table class="table table-hover">
+<caption class="visually-hidden">数据表格</caption>
       <thead><tr><th>班级</th><th>学生数</th><th>作业数</th><th>提交数</th><th>提交率</th></tr></thead>
       <tbody>
         {% for s in class_hw_stats %}
@@ -55,7 +56,7 @@
   <!-- 筛选 -->
   <div class="row g-2 mb-3">
     <div class="col-auto">
-      <select class="form-select form-select-sm rounded-pill" onchange="location.href='?exam_id='+this.value+'&class_id={{ class_filter }}'">
+      <select class="form-select form-select-sm rounded-pill" onchange="location.href='?exam_id='+this.value+'&class_id={{ class_filter }}'" aria-label="输入项">
         <option value="">全部试卷</option>
         {% for e in exams %}
         <option value="{{ e.id }}" {% if exam_filter == e.id|string %}selected{% endif %}>{{ e.name }}</option>
@@ -63,7 +64,7 @@
       </select>
     </div>
     <div class="col-auto">
-      <select class="form-select form-select-sm rounded-pill" onchange="location.href='?exam_id={{ exam_filter }}&class_id='+this.value">
+      <select class="form-select form-select-sm rounded-pill" onchange="location.href='?exam_id={{ exam_filter }}&class_id='+this.value" aria-label="输入项">
         <option value="">全部班级</option>
         {% for c in classes %}
         <option value="{{ c.id }}" {% if class_filter == c.id|string %}selected{% endif %}>{{ c.name }}</option>
@@ -74,6 +75,7 @@
 
   <div class="table-responsive">
     <table class="table table-hover table-sm">
+<caption class="visually-hidden">数据表格</caption>
       <thead><tr>{% if session.get('is_admin') %}<th style="width:30px;"><input type="checkbox" id="selectAllResults" onclick="var s=this.checked;document.querySelectorAll('.result-check').forEach(function(cb){cb.checked=s;})"></th>{% endif %}<th>学生</th><th>班级</th><th>试卷</th><th>得分</th><th>提交时间</th>{% if session.get('is_admin') %}<th>操作</th>{% endif %}</tr></thead>
       <tbody>
         {% for r in results %}

@@ -16,11 +16,11 @@
       <form method="post" action="{{ url_for('activities.admin_work_threshold', act_id=activity.id) }}" class="row g-2 align-items-end">
         <div class="col-md-3">
           <label class="form-label">最低分</label>
-          <input type="number" step="0.1" name="min_score" class="form-control" value="{{ threshold.min_score if threshold else 90 }}">
+          <input type="number" step="0.1" name="min_score" class="form-control" value="{{ threshold.min_score if threshold else 90 }}" aria-label="输入项 min_score">
         </div>
         <div class="col-md-5">
           <label class="form-label">优秀等级</label>
-          <input type="text" name="grade_levels" class="form-control" value="{{ threshold.grade_levels if threshold else 'A+,A' }}">
+          <input type="text" name="grade_levels" class="form-control" value="{{ threshold.grade_levels if threshold else 'A+,A' }}" aria-label="输入项 grade_levels">
         </div>
         <div class="col-md-4">
           <button class="btn btn-primary rounded-pill"><i class="fas fa-save me-1"></i>保存并重算</button>
@@ -32,6 +32,7 @@
   <div class="card shadow-sm">
     <div class="table-responsive">
       <table class="table table-hover align-middle mb-0">
+<caption class="visually-hidden">数据表格</caption>
         <thead class="table-light">
           <tr><th>学生</th><th>作品</th><th>提交时间</th><th>评价</th><th>优秀</th><th style="width:230px;">操作</th></tr>
         </thead>

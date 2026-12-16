@@ -9,14 +9,14 @@ const AdminExams = {
 
       <div v-if="showAdd" class="bg-white rounded-lg shadow p-4 mb-4">
         <input v-model="newName" type="text" placeholder="试卷名称" @keyup.enter="addExam"
-          class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-blue-500 mb-3" />
+          class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-blue-500 mb-3" / aria-label="试卷名称">
         <select v-model="newMode" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-blue-500 mb-3">
           <option value="exam">考试（一次作答，需发卷/收卷）</option>
           <option value="practice">练习（可多次作答，按班发练习/收练习）</option>
         </select>
         <input v-model="newDuration" type="number" min="1" :disabled="newMode === 'practice'"
           :placeholder="newMode === 'practice' ? '练习无需时长' : '考试时长（分钟，必填）'" @keyup.enter="addExam"
-          class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-blue-500 mb-3" />
+          class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-blue-500 mb-3" / aria-label="newMode === 'practice' ? '练习无需时长' : '考试时长（分钟，必填）'">
         <div class="flex space-x-2">
           <button @click="addExam" :disabled="!newName.trim() || (newMode === 'exam' && !newDuration) || saving"
             class="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50">{{ saving ? '保存中...' : '保存' }}</button>

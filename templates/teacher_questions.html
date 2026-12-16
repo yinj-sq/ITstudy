@@ -17,6 +17,12 @@
       <a href="{{ url_for('exam_management.teacher_auto_compose') }}" class="btn btn-outline-success btn-sm rounded-pill">
         <i class="fas fa-wand-magic-sparkles me-1"></i>自动组卷
       </a>
+      <a href="{{ url_for('questions.analysis_review_queue') }}" class="btn btn-outline-warning btn-sm rounded-pill">
+        <i class="fas fa-clipboard-check me-1"></i>解析复核
+      </a>
+      <a href="{{ url_for('questions.question_basket') }}" class="btn btn-outline-secondary btn-sm rounded-pill">
+        <i class="fas fa-shopping-basket me-1"></i>题篮
+      </a>
       <a href="{{ url_for('teacher_home.teacher_dashboard') }}" class="btn btn-outline-secondary btn-sm rounded-pill">
         <i class="fas fa-arrow-left me-1"></i>返回教学台
       </a>
@@ -28,7 +34,7 @@
       <form method="get" class="row g-2 align-items-end">
         <div class="col-md-3">
           <label class="form-label small mb-1" for="tqType">题型</label>
-          <select class="form-select form-select-sm" id="tqType" name="question_type">
+          <select class="form-select form-select-sm" id="tqType" name="question_type" aria-label="题目类型">
             <option value="">全部题型</option>
             {% for key, label in [('single','单选题'),('multiple','多选题'),('judge','判断题'),('fill','填空题'),('short_answer','简答题')] %}
             <option value="{{ key }}" {% if qtype == key %}selected{% endif %}>{{ label }}</option>
@@ -37,7 +43,7 @@
         </div>
         <div class="col-md-4">
           <label class="form-label small mb-1" for="tqSearch">关键词</label>
-          <input type="text" class="form-control form-control-sm" id="tqSearch" name="q" value="{{ keyword }}" placeholder="题干关键词">
+          <input type="text" class="form-control form-control-sm" id="tqSearch" name="q" value="{{ keyword }}" placeholder="题干关键词" aria-label="题干关键词">
         </div>
         <div class="col-md-3">
           <button class="btn btn-sm btn-outline-primary rounded-pill"><i class="fas fa-search me-1"></i>筛选</button>
@@ -53,7 +59,7 @@
     <div class="card-body d-flex flex-wrap gap-2 align-items-end">
       <div>
         <label class="form-label small mb-1" for="tqExam">加入我的试卷</label>
-        <select class="form-select form-select-sm" id="tqExam" name="exam_id">
+        <select class="form-select form-select-sm" id="tqExam" name="exam_id" aria-label="试卷">
           <option value="">选择试卷…</option>
           {% for e in exams %}<option value="{{ e.id }}" {% if selected_exam_id == e.id %}selected{% endif %}>{{ e.name }}</option>{% endfor %}
         </select>
@@ -98,11 +104,17 @@
               {% if q.difficulty is not none %}<div class="text-muted mt-1">难度 {{ '%.2f'|format(q.difficulty) }}</div>{% endif %}
             </td>
             <td class="small text-muted">{{ q.created_at.strftime('%Y-%m-%d %H:%M') if q.created_at else '-' }}</td>
-            <td>
+            <td class="d-flex flex-column gap-1">
+              <form method="post" action="{{ url_for('questions.question_basket_add') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="question_ids" value="{{ q.id }}">
+                <input type="hidden" name="next" value="{{ request.full_path }}">
+                <button type="submit" class="btn btn-sm btn-outline-success rounded-pill w-100"><i class="fas fa-shopping-basket"></i> 题篮</button>
+              </form>
               <form method="post" action="{{ url_for('questions.teacher_question_delete', question_id=q.id) }}"
                     onsubmit="return confirm('确定从个人题库删除该题？');">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill"><i class="fas fa-trash"></i> 删除</button>
+                <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill w-100"><i class="fas fa-trash"></i> 删除</button>
               </form>
             </td>
           </tr>

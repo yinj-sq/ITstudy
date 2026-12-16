@@ -13,7 +13,7 @@
   <!-- 筛选 -->
   <div class="row g-2 mb-3">
     <div class="col-auto">
-      <select class="form-select form-select-sm rounded-pill" onchange="location.href='?class_id='+this.value+'&status={{ status_filter }}'">
+      <select class="form-select form-select-sm rounded-pill" onchange="location.href='?class_id='+this.value+'&status={{ status_filter }}'" aria-label="输入项">
         <option value="">全部班级</option>
         {% for c in classes %}
         <option value="{{ c.id }}" {% if class_filter == c.id|string %}selected{% endif %}>{{ c.name }}</option>
@@ -21,7 +21,7 @@
       </select>
     </div>
     <div class="col-auto">
-      <select class="form-select form-select-sm rounded-pill" onchange="location.href='?class_id={{ class_filter }}&status='+this.value">
+      <select class="form-select form-select-sm rounded-pill" onchange="location.href='?class_id={{ class_filter }}&status='+this.value" aria-label="输入项">
         <option value="">全部状态</option>
         <option value="submitted" {% if status_filter == 'submitted' %}selected{% endif %}>待批改</option>
         <option value="graded" {% if status_filter == 'graded' %}selected{% endif %}>已批改</option>
@@ -31,6 +31,7 @@
 
   <div class="table-responsive">
     <table class="table table-hover">
+<caption class="visually-hidden">数据表格</caption>
       <thead><tr><th style="width:30px;"><input type="checkbox" id="selectAll" onchange="toggleAll(this)"></th><th>学生</th><th>班级</th><th>提交时间</th><th>重交时间</th><th>等级</th><th>操作</th></tr></thead>
       <tbody>
         {% for s in submissions %}

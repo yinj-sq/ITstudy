@@ -23,22 +23,22 @@
         <div class="mb-3">
           <label class="form-label">问卷标题 <span class="text-danger">*</span></label>
           <input type="text" name="title" class="form-control" maxlength="200" required
-                 value="{{ survey.title if survey else '' }}" placeholder="例如：本课学习体验小调查">
+                 value="{{ survey.title if survey else '' }}" placeholder="例如：本课学习体验小调查" aria-label="例如：本课学习体验小调查">
         </div>
         <div class="mb-3">
           <label class="form-label">问卷说明</label>
-          <textarea name="description" class="form-control" rows="2" placeholder="告诉学生这份问卷的目的">{{ survey.description if survey else '' }}</textarea>
+          <textarea name="description" class="form-control" rows="2" placeholder="告诉学生这份问卷的目的" aria-label="告诉学生这份问卷的目的">{{ survey.description if survey else '' }}</textarea>
         </div>
         <div class="row g-3 mb-3">
           <div class="col-md-6">
             <label class="form-label">开始时间（可空=立即开始）</label>
             <input type="datetime-local" name="start_time" class="form-control"
-                   value="{{ survey.start_time.strftime('%Y-%m-%dT%H:%M') if survey and survey.start_time else '' }}">
+                   value="{{ survey.start_time.strftime('%Y-%m-%dT%H:%M') if survey and survey.start_time else '' }}" aria-label="输入项 start_time">
           </div>
           <div class="col-md-6">
             <label class="form-label">截止时间（可空=不限）</label>
             <input type="datetime-local" name="end_time" class="form-control"
-                   value="{{ survey.end_time.strftime('%Y-%m-%dT%H:%M') if survey and survey.end_time else '' }}">
+                   value="{{ survey.end_time.strftime('%Y-%m-%dT%H:%M') if survey and survey.end_time else '' }}" aria-label="输入项 end_time">
           </div>
         </div>
         <div class="form-check form-check-inline mb-0">
@@ -55,7 +55,7 @@
       <div class="sq-card" data-index="{{ loop.index0 }}">
         <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
           <span class="badge bg-primary rounded-pill sq-index">第 {{ loop.index }} 题</span>
-          <select class="form-select form-select-sm sq-type-select" name="q_type" onchange="syncCard(this)">
+          <select class="form-select form-select-sm sq-type-select" name="q_type" onchange="syncCard(this)" aria-label="输入项 q_type">
             {% for t in q_types %}
             <option value="{{ t }}" {% if q.q_type == t %}selected{% endif %}>{{ q_type_names[t] }}</option>
             {% endfor %}
@@ -67,15 +67,15 @@
           <button type="button" class="btn btn-sm btn-outline-danger rounded-pill ms-auto" onclick="removeCard(this)"><i class="fas fa-trash me-1"></i>删除本题</button>
         </div>
         <input type="text" name="q_title" class="form-control mb-2" maxlength="500" required
-               value="{{ q.title }}" placeholder="题目标题，例如：你觉得本节课的难度如何？">
+               value="{{ q.title }}" placeholder="题目标题，例如：你觉得本节课的难度如何？" aria-label="题目标题，例如：你觉得本节课的难度如何？">
         <div class="row g-2">
           <div class="col-md-7 sq-options-box" data-kind="choice">
             <label class="form-label small text-muted mb-1">选项（每行一个）</label>
-            <textarea name="q_options" class="form-control" rows="4" placeholder="选项A&#10;选项B">{{ q.options_text }}</textarea>
+            <textarea name="q_options" class="form-control" rows="4" placeholder="选项A&#10;选项B" aria-label="选项A&#10;选项B">{{ q.options_text }}</textarea>
           </div>
           <div class="col-md-5 sq-rows-box" data-kind="matrix">
             <label class="form-label small text-muted mb-1">行标题（每行一个，如：教师讲解、实验操作）</label>
-            <textarea name="q_rows" class="form-control" rows="4" placeholder="行1&#10;行2">{{ q.rows_text }}</textarea>
+            <textarea name="q_rows" class="form-control" rows="4" placeholder="行1&#10;行2" aria-label="行1&#10;行2">{{ q.rows_text }}</textarea>
           </div>
         </div>
       </div>

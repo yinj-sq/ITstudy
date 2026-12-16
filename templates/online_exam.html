@@ -283,7 +283,7 @@
                 {% elif question.question_type == 'fill' %}
                 <!-- 填空题 -->
                 <div class="form-group">
-                    <input type="text" class="form-control" name="{{ question.id }}" placeholder="请输入答案">
+                    <input type="text" class="form-control" name="{{ question.id }}" placeholder="请输入答案" aria-label="请输入答案">
                     <div class="form-text mt-1">
                         <strong>填空题答案格式说明：</strong><br>
                         1. 多个空位：按题目中空位顺序填写，使用|分隔，如：答案1|答案2|答案3<br>
@@ -296,7 +296,7 @@
                 {% elif question.question_type == 'short_answer' %}
                 <!-- 简答题 -->
                 <div class="form-group">
-                    <textarea class="form-control" name="{{ question.id }}" rows="5" placeholder="请在此作答..."></textarea>
+                    <textarea class="form-control" name="{{ question.id }}" rows="5" placeholder="请在此作答..." aria-label="请在此作答..."></textarea>
                 </div>
 
                 {% elif question.question_type == 'python_fill' %}
@@ -335,7 +335,7 @@
                             </button>
                             <input type="file" id="python-upload-{{ question.id }}" 
                                    class="d-none" accept=".py" 
-                                   onchange="uploadPythonAnswer({{ question.id }}, this.files[0])">
+                                   onchange="uploadPythonAnswer({{ question.id }}, this.files[0])" aria-label="输入项">
                         </div>
                     </div>
                 </div>
@@ -470,7 +470,7 @@
                         {% elif sub_q.question_type == 'fill' %}
                         <!-- 填空小题 -->
                         <div class="form-group">
-                            <input type="text" class="form-control" name="sub_{{ sub_q.id }}" placeholder="请输入答案">
+                            <input type="text" class="form-control" name="sub_{{ sub_q.id }}" placeholder="请输入答案" aria-label="请输入答案">
                             <div class="form-text mt-1">
                                 <strong>填空题答案格式说明：</strong><br>
                                 1. 多个空位：按题目中空位顺序填写，使用|分隔，如：答案1|答案2|答案3<br>
@@ -483,7 +483,7 @@
                         {% elif sub_q.question_type == 'short_answer' %}
                         <!-- 简答小题 -->
                         <div class="form-group">
-                            <textarea class="form-control" name="sub_{{ sub_q.id }}" rows="5" placeholder="请在此作答..."></textarea>
+                            <textarea class="form-control" name="sub_{{ sub_q.id }}" rows="5" placeholder="请在此作答..." aria-label="请在此作答..."></textarea>
                         </div>
                         {% endif %}
                     </div>
@@ -1166,8 +1166,91 @@
         e.returnValue = '';
     });
 
+    // 答题行为采集（耗时/修改次数/信心）：仅记录供学情参考，失败静默忽略
+    var behavior = {};
+    var behaviorTimer = null;
+    function initBehavior() {
+        var formEl = document.getElementById('exam-form');
+        if (!formEl) return;
+        formEl.querySelectorAll('.question').forEach(function (qEl) {
+            var qid = qEl.getAttribute('data-question-id');
+            if (!qid) return;
+            behavior[qid] = { elapsedMs: 0, modifyCount: 0, confidence: null, focusedAt: 0 };
+            if (!qEl.querySelector('.behavior-confidence')) {
+                var wrap = document.createElement('div');
+                wrap.className = 'mt-2 d-flex align-items-center gap-2 small text-muted behavior-wrap';
+                wrap.innerHTML = '<label class="mb-0">本题作答信心：</label>' +
+                    '<select class="form-select form-select-sm behavior-confidence" style="width:auto" aria-label="本题作答信心">' +
+                    '<option value="">未选择</option>' +
+                    '<option value="1">1 完全没把握</option><option value="2">2 不太有把握</option>' +
+                    '<option value="3">3 一般</option><option value="4">4 比较有把握</option>' +
+                    '<option value="5">5 非常有把握</option></select>';
+                qEl.appendChild(wrap);
+                var sel = wrap.querySelector('select');
+                sel.addEventListener('change', function () {
+                    behavior[qid].confidence = sel.value ? parseInt(sel.value, 10) : null;
+                    scheduleBehaviorSend();
+                });
+            }
+            qEl.addEventListener('focusin', function () {
+                if (!behavior[qid].focusedAt) behavior[qid].focusedAt = Date.now();
+            });
+            qEl.addEventListener('focusout', function () {
+                if (behavior[qid].focusedAt) {
+                    behavior[qid].elapsedMs += Date.now() - behavior[qid].focusedAt;
+                    behavior[qid].focusedAt = 0;
+                    scheduleBehaviorSend();
+                }
+            });
+            qEl.addEventListener('input', function () {
+                behavior[qid].modifyCount += 1;
+                scheduleBehaviorSend();
+            });
+            qEl.addEventListener('change', function () {
+                behavior[qid].modifyCount += 1;
+                scheduleBehaviorSend();
+            });
+        });
+    }
+    function buildBehaviorItems() {
+        var now = Date.now();
+        var items = [];
+        Object.keys(behavior).forEach(function (qid) {
+            var b = behavior[qid];
+            var elapsed = b.elapsedMs + (b.focusedAt ? now - b.focusedAt : 0);
+            if (elapsed > 0 || b.modifyCount > 0 || b.confidence) {
+                items.push({
+                    question_id: parseInt(qid, 10),
+                    elapsed_ms: Math.round(elapsed),
+                    modify_count: b.modifyCount,
+                    confidence: b.confidence
+                });
+            }
+        });
+        return items;
+    }
+    function sendBehavior() {
+        var items = buildBehaviorItems();
+        if (!items.length) return;
+        try {
+            fetch('/api/exam/' + examId + '/answer-behavior', {
+                method: 'POST', credentials: 'same-origin', keepalive: true,
+                headers: {'Content-Type': 'application/json',
+                          'X-CSRFToken': window.CSRF_TOKEN || ''},
+                body: JSON.stringify({items: items})
+            }).catch(function () {});
+        } catch (e) {}
+    }
+    function scheduleBehaviorSend() {
+        if (behaviorTimer) clearTimeout(behaviorTimer);
+        behaviorTimer = setTimeout(sendBehavior, 5000);
+    }
+    initBehavior();
+    window.addEventListener('pagehide', sendBehavior);
+
     window.__examDraft = {
         markSubmitted: function () {
+            sendBehavior();
             submitted = true;
             if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
             clearDraft();

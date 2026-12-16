@@ -54,7 +54,7 @@
                 <form method="post">
                     <div class="mb-3">
                         <label class="form-label">题型</label>
-                        <select name="sub_type" id="subType" class="form-select" onchange="handleSubTypeChange()" required>
+                        <select name="sub_type" id="subType" class="form-select" onchange="handleSubTypeChange()" required aria-label="输入项 sub_type">
                             <option value="single">单选题</option>
                             <option value="multiple">多选题</option>
                             <option value="judge">判断题</option>
@@ -64,13 +64,13 @@
                     
                     <div class="mb-3">
                         <label class="form-label">题目内容</label>
-                        <textarea name="sub_content" id="subContent" class="form-control" rows="6" required></textarea>
+                        <textarea name="sub_content" id="subContent" class="form-control" rows="6" required aria-label="输入项 sub_content"></textarea>
                         <div class="form-text" id="contentHelp"></div>
                     </div>
 
                     <div class="mb-3">
                         <label class="form-label">题目图片（可选）</label>
-                        <input type="file" class="form-control" accept="image/*" onchange="previewContentImage(this)" id="subContentImage">
+                        <input type="file" class="form-control" accept="image/*" onchange="previewContentImage(this)" id="subContentImage" aria-label="输入项">
                         <div id="contentImagePreview" class="mt-1"></div>
                     </div>
 
@@ -79,15 +79,15 @@
                         <div id="optionsList">
                             <div class="input-group mb-2">
                                 <span class="input-group-text">A</span>
-                                <input type="text" class="form-control option-input" placeholder="仅输入选项内容，无需添加A.前缀">
-                                <input type="file" class="form-control option-image" accept="image/*" onchange="previewOptionImage(this)">
+                                <input type="text" class="form-control option-input" placeholder="仅输入选项内容，无需添加A.前缀" aria-label="仅输入选项内容，无需添加A.前缀">
+                                <input type="file" class="form-control option-image" accept="image/*" onchange="previewOptionImage(this)" aria-label="输入项">
                                 <button type="button" class="btn btn-outline-danger" onclick="removeOption(this)">删除</button>
                             </div>
                             <div class="option-preview mt-1"></div>
                             <div class="input-group mb-2">
                                 <span class="input-group-text">B</span>
-                                <input type="text" class="form-control option-input" placeholder="仅输入选项内容，无需添加B.前缀">
-                                <input type="file" class="form-control option-image" accept="image/*" onchange="previewOptionImage(this)">
+                                <input type="text" class="form-control option-input" placeholder="仅输入选项内容，无需添加B.前缀" aria-label="仅输入选项内容，无需添加B.前缀">
+                                <input type="file" class="form-control option-image" accept="image/*" onchange="previewOptionImage(this)" aria-label="输入项">
                                 <button type="button" class="btn btn-outline-danger" onclick="removeOption(this)">删除</button>
                             </div>
                             <div class="option-preview mt-1"></div>
@@ -99,7 +99,7 @@
                     
                     <div class="mb-3" id="answerGroup">
                         <label class="form-label">答案</label>
-                        <input type="text" name="sub_answer" id="subAnswer" class="form-control" required>
+                        <input type="text" name="sub_answer" id="subAnswer" class="form-control" required aria-label="输入项 sub_answer">
                         <div class="form-text" id="answerHelp">
                             <i class="bi bi-info-circle me-1"></i>答案格式说明：
                             <div id="answerFormatHelp" class="mt-1">请根据题型填写正确格式的答案</div>
@@ -127,7 +127,7 @@
                     
                     <div class="mb-3" id="fillGroup" style="display: none;">
                         <label class="form-label">填空题答案</label>
-                        <input type="text" id="fillAnswer" class="form-control" placeholder="答案1|答案2|答案3">
+                        <input type="text" id="fillAnswer" class="form-control" placeholder="答案1|答案2|答案3" aria-label="答案1|答案2|答案3">
                         <div class="form-text">
                             <i class="bi bi-info-circle me-1"></i>填空题答案格式说明：
                             <ul class="mb-0 ps-3 mt-1">
@@ -140,7 +140,7 @@
                     
                     <div class="mb-3">
                         <label class="form-label">分值</label>
-                        <input type="number" name="sub_score" class="form-control" step="0.1" min="0" value="1.0" required>
+                        <input type="number" name="sub_score" class="form-control" step="0.1" min="0" value="1.0" required aria-label="输入项 sub_score">
                     </div>
 
                     <input type="hidden" name="sub_image_url" id="subImageUrl">
@@ -239,7 +239,7 @@
                                                               step="0.1" min="0" 
                                                               value="{{ blank_scores[loop.index0] if blank_scores and loop.index0 < blank_scores|length else (sub.score / blanks|length)|round(1) }}"
                                                               data-sub-id="{{ sub.id }}"
-                                                              onchange="updateTotalScore({{ sub.id }}, {{ sub.score }})">
+                                                              onchange="updateTotalScore({{ sub.id }}, {{ sub.score }})" aria-label="输入项 blank_score_{{ sub.id }}_{{ loop.index0 }}">
                                                         <span class="input-group-text">分</span>
                                                     </div>
                                                 </div>
@@ -330,7 +330,7 @@
                         <div class="row g-3">
                             <div class="col-md-6">
                                 <label class="form-label">题型</label>
-                                <select class="form-select" name="sub_type" id="editSubType">
+                                <select class="form-select" name="sub_type" id="editSubType" aria-label="输入项 sub_type">
                                     <option value="single">单选题</option>
                                     <option value="multiple">多选题</option>
                                     <option value="judge">判断题</option>
@@ -341,28 +341,28 @@
                             <div class="col-md-3">
                                 <label class="form-label">分值</label>
                                 <input type="number" class="form-control" name="sub_score"
-                                       id="editSubScore" step="0.1" min="0.1" required>
+                                       id="editSubScore" step="0.1" min="0.1" required aria-label="输入项 sub_score">
                             </div>
                             <div class="col-md-3">
                                 <label class="form-label">图片 URL（可选）</label>
                                 <input type="text" class="form-control" name="sub_image_url"
-                                       id="editSubImageUrl">
+                                       id="editSubImageUrl" aria-label="输入项 sub_image_url">
                             </div>
                             <div class="col-12">
                                 <label class="form-label">题目内容</label>
                                 <textarea class="form-control" name="sub_content"
-                                          id="editSubContent" rows="5" required></textarea>
+                                          id="editSubContent" rows="5" required aria-label="输入项 sub_content"></textarea>
                             </div>
                             <div class="col-12">
                                 <label class="form-label">选项（选择题用竖线 | 分隔）</label>
                                 <textarea class="form-control" name="sub_options"
                                           id="editSubOptions" rows="4"
-                                          placeholder="A.选项一|B.选项二|C.选项三"></textarea>
+                                          placeholder="A.选项一|B.选项二|C.选项三" aria-label="A.选项一|B.选项二|C.选项三"></textarea>
                             </div>
                             <div class="col-12">
                                 <label class="form-label">答案</label>
                                 <input type="text" class="form-control" name="sub_answer"
-                                       id="editSubAnswer" required>
+                                       id="editSubAnswer" required aria-label="输入项 sub_answer">
                                 <div class="form-text">选择题填字母（多选如 ACD）；判断题填“对/错”；填空题多个空用 | 分隔。</div>
                             </div>
                         </div>

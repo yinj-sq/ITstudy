@@ -476,6 +476,9 @@ def _cleanup_student_records_batch(student_ids):
     AttendancePeriodMark.query.filter(AttendancePeriodMark.student_id.in_(student_ids)).delete(synchronize_session=False)
     # 错题复习计划持久化行
     ReviewItem.query.filter(ReviewItem.student_id.in_(student_ids)).delete(synchronize_session=False)
+    # 答题行为采集
+    from app.models import AnswerBehavior as _AnswerBehavior
+    _AnswerBehavior.query.filter(_AnswerBehavior.student_id.in_(student_ids)).delete(synchronize_session=False)
     # 网盘容量覆盖（学生级，此前遗漏）
     StudentDriveQuota.query.filter(StudentDriveQuota.student_id.in_(student_ids)).delete(synchronize_session=False)
     # 2. 解除 student 作为组长的引用。

@@ -59,7 +59,7 @@
         <form method="post" id="addQuestionForm" action="/admin/questions/add">
             <div class="mb-3">
                 <label class="form-label">所属试卷（可选：不选=仅存题库）</label>
-                <select name="exam_id" class="form-select">
+                <select name="exam_id" class="form-select" aria-label="试卷">
                     <option value="">— 仅存题库（不入卷，可后续组卷加入） —</option>
                     {% for exam in exams %}
                     <option value="{{ exam.id }}">{{ exam.name }}</option>
@@ -71,7 +71,7 @@
             </div>
             <div class="mb-3">
                 <label class="form-label">题型</label>
-                <select name="question_type" class="form-select" id="questionType" onchange="handleQuestionTypeChange()" required>
+                <select name="question_type" class="form-select" id="questionType" onchange="handleQuestionTypeChange()" required aria-label="题目类型">
                     <option value="single">单选题</option>
                     <option value="multiple">多选题</option>
                     <option value="judge">判断题</option>
@@ -83,11 +83,11 @@
             </div>
             <div class="mb-3">
                 <label class="form-label">题目内容</label>
-                <textarea name="content" class="form-control" rows="3" required id="contentTextarea"></textarea>
+                <textarea name="content" class="form-control" rows="3" required id="contentTextarea" aria-label="题干/内容"></textarea>
             </div>
             <div class="mb-3" id="imgUploadGroup">
                 <label class="form-label">插入图片</label>
-                <input type="file" accept="image/*" id="imgUpload" class="form-control">
+                <input type="file" accept="image/*" id="imgUpload" class="form-control" aria-label="输入项">
                 <div class="form-text">支持jpg/png/gif等格式，上传后自动插入图片链接到题干</div>
             </div>
             
@@ -95,13 +95,13 @@
             <div id="pythonFillFields" style="display: none;">
                 <div class="mb-3">
                     <label for="pythonFile" class="form-label">Python文件</label>
-                    <input type="file" class="form-control" id="pythonFile" name="python_file" accept=".py" onchange="handlePythonFileSelect()">
+                    <input type="file" class="form-control" id="pythonFile" name="python_file" accept=".py" onchange="handlePythonFileSelect()" aria-label="输入项 python_file">
                     <input type="hidden" id="pythonFilePath" name="python_file_path">
                     <div class="form-text">上传Python源文件，文件内容应包含填空标记(如①②③)</div>
                 </div>
                 <div class="mb-3">
                     <label for="blankCount" class="form-label">填空数量</label>
-                    <input type="number" class="form-control" id="blankCount" name="blank_count" min="1" max="10" value="1" onchange="updateBlankFields()">
+                    <input type="number" class="form-control" id="blankCount" name="blank_count" min="1" max="10" value="1" onchange="updateBlankFields()" aria-label="输入项 blank_count">
                 </div>
                 <div id="blankFields">
                     <!-- 动态生成的填空字段 -->
@@ -125,12 +125,12 @@
             <div class="row g-2 mb-3">
                 <div class="col-md-8">
                     <label class="form-label" for="questionKp">知识点标签（可选）</label>
-                    <input type="text" name="knowledge_point" id="questionKp" class="form-control" maxlength="200" placeholder="如：Python 程序设计、算法与数据结构（多个用顿号分隔）">
+                    <input type="text" name="knowledge_point" id="questionKp" class="form-control" maxlength="200" placeholder="如：Python 程序设计、算法与数据结构（多个用顿号分隔）" aria-label="如：Python 程序设计、算法与数据结构（多个用顿号分隔）">
                     <div class="form-text">用于学生知识点掌握度与自动组卷覆盖度统计。</div>
                 </div>
                 <div class="col-md-4">
                     <label class="form-label" for="questionDifficulty">难度系数（可选 0–1）</label>
-                    <input type="number" name="difficulty" id="questionDifficulty" class="form-control" step="0.01" min="0" max="1" placeholder="如 0.7（越大越容易）">
+                    <input type="number" name="difficulty" id="questionDifficulty" class="form-control" step="0.01" min="0" max="1" placeholder="如 0.7（越大越容易）" aria-label="如 0.7（越大越容易）">
                 </div>
             </div>
 
@@ -140,8 +140,8 @@
                 <div id="choiceOptions">
                     <div class="option-item mb-2">
                         <div class="input-group">
-                            <input type="text" class="form-control" name="options[]" placeholder="选项内容">
-                            <input type="file" class="form-control" name="option_images[]" accept="image/*" onchange="previewOptionImage(this)">
+                            <input type="text" class="form-control" name="options[]" placeholder="选项内容" aria-label="选项内容">
+                            <input type="file" class="form-control" name="option_images[]" accept="image/*" onchange="previewOptionImage(this)" aria-label="输入项 option_images[]">
                             <button type="button" class="btn btn-outline-danger" onclick="removeOption(this)">删除</button>
                         </div>
                         <div class="option-preview mt-1"></div>
@@ -150,7 +150,7 @@
                 <button type="button" class="btn btn-outline-primary mt-2" onclick="addOption()">添加选项</button>
                 <div class="mt-2">
                     <label class="form-label">正确答案</label>
-                    <input type="text" name="answer" class="form-control" placeholder="如：A">
+                    <input type="text" name="answer" class="form-control" placeholder="如：A" aria-label="如：A">
                 </div>
             </div>
             
@@ -170,7 +170,7 @@
             
             <div class="mb-3" id="scoreGroup" style="display: none;">
                 <label class="form-label" id="scoreLabel">分值</label>
-                <input type="text" name="score" class="form-control" id="scoreInput" required>
+                <input type="text" name="score" class="form-control" id="scoreInput" required aria-label="分值">
                 <div class="form-text" id="scoreHelp"></div>
             </div>
             
@@ -182,7 +182,7 @@
                 <div class="mb-3">
                     <label class="form-label">答案</label>
                     <textarea name="fill_answer" id="fillAnswerInput" class="form-control" rows="3"
-                              placeholder="答案1|答案2|答案3（留空则为开放式试题，由教师批改）"></textarea>
+                              placeholder="答案1|答案2|答案3（留空则为开放式试题，由教师批改）" aria-label="答案1|答案2|答案3（留空则为开放式试题，由教师批改）"></textarea>
                     <div class="form-text">
                         <i class="bi bi-info-circle me-1"></i>填空题答案格式说明：
                         <ul class="mb-0 ps-3 mt-1">
@@ -205,13 +205,13 @@
             <div id="comprehensiveFields" style="display: none;">
                 <div class="mb-3">
                     <label class="form-label">背景概述</label>
-                    <textarea name="background" class="form-control" rows="3"></textarea>
+                    <textarea name="background" class="form-control" rows="3" aria-label="背景说明"></textarea>
                     <div class="form-text">描述综合题的整体背景</div>
                 </div>
 
                 <div class="mb-3">
                     <label class="form-label">结尾说明（可选）</label>
-                    <textarea name="footer_content" class="form-control" rows="6"></textarea>
+                    <textarea name="footer_content" class="form-control" rows="6" aria-label="结尾说明"></textarea>
                     <div class="form-text">在所有子题目之后显示的参考代码或说明文字。支持多行文本，换行和缩进会被保留。</div>
                 </div>
 

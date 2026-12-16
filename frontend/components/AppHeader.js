@@ -62,6 +62,20 @@ const AppHeader = {
                 :class="{ 'bg-blue-700': isActive('/exams') }">
                 <i class="fas fa-pencil-alt mr-1"></i>在线测试
               </router-link>
+              <details class="relative">
+                <summary class="px-3 py-2 text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors cursor-pointer" style="list-style:none;">更多功能</summary>
+                <div class="absolute right-0 mt-1 w-44 bg-white text-gray-800 rounded-lg shadow-lg py-1 z-50">
+                  <a href="/student/home" class="block px-3 py-2 text-sm hover:bg-gray-100">今日学习</a>
+                  <a href="/student/homework" class="block px-3 py-2 text-sm hover:bg-gray-100">我的作业</a>
+                  <a href="/student/wrong-questions" class="block px-3 py-2 text-sm hover:bg-gray-100">错题本</a>
+                  <a href="/student/knowledge" class="block px-3 py-2 text-sm hover:bg-gray-100">知识点掌握</a>
+                  <a href="/student/drive" class="block px-3 py-2 text-sm hover:bg-gray-100">个人网盘</a>
+                  <a href="/groups" class="block px-3 py-2 text-sm hover:bg-gray-100">学习小组</a>
+                  <a href="/student/leave" class="block px-3 py-2 text-sm hover:bg-gray-100">请假申请</a>
+                  <a href="/notifications" class="block px-3 py-2 text-sm hover:bg-gray-100">消息通知</a>
+                  <a href="/change-password" class="block px-3 py-2 text-sm hover:bg-gray-100">修改密码</a>
+                </div>
+              </details>
               <router-link to="/trend"
                 class="px-3 py-2 text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors"
                 :class="{ 'bg-blue-700': isActive('/trend') }">
@@ -132,6 +146,10 @@ const AppHeader = {
                   <a href="/admin/teacher_account" class="block px-3 py-2 text-sm hover:bg-gray-100">教师账号</a>
                   <a href="/admin/accounts" class="block px-3 py-2 text-sm hover:bg-gray-100">管理员账号</a>
                   <a href="/admin/system" class="block px-3 py-2 text-sm hover:bg-gray-100">系统开关</a>
+                  <a href="/admin/announcements" class="block px-3 py-2 text-sm hover:bg-gray-100">系统公告</a>
+                  <a href="/admin/health" class="block px-3 py-2 text-sm hover:bg-gray-100">系统健康</a>
+                  <a href="/admin/plugins" class="block px-3 py-2 text-sm hover:bg-gray-100">插件管理</a>
+                  <a href="/admin/exams/auto_compose" class="block px-3 py-2 text-sm hover:bg-gray-100">自动组卷</a>
                 </div>
               </details>
               <button @click="handleLogout"
@@ -172,6 +190,14 @@ const AppHeader = {
                 class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors">
                 <i class="fas fa-pencil-alt mr-2"></i>在线测试
               </router-link>
+              <a href="/student/home" class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors"><i class="fas fa-house mr-2"></i>今日学习</a>
+              <a href="/student/homework" class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors"><i class="fas fa-tasks mr-2"></i>我的作业</a>
+              <a href="/student/wrong-questions" class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors"><i class="fas fa-bookmark mr-2"></i>错题本</a>
+              <a href="/student/knowledge" class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors"><i class="fas fa-diagram-project mr-2"></i>知识点掌握</a>
+              <a href="/student/drive" class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors"><i class="fas fa-cloud mr-2"></i>个人网盘</a>
+              <a href="/groups" class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors"><i class="fas fa-layer-group mr-2"></i>学习小组</a>
+              <a href="/student/leave" class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors"><i class="fas fa-calendar-minus mr-2"></i>请假申请</a>
+              <a href="/notifications" class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors"><i class="fas fa-bell mr-2"></i>消息通知</a>
               <router-link to="/trend" @click="mobileMenuOpen = false"
                 class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors">
                 <i class="fas fa-chart-line mr-2"></i>成绩趋势
@@ -224,6 +250,10 @@ const AppHeader = {
               <a href="/admin/teacher_account" class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors">教师账号</a>
               <a href="/admin/accounts" class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors">管理员账号</a>
               <a href="/admin/system" class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors">系统开关</a>
+              <a href="/admin/announcements" class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors">系统公告</a>
+              <a href="/admin/health" class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors">系统健康</a>
+              <a href="/admin/plugins" class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors">插件管理</a>
+              <a href="/admin/exams/auto_compose" class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors">自动组卷</a>
               <button @click="handleLogout"
                 class="block w-full text-left px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors mt-1">
                 <i class="fas fa-sign-out-alt mr-2"></i>退出

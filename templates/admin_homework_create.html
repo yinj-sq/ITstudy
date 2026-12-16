@@ -12,11 +12,11 @@
             <div class="row g-3 mb-3">
               <div class="col-md-6">
                 <label class="form-label">作业标题 <span class="text-danger">*</span></label>
-                <input type="text" name="title" class="form-control rounded-pill" value="{{ hw.title if hw else '' }}" required>
+                <input type="text" name="title" class="form-control rounded-pill" value="{{ hw.title if hw else '' }}" required aria-label="标题">
               </div>
               <div class="col-md-3">
                 <label class="form-label">所属学科</label>
-                <select class="form-select rounded-pill" name="subject_id">
+                <select class="form-select rounded-pill" name="subject_id" aria-label="学科">
                   <option value="">未分类</option>
                   {% for s in subjects %}
                   <option value="{{ s.id }}" {% if hw and hw.subject_id == s.id %}selected{% endif %}>{{ s.name }}</option>
@@ -25,7 +25,7 @@
               </div>
               <div class="col-md-3">
                 <label class="form-label">截止时间</label>
-                <input type="datetime-local" name="deadline" class="form-control rounded-pill" value="{{ hw.deadline.strftime('%Y-%m-%dT%H:%M') if hw and hw.deadline else '' }}">
+                <input type="datetime-local" name="deadline" class="form-control rounded-pill" value="{{ hw.deadline.strftime('%Y-%m-%dT%H:%M') if hw and hw.deadline else '' }}" aria-label="输入项 deadline">
               </div>
             </div>
             <div class="mb-3">
@@ -41,11 +41,11 @@
             </div>
             <div class="mb-3">
               <label class="form-label">作业描述</label>
-              <textarea name="description" class="form-control" rows="4" placeholder="作业要求...">{{ hw.description if hw else '' }}</textarea>
+              <textarea name="description" class="form-control" rows="4" placeholder="作业要求..." aria-label="作业要求...">{{ hw.description if hw else '' }}</textarea>
             </div>
             <div class="mb-3">
               <label class="form-label">附件</label>
-              <input type="file" name="attachments" class="form-control" multiple>
+              <input type="file" name="attachments" class="form-control" multiple aria-label="输入项 attachments">
               <small class="text-muted">支持图片/PDF/音视频/Office文档</small>
             </div>
             <div class="mb-3">

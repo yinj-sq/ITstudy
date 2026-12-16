@@ -71,6 +71,7 @@
         <div class="card-header bg-info text-white"><strong><i class="fas fa-users me-1"></i>在线概况</strong></div>
         <div class="card-body">
           <table class="table table-sm mb-0">
+<caption class="visually-hidden">数据表格</caption>
             <tr><td>在线学生（30 分钟内）</td><td><strong>{{ counts.online_students }}</strong> / {{ counts.students }}</td></tr>
             <tr><td>在线终端（10 分钟内会话）</td><td>{{ counts.active_terminals }}</td></tr>
             <tr><td>进行中的课堂大屏</td><td>{{ counts.active_classrooms }}</td></tr>
@@ -84,6 +85,7 @@
         <div class="card-header bg-secondary text-white"><strong><i class="fas fa-sliders me-1"></i>运行参数</strong></div>
         <div class="card-body">
           <table class="table table-sm mb-0">
+<caption class="visually-hidden">数据表格</caption>
             <tr><td>版本</td><td>{{ runtime.app_version }}</td></tr>
             <tr><td>Waitress 线程数</td><td>{{ runtime.waitress_threads }}</td></tr>
             <tr><td>缓存后端</td><td>{{ runtime.cache_type }}<span class="small text-muted ms-1">{{ runtime.cache_dir }}</span></td></tr>
@@ -99,6 +101,7 @@
     <div class="card-header bg-dark text-white"><strong><i class="fas fa-folder-tree me-1"></i>目录占用（缓存 60 秒）</strong></div>
     <div class="table-responsive">
       <table class="table table-hover align-middle mb-0">
+<caption class="visually-hidden">数据表格</caption>
         <thead class="table-light">
           <tr><th>目录</th><th>路径</th><th>文件数</th><th>占用</th></tr>
         </thead>

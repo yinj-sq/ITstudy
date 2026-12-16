@@ -190,6 +190,21 @@ cache_type=SimpleCache
 # 分块上传待合并临时文件配额（字节，按上传者累计；默认 50GB，0 关闭）。
 # 超过配额的新分块直接返回 413，避免单个上传者占满服务器磁盘
 # chunk_upload_quota_bytes=53687091200
+
+# Prometheus 指标端点 /metrics（默认关闭）
+# metrics_enabled=0
+
+# /metrics 抓取令牌；抓取时携带请求头 Authorization: Bearer <token>，
+# 留空则局域网内免鉴权
+# metrics_token=
+
+# Redis 共享缓存地址（多进程/多实例部署可选；需先在 venv 安装 redis 包：
+# pip install redis）。cache_type=RedisCache 时生效；缺少 redis 包时
+# 应用会记录警告并自动回退 SimpleCache，不会阻断启动
+# cache_redis_url=redis://127.0.0.1:6379/0
+
+# Redis 缓存键前缀（多实例共用同一 Redis 时用于区分环境）
+# cache_key_prefix=itstudy:
 """
 
 
@@ -512,6 +527,12 @@ class Config:
     CACHE_THRESHOLD = 20000
     # mode 参数仅 FileSystemCache 后端支持；SimpleCache 传入会 TypeError
     CACHE_OPTIONS = {'mode': 0o600} if CACHE_TYPE == 'FileSystemCache' else {}
+    # 可选 Redis 共享缓存（多进程/多实例部署；需额外安装 redis 包）
+    CACHE_REDIS_URL = (_deploy_pick(
+        _deploy, 'CACHE_REDIS_URL', 'cache_redis_url', '') or '').strip()
+    CACHE_KEY_PREFIX = (_deploy_pick(
+        _deploy, 'CACHE_KEY_PREFIX', 'cache_key_prefix', 'itstudy:')
+        or 'itstudy:')
 
     # ── Session / Cookie 安全配置（deploy.conf 或环境变量启用）──
     # 在 HTTPS 反向代理后部署时设 COOKIE_SECURE=1；开发环境自动关闭避免无法登录
@@ -574,6 +595,13 @@ class Config:
     CHUNK_UPLOAD_QUOTA_BYTES = _deploy_int(
         _deploy, 'CHUNK_UPLOAD_QUOTA_BYTES', 'chunk_upload_quota_bytes',
         50 * 1024 ** 3, minimum=0)
+
+    # 可选 Prometheus 指标端点（默认关闭）与 Bearer 令牌
+    METRICS_ENABLED = (_deploy_pick(
+        _deploy, 'METRICS_ENABLED', 'metrics_enabled', '0').strip().lower()
+        in ('1', 'true', 'yes', 'on'))
+    METRICS_TOKEN = (_deploy_pick(
+        _deploy, 'METRICS_TOKEN', 'metrics_token', '') or '').strip()
 
     # study_resources 示例数据
     STUDY_RESOURCES = [

@@ -68,14 +68,14 @@
           </div>
           {% endfor %}
         {% elif q.q_type == 'select' %}
-          <select class="form-select" name="{{ qkey }}" {% if q.required %}required{% endif %}>
+          <select class="form-select" name="{{ qkey }}" {% if q.required %}required{% endif %} aria-label="输入项 {{ qkey }}">
             <option value="">请选择…</option>
             {% for o in opts %}<option value="{{ o }}">{{ o }}</option>{% endfor %}
           </select>
         {% elif q.q_type == 'text' %}
-          <input type="text" name="{{ qkey }}" class="form-control" maxlength="500" {% if q.required %}required{% endif %}>
+          <input type="text" name="{{ qkey }}" class="form-control" maxlength="500" {% if q.required %}required{% endif %} aria-label="输入项 {{ qkey }}">
         {% elif q.q_type == 'textarea' %}
-          <textarea name="{{ qkey }}" class="form-control" rows="4" {% if q.required %}required{% endif %}></textarea>
+          <textarea name="{{ qkey }}" class="form-control" rows="4" {% if q.required %}required{% endif %} aria-label="输入项 {{ qkey }}"></textarea>
         {% elif q.q_type == 'score' %}
           <div class="d-flex flex-wrap gap-3">
             {% for s in [1, 2, 3, 4, 5] %}
@@ -88,6 +88,7 @@
         {% elif q.q_type == 'matrix_radio' %}
           <div class="table-responsive">
             <table class="table table-bordered ss-matrix">
+<caption class="visually-hidden">数据表格</caption>
               <thead><tr><th style="width:40%;">项目</th>{% for o in opts %}<th>{{ o }}</th>{% endfor %}</tr></thead>
               <tbody>
                 {% for r in rows %}
@@ -105,6 +106,7 @@
         {% elif q.q_type == 'matrix_score' %}
           <div class="table-responsive">
             <table class="table table-bordered ss-matrix">
+<caption class="visually-hidden">数据表格</caption>
               <thead><tr><th style="width:40%;">项目</th>{% for s in [1, 2, 3, 4, 5] %}<th>{{ s }}分</th>{% endfor %}</tr></thead>
               <tbody>
                 {% for r in rows %}

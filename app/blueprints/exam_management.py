@@ -344,6 +344,9 @@ def delete_exam(exam_id):
         # 此处删除的是超时残留，兜底并发窗口内的 FK 无级联 500
         ExamAttempt.query.filter(ExamAttempt.exam_id == exam_id).delete(
             synchronize_session=False)
+        from app.models import AnswerBehavior as _AnswerBehavior
+        _AnswerBehavior.query.filter_by(exam_id=exam_id).delete(
+            synchronize_session=False)
         db.session.delete(exam)
         db.session.commit()
         _invalidate_exam_list_cache()

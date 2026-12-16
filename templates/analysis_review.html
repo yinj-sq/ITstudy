@@ -1,0 +1,111 @@
+{% extends 'base.html' %}
+{% block title %}解析复核{% endblock %}
+{% block content %}
+<div class="container py-4">
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <div>
+      <h2 class="mb-1"><i class="fas fa-clipboard-check me-2"></i>题目解析复核</h2>
+      <div class="small text-muted">AI 生成或人工提交的解析先进入待复核队列，教师/管理员审核通过后才写入题目解析</div>
+    </div>
+    <a href="{{ url_for('questions.teacher_questions') if not session.get('is_admin') else url_for('questions.admin_questions') }}"
+       class="btn btn-outline-secondary btn-sm rounded-pill">
+      <i class="fas fa-arrow-left me-1"></i>返回题库
+    </a>
+  </div>
+
+  <div class="card shadow-sm mb-4">
+    <div class="card-header"><strong>待复核解析（{{ drafts|length }}）</strong></div>
+    <div class="card-body">
+      {% for d in drafts %}
+      <div class="border rounded p-3 mb-3">
+        <div class="d-flex justify-content-between align-items-start gap-2 flex-wrap mb-2">
+          <div class="small text-muted">
+            题目 #{{ d.question_id }} · 来源 {{ d.source or 'ai' }} · 提交人 {{ d.created_by or '-' }} ·
+            {{ d.created_at.strftime('%Y-%m-%d %H:%M') if d.created_at else '' }}
+          </div>
+          <span class="badge bg-warning text-dark">待复核</span>
+        </div>
+        {% if d.question %}
+        <div class="mb-2"><strong>题目：</strong>{{ d.question.content|sanitize_rich_text }}</div>
+        {% endif %}
+        <div class="alert alert-light border mb-2" style="white-space:pre-wrap;">{{ d.proposed_analysis }}</div>
+        <div class="d-flex gap-2 flex-wrap align-items-center">
+          <form method="post" action="{{ url_for('questions.analysis_review_approve', review_id=d.id) }}" class="d-flex gap-1 align-items-center">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="text" name="review_note" class="form-control form-control-sm" maxlength="200" placeholder="审核备注（可选）" aria-label="审核备注">
+            <button type="submit" class="btn btn-sm btn-success rounded-pill"><i class="fas fa-check me-1"></i>通过并写入题目</button>
+          </form>
+          <form method="post" action="{{ url_for('questions.analysis_review_reject', review_id=d.id) }}" class="d-flex gap-1 align-items-center">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="text" name="review_note" class="form-control form-control-sm" maxlength="200" placeholder="驳回原因（可选）" aria-label="驳回原因">
+            <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill"><i class="fas fa-times me-1"></i>驳回</button>
+          </form>
+        </div>
+      </div>
+      {% else %}
+      <div class="text-muted">暂无待复核解析草稿。可在下方对无解析题目点击「AI 生成解析」。</div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="card shadow-sm mb-4">
+    <div class="card-header"><strong>无解析题目（最多显示 50 题）</strong></div>
+    <div class="card-body p-0">
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <caption class="visually-hidden">无解析题目列表</caption>
+          <thead class="table-light">
+            <tr><th>ID</th><th>题型</th><th>题干</th><th style="width:160px;">操作</th></tr>
+          </thead>
+          <tbody>
+            {% for q in missing %}
+            <tr>
+              <td>{{ q.id }}</td>
+              <td><span class="badge bg-secondary">{{ q.question_type }}</span></td>
+              <td><div style="max-height:70px;overflow:hidden;">{{ q.content|sanitize_rich_text }}</div></td>
+              <td>
+                <form method="post" action="{{ url_for('questions.analysis_review_generate', question_id=q.id) }}">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                  <button type="submit" class="btn btn-sm btn-outline-primary rounded-pill">
+                    <i class="fas fa-robot me-1"></i>AI 生成解析
+                  </button>
+                </form>
+              </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="4" class="text-center text-muted py-3">没有缺少解析的题目</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  {% if recent %}
+  <div class="card shadow-sm">
+    <div class="card-header"><strong>最近已处理记录</strong></div>
+    <div class="card-body p-0">
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+          <caption class="visually-hidden">最近已处理解析记录</caption>
+          <thead class="table-light">
+            <tr><th>题目</th><th>状态</th><th>审核人</th><th>时间</th><th>备注</th></tr>
+          </thead>
+          <tbody>
+            {% for r in recent %}
+            <tr>
+              <td>#{{ r.question_id }}</td>
+              <td>{% if r.status == 'approved' %}<span class="badge bg-success">已通过</span>{% else %}<span class="badge bg-secondary">已驳回</span>{% endif %}</td>
+              <td>{{ r.reviewed_by or '-' }}</td>
+              <td class="small text-muted">{{ r.reviewed_at.strftime('%Y-%m-%d %H:%M') if r.reviewed_at else '-' }}</td>
+              <td class="small text-muted">{{ r.review_note or '-' }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

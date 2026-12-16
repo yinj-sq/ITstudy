@@ -3,21 +3,21 @@
 <form method="get" action="{{ endpoint }}" class="row g-2 align-items-end mb-3">
   <div class="col-md-2">
     <label class="form-label small">年份</label>
-    <select name="year" class="form-select form-select-sm">
+    <select name="year" class="form-select form-select-sm" aria-label="年份">
       <option value="">全部</option>
       {% for y in years %}<option value="{{ y }}" {% if request.args.get('year') == y|string %}selected{% endif %}>{{ y }}</option>{% endfor %}
     </select>
   </div>
   <div class="col-md-2">
     <label class="form-label small">地区</label>
-    <select name="region" class="form-select form-select-sm">
+    <select name="region" class="form-select form-select-sm" aria-label="地区">
       <option value="">全部</option>
       {% for r in regions %}<option value="{{ r }}" {% if request.args.get('region') == r %}selected{% endif %}>{{ r }}</option>{% endfor %}
     </select>
   </div>
   <div class="col-md-2">
     <label class="form-label small">题型</label>
-    <select name="qtype" class="form-select form-select-sm">
+    <select name="qtype" class="form-select form-select-sm" aria-label="题型">
       <option value="">全部</option>
       {% for key, label in qtype_labels.items() %}
       <option value="{{ key }}" {% if request.args.get('qtype') == key %}selected{% endif %}>{{ label }}</option>
@@ -26,7 +26,7 @@
   </div>
   <div class="col-md-2">
     <label class="form-label small">知识点</label>
-    <select name="kp_id" class="form-select form-select-sm">
+    <select name="kp_id" class="form-select form-select-sm" aria-label="知识点">
       <option value="">全部</option>
       {% for kp in kps %}
       <option value="{{ kp.id }}" {% if request.args.get('kp_id') == kp.id|string %}selected{% endif %}>{{ kp.name }}</option>
@@ -35,10 +35,10 @@
   </div>
   <div class="col-md-3">
     <label class="form-label small">关键词</label>
-    <input type="text" name="q" class="form-control form-control-sm" value="{{ request.args.get('q', '') }}" placeholder="搜索题干…">
+    <input type="text" name="q" class="form-control form-control-sm" value="{{ request.args.get('q', '') }}" placeholder="搜索题干…" aria-label="搜索题干…">
   </div>
   <div class="col-md-1">
-    <button class="btn btn-primary btn-sm w-100"><i class="fas fa-search"></i></button>
+    <button class="btn btn-primary btn-sm w-100" aria-label="搜索"><i class="fas fa-search"></i></button>
   </div>
 </form>
 {% endmacro %}

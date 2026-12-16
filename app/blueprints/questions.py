@@ -658,6 +658,14 @@ def delete_question(question_id):
         orphan_paths = []
         # 解除管理员卷挂载关系（教师卷已由锁拦截）
         _unlink_question_from_all_exams(question.id)
+        from app.models import (QuestionAnalysisReview, AnswerBehavior,
+                                QuestionBasketItem)
+        QuestionAnalysisReview.query.filter_by(question_id=question_id).delete(
+            synchronize_session=False)
+        AnswerBehavior.query.filter_by(question_id=question_id).delete(
+            synchronize_session=False)
+        QuestionBasketItem.query.filter_by(question_id=question_id).delete(
+            synchronize_session=False)
         from app.models import PythonFile
         python_files = PythonFile.query.filter_by(question_id=question_id).all()
         for pf in python_files:
@@ -2204,6 +2212,14 @@ def teacher_question_delete(question_id):
         return redirect(url_for('questions.teacher_questions'))
     orphan_paths = []
     _unlink_question_from_all_exams(question.id)
+    from app.models import (QuestionAnalysisReview, AnswerBehavior,
+                            QuestionBasketItem)
+    QuestionAnalysisReview.query.filter_by(question_id=question_id).delete(
+        synchronize_session=False)
+    AnswerBehavior.query.filter_by(question_id=question_id).delete(
+        synchronize_session=False)
+    QuestionBasketItem.query.filter_by(question_id=question_id).delete(
+        synchronize_session=False)
     python_files = PythonFile.query.filter_by(question_id=question_id).all()
     for pf in python_files:
         if pf.file_path:
@@ -2225,3 +2241,330 @@ def teacher_question_delete(question_id):
     _touch_exam_list_cache()
     flash('题目已从个人题库删除', 'success')
     return redirect(url_for('questions.teacher_questions'))
+
+
+# ═══════════════════════════════════════════════════════════════
+#  题目解析复核队列（AI 生成解析 → 教师/管理员复核后写入题目）
+# ═══════════════════════════════════════════════════════════════
+
+def _analysis_question_allowed(question):
+    """教师仅可处理自己的个人题库题目；管理员可处理全部题目。"""
+    if session.get('is_admin'):
+        return True
+    tid = session.get('teacher_id')
+    return bool(tid and question.owner_teacher_id == tid)
+
+
+@questions_bp.route('/teacher/analysis_review')
+@teacher_edit_required
+def analysis_review_queue():
+    """解析复核队列：待复核草稿、最近已处理记录与无解析题目入口。"""
+    from sqlalchemy.orm import joinedload
+    from app.models import QuestionAnalysisReview
+    drafts = QuestionAnalysisReview.query.options(
+        joinedload(QuestionAnalysisReview.question)).filter_by(
+        status='pending').order_by(QuestionAnalysisReview.id.desc()).limit(100).all()
+    recent = QuestionAnalysisReview.query.options(
+        joinedload(QuestionAnalysisReview.question)).filter(
+        QuestionAnalysisReview.status != 'pending').order_by(
+        QuestionAnalysisReview.id.desc()).limit(30).all()
+    missing_query = Question.query.filter(
+        db.or_(Question.analysis.is_(None), Question.analysis == ''),
+        Question.question_type.notin_(['comprehensive', 'link']))
+    if not session.get('is_admin'):
+        missing_query = missing_query.filter(
+            Question.owner_teacher_id == session.get('teacher_id'))
+    missing = missing_query.order_by(Question.id.desc()).limit(50).all()
+    return render_template('analysis_review.html', drafts=drafts,
+                           recent=recent, missing=missing)
+
+
+@questions_bp.route('/teacher/analysis_review/generate/<int:question_id>',
+                    methods=['POST'])
+@teacher_edit_required
+def analysis_review_generate(question_id):
+    """调用 AI 为指定题目生成解析草稿并进入待复核队列。"""
+    from app.services.analysis_review import create_draft, generate_ai_analysis
+    question = db.get_or_404(Question, question_id)
+    if not _analysis_question_allowed(question):
+        abort(403)
+    ok, content = generate_ai_analysis(question)
+    if not ok:
+        flash(f'生成解析失败：{content}', 'danger')
+        return redirect(url_for('questions.analysis_review_queue'))
+    actor = (session.get('admin_name') if session.get('is_admin')
+             else session.get('teacher_name')) or '系统'
+    create_draft(question, content, source='ai', created_by=actor)
+    db.session.commit()
+    flash('AI 解析草稿已生成，请复核后再写入题目', 'success')
+    return redirect(url_for('questions.analysis_review_queue'))
+
+
+@questions_bp.route('/teacher/analysis_review/<int:review_id>/approve',
+                    methods=['POST'])
+@teacher_edit_required
+def analysis_review_approve(review_id):
+    """通过复核：把草稿解析写入题目并标记已通过。"""
+    from app.models import QuestionAnalysisReview
+    draft = db.get_or_404(QuestionAnalysisReview, review_id)
+    question = db.session.get(Question, draft.question_id)
+    if not question or not _analysis_question_allowed(question):
+        abort(403)
+    if draft.status != 'pending':
+        flash('该解析草稿已处理', 'warning')
+        return redirect(url_for('questions.analysis_review_queue'))
+    draft.status = 'approved'
+    draft.reviewed_by = ((session.get('admin_name')
+                          if session.get('is_admin')
+                          else session.get('teacher_name')) or '审核人')[:80]
+    draft.reviewed_at = datetime.now()
+    draft.review_note = (request.form.get('review_note') or '').strip()[:200] or None
+    question.analysis = draft.proposed_analysis
+    db.session.commit()
+    flash('解析已通过复核并写入题目', 'success')
+    return redirect(url_for('questions.analysis_review_queue'))
+
+
+@questions_bp.route('/teacher/analysis_review/<int:review_id>/reject',
+                    methods=['POST'])
+@teacher_edit_required
+def analysis_review_reject(review_id):
+    """驳回解析草稿（不修改题目解析）。"""
+    from app.models import QuestionAnalysisReview
+    draft = db.get_or_404(QuestionAnalysisReview, review_id)
+    question = db.session.get(Question, draft.question_id)
+    if not question or not _analysis_question_allowed(question):
+        abort(403)
+    if draft.status != 'pending':
+        flash('该解析草稿已处理', 'warning')
+        return redirect(url_for('questions.analysis_review_queue'))
+    draft.status = 'rejected'
+    draft.reviewed_by = ((session.get('admin_name')
+                          if session.get('is_admin')
+                          else session.get('teacher_name')) or '审核人')[:80]
+    draft.reviewed_at = datetime.now()
+    draft.review_note = (request.form.get('review_note') or '').strip()[:200] or None
+    db.session.commit()
+    flash('已驳回该解析草稿', 'success')
+    return redirect(url_for('questions.analysis_review_queue'))
+
+
+# ═══════════════════════════════════════════════════════════════
+#  题篮（收藏夹）与试卷导入导出编排
+# ═══════════════════════════════════════════════════════════════
+
+_BASKET_TYPE_LABELS = {
+    'single': '单选题', 'multiple': '多选题', 'judge': '判断题',
+    'fill': '填空题', 'short_answer': '简答题',
+}
+
+
+def _basket_owner():
+    """当前题篮归属 (owner_type, owner_id, is_admin)。"""
+    if session.get('is_admin'):
+        try:
+            aid = int(session.get('admin_account_id') or 0)
+        except (TypeError, ValueError):
+            aid = 0
+        return 'admin', aid, True
+    tid = session.get('teacher_id')
+    if tid:
+        return 'teacher', int(tid), False
+    abort(403)
+
+
+def _basket_question_allowed(question, is_admin, teacher_id):
+    if is_admin:
+        return True
+    return bool(teacher_id and question.owner_teacher_id == teacher_id)
+
+
+def _basket_redirect():
+    nxt = (request.form.get('next') or request.args.get('next') or '').strip()
+    if nxt.startswith('/') and not nxt.startswith('//') and '\\' not in nxt:
+        return redirect(nxt)
+    return redirect(url_for('questions.question_basket'))
+
+
+@questions_bp.route('/teacher/questions/basket')
+@questions_bp.route('/admin/questions/basket')
+@teacher_edit_required
+def question_basket():
+    """题篮页面：收藏的题目列表、加入自己试卷与导出 Excel。"""
+    from sqlalchemy.orm import joinedload
+    from app.models import QuestionBasketItem
+    owner_type, owner_id, is_admin = _basket_owner()
+    rows = QuestionBasketItem.query.options(
+        joinedload(QuestionBasketItem.question)).filter_by(
+        owner_type=owner_type, owner_id=owner_id).order_by(
+        QuestionBasketItem.id.desc()).all()
+    if is_admin:
+        exams = Exam.query.order_by(Exam.id.desc()).all()
+    else:
+        exams = Exam.query.filter_by(teacher_id=owner_id).order_by(
+            Exam.id.desc()).all()
+    return render_template('question_basket.html', rows=rows, exams=exams,
+                           is_admin=is_admin)
+
+
+@questions_bp.route('/teacher/questions/basket/add', methods=['POST'])
+@questions_bp.route('/admin/questions/basket/add', methods=['POST'])
+@teacher_edit_required
+def question_basket_add():
+    """把题目加入当前用户的题篮（教师仅能收藏自己的个人题库题目）。"""
+    from app.models import QuestionBasketItem
+    owner_type, owner_id, is_admin = _basket_owner()
+    teacher_id = session.get('teacher_id')
+    raw_ids = request.form.getlist('question_ids')
+    qids = [int(x) for x in raw_ids if str(x).isdigit()]
+    if not qids:
+        flash('请选择要加入题篮的题目', 'warning')
+        return _basket_redirect()
+    questions = Question.query.filter(Question.id.in_(qids)).all()
+    allowed = [q for q in questions
+               if _basket_question_allowed(q, is_admin, teacher_id)]
+    existing = {row.question_id for row in QuestionBasketItem.query.filter_by(
+        owner_type=owner_type, owner_id=owner_id).filter(
+        QuestionBasketItem.question_id.in_(qids)).all()}
+    added = 0
+    for q in allowed:
+        if q.id in existing:
+            continue
+        db.session.add(QuestionBasketItem(
+            owner_type=owner_type, owner_id=owner_id, question_id=q.id))
+        added += 1
+    db.session.commit()
+    flash(f'已加入题篮 {added} 题', 'success' if added else 'info')
+    return _basket_redirect()
+
+
+@questions_bp.route('/teacher/questions/basket/remove', methods=['POST'])
+@questions_bp.route('/admin/questions/basket/remove', methods=['POST'])
+@teacher_edit_required
+def question_basket_remove():
+    """从题篮移除题目。"""
+    from app.models import QuestionBasketItem
+    owner_type, owner_id, _is_admin = _basket_owner()
+    raw_ids = request.form.getlist('question_ids')
+    qids = [int(x) for x in raw_ids if str(x).isdigit()]
+    if not qids:
+        flash('请选择要移除的题目', 'warning')
+        return _basket_redirect()
+    removed = QuestionBasketItem.query.filter_by(
+        owner_type=owner_type, owner_id=owner_id).filter(
+        QuestionBasketItem.question_id.in_(qids)).delete(
+        synchronize_session=False)
+    db.session.commit()
+    flash(f'已从题篮移除 {removed} 题', 'success')
+    return _basket_redirect()
+
+
+@questions_bp.route('/teacher/questions/basket/add_to_exam', methods=['POST'])
+@questions_bp.route('/admin/questions/basket/add_to_exam', methods=['POST'])
+@teacher_edit_required
+def question_basket_add_to_exam():
+    """把题篮题目加入指定试卷（教师仅可操作自己的试卷）。"""
+    from app.models import (QuestionBasketItem, link_questions_to_exam_bulk,
+                            resequence_exam)
+    owner_type, owner_id, is_admin = _basket_owner()
+    exam_id = request.form.get('exam_id', type=int)
+    raw_ids = request.form.getlist('question_ids')
+    qids = [int(x) for x in raw_ids if str(x).isdigit()]
+    if not exam_id or not qids:
+        flash('请选择题篮题目与目标试卷', 'warning')
+        return _basket_redirect()
+    exam = db.session.get(Exam, exam_id)
+    if not exam or (not is_admin and exam.teacher_id != owner_id):
+        abort(403)
+    if _has_link_question(exam_id):
+        flash('该试卷已设置为外链试卷，不可再添加其他试题', 'danger')
+        return _basket_redirect()
+    from app.blueprints.exam_management import exam_compose_lock_message
+    lock_msg = exam_compose_lock_message(exam_id)
+    if lock_msg:
+        flash(lock_msg, 'danger')
+        return _basket_redirect()
+    basket_qids = {row[0] for row in db.session.query(
+        QuestionBasketItem.question_id).filter_by(
+        owner_type=owner_type, owner_id=owner_id).filter(
+        QuestionBasketItem.question_id.in_(qids)).all()}
+    if not basket_qids:
+        flash('所选题目不在题篮中', 'danger')
+        return _basket_redirect()
+    added = link_questions_to_exam_bulk(sorted(basket_qids), exam_id)
+    resequence_exam(exam_id)
+    db.session.commit()
+    _touch_exam_list_cache()
+    flash(f'已把题篮中 {added} 道题加入试卷「{exam.name}」', 'success')
+    return redirect(url_for('questions.question_basket'))
+
+
+def _export_questions_xlsx_bytes(questions):
+    """把题目列表生成通用导入格式 xlsx（支持往返导入向导）。"""
+    wb = Workbook()
+    ws = wb.active
+    ws.title = '通用题库导出'
+    ws.append(['题型', '题干', '选项(竖线|分隔)', '答案', '解析', '分值',
+               '知识点(可选)', '难度(可选)'])
+    for col, width in zip('ABCDEFGH', (10, 50, 40, 14, 40, 8, 20, 12)):
+        ws.column_dimensions[col].width = width
+    exported = skipped = 0
+    skipped_types = {}
+    for q in questions:
+        label = _BASKET_TYPE_LABELS.get(q.question_type)
+        if not label:
+            skipped += 1
+            skipped_types[q.question_type] = skipped_types.get(q.question_type, 0) + 1
+            continue
+        ws.append([label, q.content or '', q.options or '', q.answer or '',
+                   q.analysis or '', q.score if q.score is not None else 5,
+                   q.knowledge_point or '',
+                   q.difficulty if q.difficulty is not None else ''])
+        exported += 1
+    if skipped:
+        notes = wb.create_sheet('未导出说明')
+        notes.append(['题型', '数量', '说明'])
+        for qtype, count in sorted(skipped_types.items()):
+            notes.append([qtype, count, '综合题/Python填空题/外链题请使用原入口维护'])
+    out = BytesIO()
+    wb.save(out)
+    out.seek(0)
+    return out, exported, skipped
+
+
+@questions_bp.route('/teacher/questions/basket/export')
+@questions_bp.route('/admin/questions/basket/export')
+@teacher_edit_required
+def question_basket_export():
+    """导出题篮题目为通用导入格式 Excel。"""
+    from app.models import QuestionBasketItem
+    owner_type, owner_id, _is_admin = _basket_owner()
+    rows = QuestionBasketItem.query.filter_by(
+        owner_type=owner_type, owner_id=owner_id).order_by(
+        QuestionBasketItem.id).all()
+    qids = [r.question_id for r in rows]
+    questions = Question.query.filter(Question.id.in_(qids)).all() if qids else []
+    out, _exported, _skipped = _export_questions_xlsx_bytes(questions)
+    return send_file(
+        out, as_attachment=True,
+        download_name='question_basket_export.xlsx',
+        mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+
+
+@questions_bp.route('/admin/exams/<int:exam_id>/export_wizard')
+@questions_bp.route('/teacher/exams/<int:exam_id>/export_wizard')
+@teacher_edit_required
+def exam_export_wizard_xlsx(exam_id):
+    """把整张试卷导出为通用导入格式 Excel（可再导入其他试卷完成编排/迁移）。"""
+    from app.models import exam_questions_flat
+    exam = db.get_or_404(Exam, exam_id)
+    if not session.get('is_admin'):
+        tid = session.get('teacher_id')
+        if not tid or exam.teacher_id != tid:
+            abort(403)
+    questions = exam_questions_flat(exam_id)
+    out, _exported, _skipped = _export_questions_xlsx_bytes(questions)
+    return send_file(
+        out, as_attachment=True,
+        download_name=f'exam_{exam_id}_wizard_export.xlsx',
+        mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')

@@ -36,7 +36,7 @@
           {% for opt in options %}
           <div class="form-check mb-2">
             <input class="form-check-input" type="{{ 'radio' if item.question_type == 'single' else 'checkbox' }}"
-                   name="answer" id="opt{{ opt.letter }}" value="{{ opt.letter }}">
+                   name="answer" id="opt{{ opt.letter }}" value="{{ opt.letter }}" aria-label="答案">
             <label class="form-check-label" for="opt{{ opt.letter }}">{{ opt.letter }}. {{ opt.text|sanitize_rich_text }}</label>
           </div>
           {% endfor %}
@@ -52,10 +52,10 @@
           </div>
         {% elif item.question_type == 'fill' %}
           <label class="form-label" for="answerInput">你的答案（多个空用 | 分隔）</label>
-          <input class="form-control" id="answerInput" type="text" name="answer" autocomplete="off">
+          <input class="form-control" id="answerInput" type="text" name="answer" autocomplete="off" aria-label="答案">
         {% else %}
           <label class="form-label" for="answerInput">你的答案</label>
-          <textarea class="form-control" id="answerInput" name="answer" rows="5" placeholder="请在此作答..."></textarea>
+          <textarea class="form-control" id="answerInput" name="answer" rows="5" placeholder="请在此作答..." aria-label="请在此作答..."></textarea>
         {% endif %}
         <button type="submit" class="btn btn-primary rounded-pill mt-3">
           <i class="fas fa-paper-plane me-1"></i>提交答案

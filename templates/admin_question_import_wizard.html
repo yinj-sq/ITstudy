@@ -37,11 +37,11 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <div class="mb-3">
           <label class="form-label" for="importFile">选择文件（.xlsx 或 .csv，单次最多 2000 行，≤25MB）</label>
-          <input class="form-control" type="file" id="importFile" name="file" accept=".xlsx,.xlsm,.csv" required>
+          <input class="form-control" type="file" id="importFile" name="file" accept=".xlsx,.xlsm,.csv" required aria-label="文件">
         </div>
         <div class="mb-3">
           <label class="form-label" for="importExam">导入位置</label>
-          <select class="form-select" id="importExam" name="exam_id">
+          <select class="form-select" id="importExam" name="exam_id" aria-label="试卷">
             <option value="">{{ exam_placeholder if exam_placeholder is defined else '仅存入题库（不挂入试卷）' }}</option>
             {% for e in exams %}
             <option value="{{ e.id }}">{{ e.name }}{% if e.exam_mode == 'practice' %}（练习）{% endif %}</option>

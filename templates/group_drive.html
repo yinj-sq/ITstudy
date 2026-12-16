@@ -48,7 +48,7 @@
       <form method="post" action="{{ url_for('student_groups.drive_upload') }}" enctype="multipart/form-data" class="row g-2 align-items-end">
         <div class="col-md-9">
           <label class="form-label small">上传文件（≤20MB）</label>
-          <input type="file" class="form-control" name="file" required>
+          <input type="file" class="form-control" name="file" required aria-label="文件">
         </div>
         <div class="col-md-3">
           <button type="submit" class="btn btn-success w-100">
@@ -71,6 +71,7 @@
     </div>
     <div class="table-responsive">
       <table class="table table-hover mb-0">
+<caption class="visually-hidden">数据表格</caption>
         <thead><tr><th>文件名</th><th>大小</th><th>上传者</th><th>时间</th><th>操作</th></tr></thead>
         <tbody>
           {% if files %}

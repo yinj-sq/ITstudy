@@ -31,6 +31,18 @@ const ExamTake = {
           <div class="w-full bg-gray-200 rounded-full h-2 mt-3">
             <div class="bg-blue-600 h-2 rounded-full transition-all" :style="{ width: progressPercent + '%' }"></div>
           </div>
+          <div v-if="currentQuestion.id" class="mt-3 flex items-center gap-2 text-sm text-gray-600 flex-wrap">
+            <label :for="'confidence-' + currentQuestion.id" class="font-medium">本题作答信心：</label>
+            <select :id="'confidence-' + currentQuestion.id" v-model="confidence[currentQuestion.id]"
+                    @change="flushBehavior" class="px-2 py-1 border border-gray-300 rounded" aria-label="本题作答信心">
+              <option value="">未选择</option>
+              <option value="1">1 完全没把握</option>
+              <option value="2">2 不太有把握</option>
+              <option value="3">3 一般</option>
+              <option value="4">4 比较有把握</option>
+              <option value="5">5 非常有把握</option>
+            </select>
+          </div>
         </div>
 
         <div v-if="draftRestored" class="bg-blue-50 border border-blue-200 text-blue-700 rounded-lg px-4 py-2 mb-4 flex items-center justify-between text-sm" role="status">
@@ -86,7 +98,7 @@ const ExamTake = {
             <!-- 填空题 -->
             <div v-if="currentQuestion.question_type === 'fill'" class="space-y-2">
               <input v-model="currentAnswer" type="text" placeholder="多个填空用 | 分隔"
-                class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500" />
+                class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500" / aria-label="多个填空用 | 分隔">
             </div>
 
             <!-- 简答题（主题型）：此前 SPA 无作答控件，该题只显示题干，
@@ -132,7 +144,7 @@ const ExamTake = {
                   </div>
                 </div>
                 <input v-else-if="sub.question_type === 'fill'" v-model="subAnswers[sub.id]" type="text"
-                  class="mt-1 w-full px-3 py-1 border border-gray-300 rounded text-sm" placeholder="多个填空用 | 分隔" />
+                  class="mt-1 w-full px-3 py-1 border border-gray-300 rounded text-sm" placeholder="多个填空用 | 分隔" / aria-label="多个填空用 | 分隔">
                 <!-- 判断小题：对/错按钮，选中态高亮；提交值 true/false 与 HTML 版一致 -->
                 <div v-else-if="sub.question_type === 'judge'" class="mt-2 flex space-x-2">
                   <button v-for="val in ['true','false']" :key="val"
@@ -230,6 +242,53 @@ const ExamTake = {
       return { switch_count: switchCount, away_seconds: Math.round(awayMs / 1000) }
     }
 
+    // 答题行为采集（耗时/修改次数/信心）：仅记录供教师参考，失败静默忽略
+    const confidence = Vue.reactive({})
+    const behaviorMap = {}
+    let questionTimerStart = Date.now()
+    let behaviorFlushTimer = null
+    function ensureBehavior(qid) {
+      if (!behaviorMap[qid]) behaviorMap[qid] = { elapsedMs: 0, modifyCount: 0 }
+      return behaviorMap[qid]
+    }
+    function pauseQuestionTimer() {
+      const q = currentQuestion.value
+      if (q && q.id) {
+        ensureBehavior(q.id).elapsedMs += Date.now() - questionTimerStart
+      }
+      questionTimerStart = Date.now()
+    }
+    function buildBehaviorItems() {
+      const now = Date.now()
+      const cur = currentQuestion.value
+      const items = []
+      questions.value.forEach(function (q) {
+        const b = ensureBehavior(q.id)
+        const elapsed = b.elapsedMs + (cur && cur.id === q.id ? now - questionTimerStart : 0)
+        const conf = confidence[q.id] ? parseInt(confidence[q.id], 10) : null
+        if (elapsed > 0 || b.modifyCount > 0 || conf) {
+          items.push({ question_id: q.id, elapsed_ms: Math.round(elapsed),
+                       modify_count: b.modifyCount, confidence: conf })
+        }
+      })
+      return items
+    }
+    function flushBehavior() {
+      if (!exam.value || !questions.value.length || draftSubmitted) return
+      const items = buildBehaviorItems()
+      if (!items.length) return
+      try {
+        axios.post('/api/exam/' + exam.value.id + '/answer-behavior',
+          { items: items }, { withCredentials: true })
+          .catch(function () {})
+      } catch (e) {}
+    }
+    function scheduleBehaviorFlush() {
+      if (behaviorFlushTimer) clearTimeout(behaviorFlushTimer)
+      behaviorFlushTimer = setTimeout(flushBehavior, 5000)
+    }
+    window.addEventListener('pagehide', flushBehavior)
+
     function draftKey() {
       const sid = (window._appAuth && window._appAuth.user && window._appAuth.user.studentId) || '0'
       const id = (exam.value && exam.value.id) || route.params.id
@@ -321,7 +380,19 @@ const ExamTake = {
     }
     Vue.watch(answers, scheduleSaveDraft, { deep: true })
     Vue.watch(subAnswers, scheduleSaveDraft, { deep: true })
+    Vue.watch(answers, function () {
+      const q = currentQuestion.value
+      if (q && q.id) { ensureBehavior(q.id).modifyCount += 1; scheduleBehaviorFlush() }
+    }, { deep: true })
+    Vue.watch(subAnswers, function () {
+      const q = currentQuestion.value
+      if (q && q.id) { ensureBehavior(q.id).modifyCount += 1; scheduleBehaviorFlush() }
+    }, { deep: true })
     Vue.watch(pythonUploaded, scheduleSaveDraft, { deep: true })
+    Vue.watch(currentIndex, function () {
+      pauseQuestionTimer()
+      flushBehavior()
+    })
 
     function formatTimeLeft(ms) {
       if (ms <= 0) return ''
@@ -394,6 +465,9 @@ const ExamTake = {
       document.removeEventListener('visibilitychange', onVisibilityChange)
       window.removeEventListener('blur', noteExamAway)
       window.removeEventListener('focus', endExamAway)
+      window.removeEventListener('pagehide', flushBehavior)
+      if (behaviorFlushTimer) { clearTimeout(behaviorFlushTimer); behaviorFlushTimer = null }
+      flushBehavior()
     })
 
     const currentQuestion = Vue.computed(() => questions.value[currentIndex.value] || {})
@@ -599,6 +673,7 @@ const ExamTake = {
       try {
         // 该接口走根路径，未经过 apiClient；全局 axios 已带 CSRF 头，
         // 这里显式补 X-Requested-With 标识 AJAX（与 apiClient 行为一致）
+        flushBehavior()
         const { data } = await axios.post('/submit_exam/' + exam.value.id, payload, { withCredentials: true, headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
         if (data.success) {
           draftSubmitted = true
@@ -634,6 +709,8 @@ const ExamTake = {
       loadExam()
     })
     return {
+      confidence,
+      flushBehavior,
       exam, questions, currentIndex, answers, subAnswers, loading, error, submitting,
       timeLeftText, draftRestored, reloginCount,
       currentQuestion, answeredCount, progressPercent, progressColor,

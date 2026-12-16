@@ -1530,6 +1530,67 @@ class ReviewItem(db.Model):
                            onupdate=datetime.now)
 
 
+class AnswerBehavior(db.Model):
+    """学生答题行为采集（耗时/修改次数/信心，每生每题一条，v34）。"""
+    __tablename__ = 'answer_behavior'
+    __table_args__ = (
+        db.UniqueConstraint('student_id', 'exam_id', 'question_id',
+                            name='uq_answer_behavior_student_exam_q'),
+        db.Index('ix_answer_behavior_exam_student',
+                 'exam_id', 'student_id'),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    student_id = db.Column(db.Integer, db.ForeignKey('student.id'),
+                           nullable=False, index=True)
+    exam_id = db.Column(db.Integer, db.ForeignKey('exam.id'),
+                        nullable=False, index=True)
+    question_id = db.Column(db.Integer, db.ForeignKey('question.id'),
+                            nullable=False, index=True)
+    elapsed_ms = db.Column(db.Integer, default=0)
+    modify_count = db.Column(db.Integer, default=0)
+    confidence = db.Column(db.Integer, nullable=True)  # 1-5
+    updated_at = db.Column(db.DateTime, default=datetime.now,
+                           onupdate=datetime.now)
+
+
+class QuestionAnalysisReview(db.Model):
+    """题目解析复核队列（AI/人工生成待审核解析，v34）。"""
+    __tablename__ = 'question_analysis_review'
+
+    id = db.Column(db.Integer, primary_key=True)
+    question_id = db.Column(db.Integer, db.ForeignKey('question.id'),
+                            nullable=False, index=True)
+    proposed_analysis = db.Column(db.Text, nullable=False)
+    source = db.Column(db.String(20), default='ai')
+    status = db.Column(db.String(20), default='pending', index=True)
+    created_by = db.Column(db.String(80), nullable=True)
+    created_at = db.Column(db.DateTime, default=datetime.now, index=True)
+    reviewed_by = db.Column(db.String(80), nullable=True)
+    reviewed_at = db.Column(db.DateTime, nullable=True)
+    review_note = db.Column(db.String(200), nullable=True)
+
+    question = db.relationship('Question', foreign_keys=[question_id])
+
+
+class QuestionBasketItem(db.Model):
+    """教师/管理员题篮（收藏夹）条目（v34）。"""
+    __tablename__ = 'question_basket_item'
+    __table_args__ = (
+        db.UniqueConstraint('owner_type', 'owner_id', 'question_id',
+                            name='uq_question_basket_owner_question'),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    owner_type = db.Column(db.String(16), nullable=False, default='teacher')
+    owner_id = db.Column(db.Integer, nullable=False, index=True)
+    question_id = db.Column(db.Integer, db.ForeignKey('question.id'),
+                            nullable=False, index=True)
+    created_at = db.Column(db.DateTime, default=datetime.now)
+
+    question = db.relationship('Question', foreign_keys=[question_id])
+
+
 class StudentDriveQuota(db.Model):
     """网盘容量覆盖设置：按学生或按班级覆盖全局默认容量（单位 MB）。
 
@@ -1873,7 +1934,7 @@ def migrate_ai_credentials():
 # 新增表结构变更时：1) 把下方常量递升一版（如 'v5'→'v6'，新迁移逻辑
 # 追加在函数末尾标记写入前，全部语句保持幂等）；2) 存量库自动重跑全量
 # 检测补新列。
-_DB_MIGRATION_VERSION = 'v33'
+_DB_MIGRATION_VERSION = 'v34'
 
 
 def _purge_copper_lab_resources():
@@ -2764,6 +2825,8 @@ def migrate_db():
             'knowledge_point': 'VARCHAR(200)',
             'difficulty': 'DOUBLE PRECISION',
         })
+        # ── v34：answer_behavior / question_analysis_review / question_basket_item
+        #    三张新表由 Alembic 迁移与 create_all 创建，此处无列级 DDL ──
         db.session.commit()
         # 全量迁移完成：仅全部可选迁移也成功时写版本标记（下次启动跳过）；
         # 有失败项则保留旧标记，下次启动重试，避免 schema 永久停在半迁移状态

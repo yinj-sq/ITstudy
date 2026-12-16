@@ -274,6 +274,7 @@ def admin_health():
         'trust_proxy': bool(current_app.config.get('TRUST_PROXY_HEADERS')),
         'cookie_secure': bool(current_app.config.get('SESSION_COOKIE_SECURE')),
         'app_version': current_app.config.get('APP_VERSION', ''),
+        'schema_engine': current_app.config.get('SCHEMA_ENGINE', ''),
     }
     warnings = []
     if not db_info['ok']:

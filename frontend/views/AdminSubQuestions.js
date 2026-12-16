@@ -41,9 +41,9 @@ const AdminSubQuestions = {
             <option v-for="(l,k) in subTypes" :key="k" :value="k">{{ l }}</option>
           </select>
           <textarea v-model="newSub.content" rows="2" placeholder="小题内容" class="w-full px-3 py-2 border rounded-lg"></textarea>
-          <input v-model="newSub.options" placeholder="选项 (| 分隔)" class="w-full px-3 py-2 border rounded-lg" />
-          <input v-model="newSub.answer" placeholder="标准答案" class="w-full px-3 py-2 border rounded-lg" />
-          <input v-model.number="newSub.score" type="number" step="0.5" min="0" placeholder="分值" class="w-full px-3 py-2 border rounded-lg" />
+          <input v-model="newSub.options" placeholder="选项 (| 分隔)" class="w-full px-3 py-2 border rounded-lg" / aria-label="选项 (| 分隔)">
+          <input v-model="newSub.answer" placeholder="标准答案" class="w-full px-3 py-2 border rounded-lg" / aria-label="标准答案">
+          <input v-model.number="newSub.score" type="number" step="0.5" min="0" placeholder="分值" class="w-full px-3 py-2 border rounded-lg" / aria-label="分值">
           <button @click="addSub" :disabled="!newSub.content||!newSub.answer"
             class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50">添加</button>
           <p v-if="msg" class="text-sm" :class="msgType">{{ msg }}</p>

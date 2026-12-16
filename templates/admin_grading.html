@@ -16,6 +16,7 @@
 {% else %}
 <div class="table-responsive">
 <table class="table table-hover align-middle">
+<caption class="visually-hidden">数据表格</caption>
   <thead class="table-light">
     <tr>
       <th>试卷名称</th>
@@ -126,6 +127,7 @@
 {% else %}
 <div class="table-responsive">
 <table class="table table-hover align-middle">
+<caption class="visually-hidden">数据表格</caption>
   <thead class="table-light">
     <tr>
       <th style="width:36px"><input type="checkbox" class="form-check-input" id="selectAll" onclick="toggleSelectAll(this)"></th>
@@ -315,7 +317,7 @@
                    class="form-control form-control-lg text-center fw-bold text-success"
                    min="0" max="{{ info.max_score }}" step="0.5"
                    value="{{ info.manual_score if info.manual_score is not none else '' }}"
-                   placeholder="0~{{ info.max_score }}">
+                   placeholder="0~{{ info.max_score }}" aria-label="输入项 score_{{ key }}">
             <span class="input-group-text">/ {{ info.max_score }}</span>
           </div>
         </div>

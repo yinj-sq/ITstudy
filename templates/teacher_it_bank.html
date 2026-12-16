@@ -25,7 +25,7 @@
       <form method="get" action="{{ url_for('it_bank.teacher_it_bank') }}" class="row g-2 align-items-end mb-3">
         <div class="col-md-2">
           <label class="form-label small">题型</label>
-          <select name="qtype" class="form-select form-select-sm">
+          <select name="qtype" class="form-select form-select-sm" aria-label="题型">
             <option value="">全部</option>
             {% for key, label in qtype_labels.items() %}
             <option value="{{ key }}" {% if request.args.get('qtype') == key %}selected{% endif %}>{{ label }}</option>
@@ -34,7 +34,7 @@
         </div>
         <div class="col-md-3">
           <label class="form-label small">来源</label>
-          <select name="source" class="form-select form-select-sm">
+          <select name="source" class="form-select form-select-sm" aria-label="输入项 source">
             <option value="">全部</option>
             {% for s in sources %}
             <option value="{{ s }}" {% if request.args.get('source') == s %}selected{% endif %}>{{ s }}</option>
@@ -43,10 +43,10 @@
         </div>
         <div class="col-md-4">
           <label class="form-label small">关键词</label>
-          <input type="text" name="q" class="form-control form-control-sm" value="{{ request.args.get('q', '') }}" placeholder="搜索题干…">
+          <input type="text" name="q" class="form-control form-control-sm" value="{{ request.args.get('q', '') }}" placeholder="搜索题干…" aria-label="搜索题干…">
         </div>
         <div class="col-md-1">
-          <button class="btn btn-primary btn-sm w-100"><i class="fas fa-search"></i></button>
+          <button class="btn btn-primary btn-sm w-100" aria-label="搜索"><i class="fas fa-search"></i></button>
         </div>
       </form>
 
@@ -140,7 +140,7 @@
         <div class="card-body">
           <form method="post" action="{{ url_for('it_bank.teacher_it_bank_create_exam') }}" class="d-flex gap-1 mb-3 flex-wrap">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-            <input type="text" name="title" class="form-control form-control-sm" style="min-width:120px;flex:1" placeholder="试卷名（可留空）">
+            <input type="text" name="title" class="form-control form-control-sm" style="min-width:120px;flex:1" placeholder="试卷名（可留空）" aria-label="试卷名（可留空）">
             <select name="exam_mode" class="form-select form-select-sm" style="width:86px" title="用途">
               <option value="exam">考试</option>
               <option value="practice">练习</option>

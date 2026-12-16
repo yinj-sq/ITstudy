@@ -23,6 +23,7 @@
         <div class="table-responsive">
             {% if schedules %}
             <table class="table table-hover table-bordered mb-0">
+<caption class="visually-hidden">数据表格</caption>
                 <thead>
                     <tr class="table-dark">
                         <th style="width:80px">节次</th>
@@ -71,17 +72,17 @@
             <form method="post" action="{{ url_for('classroom.add_class_schedule_entry') }}" class="row g-2 align-items-end">
                 <div class="col-md-2">
                     <label class="form-label">星期</label>
-                    <select name="weekday" class="form-select" required>
+                    <select name="weekday" class="form-select" required aria-label="输入项 weekday">
                         {% for wd in range(1, 8) %}<option value="{{ wd }}">{{ weekday_names.get(wd) }}</option>{% endfor %}
                     </select>
                 </div>
                 <div class="col-md-2">
                     <label class="form-label">节次</label>
-                    <input type="number" name="period_number" class="form-control" min="1" value="1" required>
+                    <input type="number" name="period_number" class="form-control" min="1" value="1" required aria-label="输入项 period_number">
                 </div>
                 <div class="col-md-4">
                     <label class="form-label">班级</label>
-                    <select name="class_name" class="form-select" required>
+                    <select name="class_name" class="form-select" required aria-label="输入项 class_name">
                         {% for c in classes %}<option value="{{ c.name }}">{{ c.name }}</option>{% endfor %}
                     </select>
                 </div>
@@ -118,7 +119,7 @@
             <form method="post" action="{{ url_for('classroom.import_class_schedule') }}" enctype="multipart/form-data" class="row g-3 align-items-end">
                 <div class="col-md-5">
                     <label class="form-label">选择Excel文件 (.xlsx)</label>
-                    <input type="file" class="form-control" name="excel_file" accept=".xlsx,.xls" required>
+                    <input type="file" class="form-control" name="excel_file" accept=".xlsx,.xls" required aria-label="输入项 excel_file">
                 </div>
                 <div class="col-md-3">
                     <button type="submit" class="btn btn-primary w-100">

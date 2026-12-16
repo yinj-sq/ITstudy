@@ -71,7 +71,7 @@
                       class="d-flex flex-wrap gap-1 align-items-center">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                   <input type="text" name="review_note" class="form-control form-control-sm"
-                         style="max-width:140px;" maxlength="200" placeholder="审批备注（可选）">
+                         style="max-width:140px;" maxlength="200" placeholder="审批备注（可选）" aria-label="审批备注（可选）">
                   <button type="submit" name="action" value="approve" class="btn btn-sm btn-success">通过</button>
                   <button type="submit" name="action" value="reject" class="btn btn-sm btn-outline-danger">驳回</button>
                 </form>

@@ -53,11 +53,11 @@
                 <form method="post" action="{{ url_for('student_groups.update_group') }}" class="row g-2 align-items-end">
                   <div class="col-md-6">
                     <label class="form-label small mb-1">修改口号</label>
-                    <input type="text" class="form-control form-control-sm" name="slogan" value="{{ my_group.slogan or '' }}" placeholder="小组口号">
+                    <input type="text" class="form-control form-control-sm" name="slogan" value="{{ my_group.slogan or '' }}" placeholder="小组口号" aria-label="小组口号">
                   </div>
                   <div class="col-md-4">
                     <label class="form-label small mb-1">转让组长</label>
-                    <select class="form-select form-select-sm" name="new_leader_id">
+                    <select class="form-select form-select-sm" name="new_leader_id" aria-label="输入项 new_leader_id">
                       <option value="">不转让</option>
                       {% for m in my_group.members %}
                       {% if m.id != student.id %}
@@ -210,7 +210,7 @@
           <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="关闭"></button>
         </div>
         <div class="modal-body">
-          <textarea class="form-control" name="message" rows="3" maxlength="200" placeholder="请输入申诉内容（200字以内）" required></textarea>
+          <textarea class="form-control" name="message" rows="3" maxlength="200" placeholder="请输入申诉内容（200字以内）" required aria-label="请输入申诉内容（200字以内）"></textarea>
         </div>
         <div class="modal-footer">
           <button type="submit" class="btn btn-danger">发送申诉</button>

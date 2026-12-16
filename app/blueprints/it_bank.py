@@ -281,6 +281,9 @@ def teacher_it_bank_delete_exam(exam_id):
         synchronize_session=False)
     ExamQuestion.query.filter_by(exam_id=exam_id).delete(
         synchronize_session=False)
+    from app.models import AnswerBehavior as _AnswerBehavior
+    _AnswerBehavior.query.filter_by(exam_id=exam_id).delete(
+        synchronize_session=False)
     db.session.delete(exam)
     db.session.commit()
     flash('试卷已删除', 'success')

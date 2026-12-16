@@ -97,6 +97,7 @@
                 <div class="card-body">
                     <div class="table-responsive">
                         <table class="table table-bordered table-hover">
+<caption class="visually-hidden">数据表格</caption>
                             <thead class="table-light">
                                 <tr>
                                     <th>班级</th>
@@ -154,6 +155,7 @@
                 <div class="card-body">
                     <div class="table-responsive table-fixed-header">
                         <table id="studentScoresTable" class="table table-bordered table-hover">
+<caption class="visually-hidden">数据表格</caption>
                             <thead class="table-light">
                                 <tr>
                                     <th width="40">
@@ -269,7 +271,7 @@
                     <div class="row mb-3">
                         <div class="col-md-4">
                             <label for="scoreDistChartType" class="form-label">选择图表类型：</label>
-                            <select id="scoreDistChartType" class="form-select" onchange="updateChartType('scoreDistChart', this.value)">
+                            <select id="scoreDistChartType" class="form-select" onchange="updateChartType('scoreDistChart', this.value)" aria-label="输入项">
                                 <option value="pie">饼图</option>
                                 <option value="bar">柱形图</option>
                                 <option value="horizontalBar">条形图</option>
@@ -291,7 +293,7 @@
                 <div class="card-header bg-info text-white d-flex justify-content-between align-items-center">
                     <h5 class="mb-0">每题正确率</h5>
                     <div class="chart-controls">
-                        <select id="correctRateChartType" class="form-select" onchange="updateChartType('correctRateChart', this.value)">
+                        <select id="correctRateChartType" class="form-select" onchange="updateChartType('correctRateChart', this.value)" aria-label="输入项">
                             <option value="bar">柱形图</option>
                             <option value="horizontalBar">条形图</option>
                             <option value="pie">饼图</option>
@@ -358,7 +360,7 @@
                                         <h6>选项分布:</h6>
                                         <div class="chart-type-control mb-2">
                                             <select class="form-select form-select-sm w-auto" 
-                                                    onchange="updateChartType('optionChart{{ q_stat.id }}', this.value)">
+                                                    onchange="updateChartType('optionChart{{ q_stat.id }}', this.value)" aria-label="输入项">
                                                 <option value="bar">柱形图</option>
                                                 <option value="horizontalBar">条形图</option>
                                                 <option value="pie">饼图</option>
@@ -377,7 +379,7 @@
                                         <h6>答案分布:</h6>
                                         <div class="chart-type-control mb-2">
                                             <select class="form-select form-select-sm w-auto" 
-                                                    onchange="updateChartType('judgeChart{{ q_stat.id }}', this.value)">
+                                                    onchange="updateChartType('judgeChart{{ q_stat.id }}', this.value)" aria-label="输入项">
                                                 <option value="pie">饼图</option>
                                                 <option value="bar">柱形图</option>
                                                 <option value="horizontalBar">条形图</option>
@@ -396,7 +398,7 @@
                                         <h6>填空点得分分析:</h6>
                                         <div class="chart-type-control mb-2">
                                             <select class="form-select form-select-sm w-auto"
-                                                    onchange="updateChartType('pyDetailChart{{ q_stat.id }}', this.value)">
+                                                    onchange="updateChartType('pyDetailChart{{ q_stat.id }}', this.value)" aria-label="输入项">
                                                 <option value="bar">柱形图</option>
                                                 <option value="horizontalBar">条形图</option>
                                                 <option value="pie">饼图</option>
@@ -408,6 +410,7 @@
                                         </div>
                                         <div class="table-responsive mt-3">
                                             <table class="table table-sm table-bordered">
+<caption class="visually-hidden">数据表格</caption>
                                                 <thead class="table-light">
                                                     <tr>
                                                         <th>填空点</th>
@@ -447,7 +450,7 @@
                                         <h6>得分点分析:</h6>
                                         <div class="chart-type-control mb-2">
                                             <select class="form-select form-select-sm w-auto" 
-                                                    onchange="updateChartType('detailRateChart{{ q_stat.id }}', this.value)">
+                                                    onchange="updateChartType('detailRateChart{{ q_stat.id }}', this.value)" aria-label="输入项">
                                                 <option value="horizontalBar">条形图</option>
                                                 <option value="bar">柱形图</option>
                                                 <option value="pie">饼图</option>
@@ -459,6 +462,7 @@
                                         </div>
                                         <div class="table-responsive mt-3">
                                             <table class="table table-sm table-bordered">
+<caption class="visually-hidden">数据表格</caption>
                                                 <thead class="table-light">
                                                     <tr>
                                                         <th>得分点</th>

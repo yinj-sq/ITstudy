@@ -14,9 +14,9 @@ const AdminResources = {
 
       <div v-if="showAdd" class="bg-white rounded-lg shadow p-4 mb-4 space-y-3">
         <input v-model="form.title" type="text" placeholder="资源标题"
-          class="w-full px-3 py-2 border border-gray-300 rounded-lg" />
+          class="w-full px-3 py-2 border border-gray-300 rounded-lg" / aria-label="资源标题">
         <input v-model="form.url" type="text" placeholder="资源链接 (http://...)"
-          class="w-full px-3 py-2 border border-gray-300 rounded-lg" />
+          class="w-full px-3 py-2 border border-gray-300 rounded-lg" / aria-label="资源链接 (http://...)">
         <p class="text-xs text-gray-400">也可以选择上传资源文件夹</p>
         <div class="flex space-x-2">
           <button @click="addResource" :disabled="!form.title||!form.url||saving"

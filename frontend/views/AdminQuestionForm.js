@@ -24,7 +24,7 @@ const AdminQuestionForm = {
 
         <div v-if="['single','multiple'].includes(form.question_type)">
           <label class="block text-sm font-medium text-gray-700 mb-1">选项 (用 | 分隔)</label>
-          <input v-model="form.options" type="text" class="w-full px-3 py-2 border border-gray-300 rounded-lg" placeholder="A. 选项A | B. 选项B | C. 选项C | D. 选项D" />
+          <input v-model="form.options" type="text" class="w-full px-3 py-2 border border-gray-300 rounded-lg" placeholder="A. 选项A | B. 选项B | C. 选项C | D. 选项D" / aria-label="A. 选项A | B. 选项B | C. 选项C | D. 选项D">
         </div>
 
         <div v-if="form.question_type === 'python_fill'">
@@ -40,7 +40,7 @@ const AdminQuestionForm = {
         <div class="grid grid-cols-2 gap-4">
           <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">标准答案</label>
-            <input v-model="form.answer" type="text" class="w-full px-3 py-2 border border-gray-300 rounded-lg" :placeholder="answerPlaceholder" />
+            <input v-model="form.answer" type="text" class="w-full px-3 py-2 border border-gray-300 rounded-lg" :placeholder="answerPlaceholder" / aria-label="answerPlaceholder">
           </div>
           <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">分值</label>

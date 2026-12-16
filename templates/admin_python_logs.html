@@ -15,7 +15,7 @@
             <form method="get" class="row g-3">
                 <div class="col-md-3">
                     <label for="log_level" class="form-label">日志级别</label>
-                    <select class="form-select" id="log_level" name="log_level">
+                    <select class="form-select" id="log_level" name="log_level" aria-label="输入项 log_level">
                         <option value="">所有级别</option>
                         <option value="DEBUG" {% if log_level == 'DEBUG' %}selected{% endif %}>调试及以上</option>
                         <option value="INFO" {% if log_level == 'INFO' %}selected{% endif %}>信息及以上</option>
@@ -25,15 +25,15 @@
                 </div>
                 <div class="col-md-3">
                     <label for="question_id" class="form-label">题目ID</label>
-                    <input type="number" class="form-control" id="question_id" name="question_id" value="{{ question_id }}">
+                    <input type="number" class="form-control" id="question_id" name="question_id" value="{{ question_id }}" aria-label="输入项 question_id">
                 </div>
                 <div class="col-md-3">
                     <label for="student_id" class="form-label">学生ID</label>
-                    <input type="number" class="form-control" id="student_id" name="student_id" value="{{ student_id }}">
+                    <input type="number" class="form-control" id="student_id" name="student_id" value="{{ student_id }}" aria-label="输入项 student_id">
                 </div>
                 <div class="col-md-3">
                     <label for="search" class="form-label">关键词搜索</label>
-                    <input type="text" class="form-control" id="search" name="search" value="{{ search_term }}">
+                    <input type="text" class="form-control" id="search" name="search" value="{{ search_term }}" aria-label="搜索">
                 </div>
                 <div class="col-12">
                     <button type="submit" class="btn btn-primary">筛选</button>

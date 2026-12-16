@@ -8,11 +8,11 @@
       <form method="post">
         <div class="mb-3">
           <label class="form-label">试卷名称</label>
-          <input type="text" name="name" class="form-control rounded-pill" value="{{ exam.name }}" required>
+          <input type="text" name="name" class="form-control rounded-pill" value="{{ exam.name }}" required aria-label="姓名">
         </div>
         <div class="mb-3">
           <label class="form-label">用途</label>
-          <select name="exam_mode" class="form-select rounded-pill">
+          <select name="exam_mode" class="form-select rounded-pill" aria-label="输入项 exam_mode">
             <option value="exam" {% if exam.exam_mode != 'practice' %}selected{% endif %}>考试（一次作答，需发卷/收卷）</option>
             <option value="practice" {% if exam.exam_mode == 'practice' %}selected{% endif %}>练习（可多次作答，按班发练习/收练习）</option>
           </select>

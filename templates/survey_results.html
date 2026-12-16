@@ -52,6 +52,7 @@
         <div class="col-md-7"><div class="sr-chart"><canvas id="chart_{{ st.id }}"></canvas></div></div>
         <div class="col-md-5">
           <table class="table table-sm sr-table">
+<caption class="visually-hidden">数据表格</caption>
             <thead><tr><th>选项</th><th>计数</th><th>占比</th></tr></thead>
             <tbody>
               {% for o, c in st.counts.items() %}
@@ -89,6 +90,7 @@
           <div class="col-md-8"><div class="sr-chart-sm"><canvas id="chart_{{ st.id }}_{{ loop.index }}"></canvas></div></div>
           <div class="col-md-4">
             <table class="table table-sm sr-table mb-0">
+<caption class="visually-hidden">数据表格</caption>
               <thead><tr><th>选项</th><th>计数</th></tr></thead>
               <tbody>{% for o, c in counts.items() %}<tr><td>{{ o }}</td><td>{{ c }}</td></tr>{% endfor %}</tbody>
             </table>

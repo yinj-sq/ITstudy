@@ -13,11 +13,11 @@
             <form method="post" action="{{ url_for('class_management.add_class') }}" class="row g-3">
                 <div class="col-md-5">
                     <label class="form-label">班级名称 <span class="text-danger">*</span></label>
-                    <input type="text" class="form-control" name="name" required placeholder="例如：2024级计算机1班">
+                    <input type="text" class="form-control" name="name" required placeholder="例如：2024级计算机1班" aria-label="例如：2024级计算机1班">
                 </div>
                 <div class="col-md-5">
                     <label class="form-label">班级描述</label>
-                    <input type="text" class="form-control" name="description" placeholder="例如：计算机科学与技术专业">
+                    <input type="text" class="form-control" name="description" placeholder="例如：计算机科学与技术专业" aria-label="例如：计算机科学与技术专业">
                 </div>
                 <div class="col-md-2 d-flex align-items-end">
                     <button type="submit" class="btn btn-primary w-100">
@@ -38,6 +38,7 @@
         </div>
         <div class="table-responsive">
             <table class="table table-hover mb-0">
+<caption class="visually-hidden">数据表格</caption>
                 <thead>
                     <tr>
                         <th>#</th>
@@ -80,7 +81,7 @@
                                     </a>
                                     <button class="btn btn-outline-danger btn-sm"
                                             onclick='deleteClass({{ cls.id }}, {{ cls.name|tojson }}, {{ cls.student_count }})'
-                                            data-bs-toggle="modal" data-bs-target="#deleteClassModal">
+                                            data-bs-toggle="modal" data-bs-target="#deleteClassModal" aria-label="删除">
                                         <i class="fas fa-trash"></i>
                                     </button>
                                 </div>
@@ -108,11 +109,11 @@
                 <div class="modal-body">
                     <div class="mb-3">
                         <label class="form-label">班级名称 <span class="text-danger">*</span></label>
-                        <input type="text" class="form-control" name="name" id="editClassName" required>
+                        <input type="text" class="form-control" name="name" id="editClassName" required aria-label="姓名">
                     </div>
                     <div class="mb-3">
                         <label class="form-label">班级描述</label>
-                        <input type="text" class="form-control" name="description" id="editClassDesc">
+                        <input type="text" class="form-control" name="description" id="editClassDesc" aria-label="描述">
                     </div>
                 </div>
                 <div class="modal-footer">

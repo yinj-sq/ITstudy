@@ -122,6 +122,7 @@
     <div class="card-body p-0">
       <div class="table-responsive">
         <table class="table table-hover table-striped mb-0" id="resultsTable">
+<caption class="visually-hidden">数据表格</caption>
           <thead class="table-light">
             <tr>
               <th>#</th>
@@ -191,7 +192,7 @@
               </td>
               <td>{{ r.submit_time.strftime('%m-%d %H:%M') if r.submit_time else '-' }}</td>
               <td>
-                <button class="btn btn-sm btn-outline-primary" onclick="showDetail({{ r.id }})">
+                <button class="btn btn-sm btn-outline-primary" onclick="showDetail({{ r.id }})" aria-label="查看">
                   <i class="fas fa-eye"></i>
                 </button>
               </td>
