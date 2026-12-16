@@ -11,7 +11,7 @@ import json
 from urllib.parse import quote
 
 from flask import (Blueprint, request, render_template, redirect, url_for,
-                   session, flash, abort, Response)
+                   session, flash, abort, Response, current_app)
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 
@@ -40,6 +40,29 @@ def _invalidate():
     """问卷变更统一失效 /study 资源缓存（含班级范围签名版本）。"""
     from app.blueprints.resources import _invalidate_study_caches
     _invalidate_study_caches()
+
+
+def _notify_survey_published(survey):
+    """问卷发布时通知可访问该资源的学生（站内通知，失败不影响发布）。"""
+    try:
+        from app.models import Student
+        from app.services.resource_access import student_can_access_resource
+        from app.services.notifications import notify_many
+        resource = survey.resource
+        if not resource:
+            return
+        student_ids = [s.id for s in Student.query.all()
+                       if student_can_access_resource(resource, s)]
+        if not student_ids:
+            return
+        notify_many('student', student_ids, 'survey',
+                    f'新问卷：{survey.title}',
+                    '老师发布了新的调查问卷，请点击前往填写。',
+                    f'/study/survey/{survey.id}')
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        current_app.logger.warning('问卷发布通知发送失败', exc_info=True)
 
 
 def _survey_accepting(survey):
@@ -280,6 +303,8 @@ def survey_new(res_id):
                                           sort_order=order, **q))
         db.session.commit()
         _invalidate()
+        if survey.status == 'published':
+            _notify_survey_published(survey)
         flash('问卷已创建' + ('并发布' if survey.status == 'published' else ''),
               'success')
         return redirect(url_for('surveys.survey_list', res_id=res_id))
@@ -308,6 +333,7 @@ def survey_edit(sid):
             flash(err, 'danger')
             return redirect(request.url)
         old_title = survey.title
+        old_status = survey.status
         was_anonymous = bool(survey.is_anonymous)
         survey.title = title
         survey.description = request.form.get('description', '').strip()
@@ -336,6 +362,8 @@ def survey_edit(sid):
                                  old_title=old_title, new_title=title)
         db.session.commit()
         _invalidate()
+        if survey.status == 'published' and old_status != 'published':
+            _notify_survey_published(survey)
         flash('问卷已更新', 'success')
         return redirect(url_for('surveys.survey_list',
                                 res_id=survey.resource_id))
@@ -387,12 +415,15 @@ def survey_toggle(sid):
     survey = db.get_or_404(Survey, sid)
     if not _teacher_can_manage_resource(survey.resource):
         abort(403)
+    old_status = survey.status
     if survey.status == 'published':
         survey.status = 'closed'
     else:
         survey.status = 'published'
     db.session.commit()
     _invalidate()
+    if survey.status == 'published' and old_status != 'published':
+        _notify_survey_published(survey)
     flash('问卷已' + ('关闭' if survey.status == 'closed' else '发布'),
           'success')
     return redirect(url_for('surveys.survey_list',

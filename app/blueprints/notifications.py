@@ -55,6 +55,8 @@ def notifications_page():
     ident = current_identity()
     if not ident:
         return redirect(url_for('auth.login'))
+    from app.services.notifications import cleanup_old_notifications
+    cleanup_old_notifications()
     query = Notification.query.filter_by(
         user_type=ident[0], user_id=ident[1]).order_by(
             Notification.created_at.desc(), Notification.id.desc())

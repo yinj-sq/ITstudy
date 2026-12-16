@@ -840,6 +840,10 @@ class Appeal(db.Model):
     message = db.Column(db.String(200), nullable=False)
     create_time = db.Column(db.DateTime, default=datetime.now)
     is_read = db.Column(db.Boolean, default=False)
+    # 处理回复（v29）：学生在“学习小组”页与站内通知查看
+    reply = db.Column(db.Text)
+    replied_by = db.Column(db.String(80))
+    replied_at = db.Column(db.DateTime, nullable=True)
 
     student = db.relationship('Student', foreign_keys=[student_id])
 
@@ -1771,7 +1775,7 @@ def migrate_ai_credentials():
 # 新增表结构变更时：1) 把下方常量递升一版（如 'v5'→'v6'，新迁移逻辑
 # 追加在函数末尾标记写入前，全部语句保持幂等）；2) 存量库自动重跑全量
 # 检测补新列。
-_DB_MIGRATION_VERSION = 'v28'
+_DB_MIGRATION_VERSION = 'v29'
 
 
 def _purge_copper_lab_resources():
@@ -2631,6 +2635,13 @@ def migrate_db():
         except Exception:
             _optional_failures.append('survey_answer.student_id nullable')
             _log.warning('设置问卷答卷 student_id 可空失败（下次启动重试）', exc_info=True)
+
+        # ── v29：学生申诉回复字段 ──
+        _add_cols('appeal', {
+            'reply': 'TEXT',
+            'replied_by': 'VARCHAR(80)',
+            'replied_at': 'TIMESTAMP',
+        })
 
         db.session.commit()
         # 全量迁移完成：仅全部可选迁移也成功时写版本标记（下次启动跳过）；

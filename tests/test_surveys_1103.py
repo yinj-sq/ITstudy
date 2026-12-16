@@ -16,9 +16,10 @@ import pytest
 
 from app import create_app
 from app.extensions import db
-from app.models import (Class, ClassroomSession, Resource, Student,
-                        Survey, SurveyAnswer, SurveyQuestion, SurveyReceipt,
-                        Teacher, TeachingSession, resource_share)
+from app.models import (Class, ClassroomSession, Notification, Resource,
+                        Student, Survey, SurveyAnswer, SurveyQuestion,
+                        SurveyReceipt, Teacher, TeachingSession,
+                        resource_share)
 
 CSRF = 'survey-module-csrf'
 
@@ -124,6 +125,11 @@ def _cleanup(app, ids):
                 Teacher.query.filter_by(id=ids[key]).delete(
                     synchronize_session=False)
         if ids.get('stu'):
+            Notification.query.filter(
+                Notification.user_type == 'student',
+                Notification.user_id.in_(
+                    [x for x in (ids['stu'], ids.get('stu2')) if x])
+            ).delete(synchronize_session=False)
             Student.query.filter(Student.id.in_(
                 [ids['stu'], ids.get('stu2')])).delete(
                     synchronize_session=False)

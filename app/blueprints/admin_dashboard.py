@@ -4,13 +4,15 @@ import os
 import shutil
 from datetime import datetime, timedelta
 
-from flask import Blueprint, current_app, render_template, request
+from flask import (Blueprint, current_app, flash, redirect, render_template,
+                   request, session, url_for)
 
 from app.decorators import admin_login_required
+from app.extensions import db
 from app.models import (AIConfig, AccountSession, Class, ClassSchedule,
-                        ClassroomSession, Resource, Student, Subject, Teacher,
-                        TeachingSession)
-from app.utils import is_default_admin_account
+                        ClassroomSession, Log, Resource, Student, Subject,
+                        Teacher, TeachingSession)
+from app.utils import is_default_admin_account, parse_int
 
 admin_dashboard_bp = Blueprint('admin_dashboard', __name__, url_prefix='')
 
@@ -319,3 +321,76 @@ def admin_plugins():
     return render_template(
         'admin_plugins.html', rows=rows, intro_dir=intro_dir,
         intro_dir_exists=os.path.isdir(intro_dir))
+
+
+_AUDIENCE_LABELS = {
+    'students': '全体学生',
+    'teachers': '全体教师',
+    'all': '全体师生',
+    'class': '指定班级学生',
+}
+
+
+@admin_dashboard_bp.route('/admin/announcements', methods=['GET', 'POST'])
+@admin_login_required
+def admin_announcements():
+    """系统公告：向全体学生/教师或指定班级发送站内通知。"""
+    from app.services.notifications import notify_many
+    if request.method == 'POST':
+        title = (request.form.get('title') or '').strip()
+        body = (request.form.get('body') or '').strip()
+        audience = (request.form.get('audience') or 'students').strip()
+        if not title:
+            flash('公告标题不能为空', 'danger')
+            return redirect(url_for('admin_dashboard.admin_announcements'))
+        if len(title) > 100:
+            flash('公告标题不超过 100 字', 'danger')
+            return redirect(url_for('admin_dashboard.admin_announcements'))
+        if len(body) > 1000:
+            flash('公告正文不超过 1000 字', 'danger')
+            return redirect(url_for('admin_dashboard.admin_announcements'))
+        if audience not in _AUDIENCE_LABELS:
+            flash('公告对象无效', 'danger')
+            return redirect(url_for('admin_dashboard.admin_announcements'))
+        targets = []
+        audience_text = _AUDIENCE_LABELS[audience]
+        if audience == 'class':
+            cid = parse_int(request.form.get('class_id'))
+            cls = db.session.get(Class, cid) if cid else None
+            if cls is None:
+                flash('请选择要通知的班级', 'danger')
+                return redirect(url_for('admin_dashboard.admin_announcements'))
+            ids = [row[0] for row in db.session.query(Student.id).filter(
+                Student.class_id == cls.id).all()]
+            targets.append(('student', ids))
+            audience_text = f'{cls.name} 学生'
+        elif audience == 'students':
+            targets.append(('student', [row[0] for row in db.session.query(
+                Student.id).all()]))
+        elif audience == 'teachers':
+            targets.append(('teacher', [row[0] for row in db.session.query(
+                Teacher.id).filter(Teacher.is_active.is_(True)).all()]))
+        else:  # all
+            targets.append(('student', [row[0] for row in db.session.query(
+                Student.id).all()]))
+            targets.append(('teacher', [row[0] for row in db.session.query(
+                Teacher.id).filter(Teacher.is_active.is_(True)).all()]))
+        total = 0
+        for user_type, ids in targets:
+            if ids:
+                total += notify_many(
+                    user_type, ids, 'system', title, body, '',
+                    limit=len(ids))
+        db.session.add(Log(
+            user_id=session.get('admin_account_id') or 0, user_type='admin',
+            action='发布系统公告',
+            detail=f'{title}（{audience_text}，共 {total} 人）',
+            time=datetime.now()))
+        db.session.commit()
+        flash(f'系统公告已发布，共通知 {total} 人', 'success')
+        return redirect(url_for('admin_dashboard.admin_announcements'))
+    classes = Class.query.order_by(Class.name).all()
+    history = Log.query.filter_by(action='发布系统公告').order_by(
+        Log.time.desc()).limit(20).all()
+    return render_template('admin_announcements.html', classes=classes,
+                           history=history)

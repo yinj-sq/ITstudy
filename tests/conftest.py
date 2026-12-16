@@ -31,6 +31,7 @@ if ROOT not in sys.path:
 TEST_DB_NAME = 'itstudy_test'
 PROD_DB_NAMES = ('itstudy',)   # 出现即拒绝运行：测试绝不写生产库
 _SESSION_LOG_MAX_ID = 0        # 会话开始时 log 表最大 id（结束时只删新增行）
+_SESSION_NOTIFICATION_MAX_ID = 0   # 会话开始时 notification 表最大 id
 
 # ── 必须早于任何 app 导入：覆盖 config 取值链的两条环境变量 ──
 os.environ['DB_NAME'] = TEST_DB_NAME
@@ -158,11 +159,58 @@ def _purge_session_logs(min_id):
         pass
 
 
+def _notification_max_id():
+    """当前测试库 notification 表最大 id；表不存在/连接失败返回 0。"""
+    import psycopg2
+    try:
+        conn = psycopg2.connect(
+            host=Config.DB_HOST, port=Config.DB_PORT, user=Config.DB_USER,
+            password=Config.DB_PASS, dbname=TEST_DB_NAME,
+        )
+        try:
+            cur = conn.cursor()
+            try:
+                cur.execute('SELECT COALESCE(MAX(id), 0) FROM notification')
+                return cur.fetchone()[0]
+            except Exception:
+                conn.rollback()
+                return 0
+            finally:
+                cur.close()
+        finally:
+            conn.close()
+    except Exception:
+        return 0
+
+
+def _purge_session_notifications(min_id):
+    """删除本次会话新增的站内通知；只碰隔离库。"""
+    if not min_id:
+        return
+    import psycopg2
+    from psycopg2.extensions import ISOLATION_LEVEL_AUTOCOMMIT
+    try:
+        conn = psycopg2.connect(
+            host=Config.DB_HOST, port=Config.DB_PORT, user=Config.DB_USER,
+            password=Config.DB_PASS, dbname=TEST_DB_NAME,
+        )
+        try:
+            conn.set_isolation_level(ISOLATION_LEVEL_AUTOCOMMIT)
+            cur = conn.cursor()
+            cur.execute('DELETE FROM notification WHERE id > %s', (min_id,))
+            cur.close()
+        finally:
+            conn.close()
+    except Exception:
+        pass
+
+
 def pytest_sessionstart(session):
     """会话开始：确保空库存在，并把实际库名写进终端（事后可追查跑在哪个库上）。"""
     _ensure_test_db()
-    global _SESSION_LOG_MAX_ID
+    global _SESSION_LOG_MAX_ID, _SESSION_NOTIFICATION_MAX_ID
     _SESSION_LOG_MAX_ID = _log_max_id()
+    _SESSION_NOTIFICATION_MAX_ID = _notification_max_id()
     tr = session.config.pluginmanager.get_plugin('terminalreporter')
     if tr is not None:
         tr.write_line(
@@ -176,3 +224,4 @@ def pytest_sessionfinish(session, exitstatus):
     """会话结束：删除本次 pytest 写入的审计日志（主表夹具已各自清理）。"""
     if os.environ.get('ITSTUDY_PRESERVE_TEST_LOGS') != '1':
         _purge_session_logs(_SESSION_LOG_MAX_ID)
+        _purge_session_notifications(_SESSION_NOTIFICATION_MAX_ID)

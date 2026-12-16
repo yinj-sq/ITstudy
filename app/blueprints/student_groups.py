@@ -5,14 +5,17 @@
 """
 from flask import (Blueprint, request, render_template, redirect,
                    url_for, session, flash, current_app, jsonify)
+from datetime import datetime
 import json
 import os
 import re
 import uuid
 from sqlalchemy import func
 from app.extensions import db
-from app.models import Student, StudyGroup, GroupFile, GroupJoinRequest, Appeal
-from app.decorators import login_required, admin_login_required
+from app.models import (Student, StudyGroup, GroupFile, GroupJoinRequest,
+                        Appeal, Log)
+from app.decorators import (login_required, admin_login_required,
+                            teacher_login_required)
 from app.services.download_pool import send_large_download
 from app.utils import (validate_image_magic_head,
                         read_file_from_disk, delete_file_from_disk, parse_int)
@@ -163,11 +166,15 @@ def my_groups():
             group_id=my_group.id, status='pending', request_type='join'
         ).order_by(GroupJoinRequest.request_time.desc()).all()
 
+    my_appeals = Appeal.query.filter_by(student_id=student_id).order_by(
+        Appeal.create_time.desc()).limit(10).all()
+
     return render_template('student_groups.html',
                            student=student, my_group=my_group,
                            all_groups=all_groups, my_requests=my_requests,
                            member_counts=member_counts,
-                           incoming_requests=incoming_requests)
+                           incoming_requests=incoming_requests,
+                           my_appeals=my_appeals)
 
 
 @student_groups_bp.route('/groups/join', methods=['POST'])
@@ -809,6 +816,49 @@ def dismiss_appeal(appeal_id):
     appeal = db.get_or_404(Appeal, appeal_id)
     appeal.is_read = True
     db.session.commit()
+    return redirect(url_for('classroom.admin_classroom'))
+
+
+@student_groups_bp.route('/admin/appeal/reply/<int:appeal_id>', methods=['POST'])
+@teacher_login_required
+def reply_appeal(appeal_id):
+    """管理员/任课教师回复学生申诉，并发送站内通知。"""
+    appeal = db.get_or_404(Appeal, appeal_id)
+    student = db.session.get(Student, appeal.student_id)
+    is_admin = bool(session.get('is_admin'))
+    if not is_admin:
+        from app.services.resource_access import teacher_class_ids
+        allowed = teacher_class_ids(session.get('teacher_id'))
+        if not student or not student.class_id or student.class_id not in allowed:
+            flash('只能回复本班学生的申诉', 'danger')
+            return redirect(url_for('classroom.admin_classroom'))
+    reply = (request.form.get('reply') or '').strip()
+    if not reply:
+        flash('请输入回复内容', 'danger')
+        return redirect(url_for('classroom.admin_classroom'))
+    if len(reply) > 500:
+        flash('回复内容不超过500字', 'danger')
+        return redirect(url_for('classroom.admin_classroom'))
+    now = datetime.now()
+    reply_label = (session.get('admin_name') if is_admin
+                   else session.get('teacher_name')) or ('管理员' if is_admin else '教师')
+    appeal.reply = reply
+    appeal.replied_by = str(reply_label)[:80]
+    appeal.replied_at = now
+    appeal.is_read = True
+    from app.services.notifications import add_notification
+    add_notification(
+        'student', appeal.student_id, 'appeal', '你的申诉已收到回复',
+        f'申诉内容：{(appeal.message or "")[:80]}\n回复：{reply}', '/groups')
+    db.session.add(Log(
+        user_id=(session.get('admin_account_id') if is_admin
+                 else session.get('teacher_id')) or 0,
+        user_type='admin' if is_admin else 'teacher',
+        action='回复学生申诉',
+        detail=f'申诉 #{appeal.id} 学生ID={appeal.student_id}：{reply[:300]}',
+        time=now))
+    db.session.commit()
+    flash('已回复申诉并通知学生', 'success')
     return redirect(url_for('classroom.admin_classroom'))
 
 

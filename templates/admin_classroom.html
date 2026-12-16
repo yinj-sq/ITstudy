@@ -139,7 +139,8 @@
                 <div class="card-body" id="appealsList" style="max-height:300px;overflow-y:auto;">
                     {% if appeals %}
                     {% for a in appeals %}
-                    <div class="d-flex justify-content-between align-items-center py-2" style="border-bottom:1px solid #662222;color:#ffcccc;">
+                    <div class="py-2" style="border-bottom:1px solid #662222;color:#ffcccc;">
+                        <div class="d-flex justify-content-between align-items-center">
                         <span><strong style="color:#ff6666;">{{ a.student.name if a.student else '未知' }}</strong>: {{ a.message }}</span>
                         <span><small class="text-white-50">{{ a.create_time.strftime('%H:%M:%S') if a.create_time else '' }}</small>
                         {% if session.get('is_admin') %}
@@ -148,6 +149,12 @@
                         </form>
                         {% endif %}
                         </span>
+                        </div>
+                        <form method="post" action="{{ url_for('student_groups.reply_appeal', appeal_id=a.id) }}" class="d-flex gap-2 mt-1">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                            <input type="text" name="reply" class="form-control form-control-sm" maxlength="500" placeholder="输入回复内容并通知学生…" required>
+                            <button type="submit" class="btn btn-sm btn-outline-info py-0 text-nowrap">回复学生</button>
+                        </form>
                     </div>
                     {% endfor %}
                     {% endif %}
@@ -211,6 +218,7 @@
             <li><a class="dropdown-item" href="/admin/teacher_account"><i class="fas fa-chalkboard-teacher me-2"></i>教师账号</a></li>
             <li><a class="dropdown-item" href="/admin/accounts"><i class="fas fa-user-shield me-2"></i>管理员账号</a></li>
             <li><a class="dropdown-item" href="/admin/system"><i class="fas fa-toggle-on me-2"></i>系统开关</a></li>
+            <li><a class="dropdown-item" href="/admin/announcements"><i class="fas fa-bullhorn me-2"></i>系统公告</a></li>
             <li><a class="dropdown-item" href="/admin/health"><i class="fas fa-heart-pulse me-2"></i>系统健康</a></li>
             <li><a class="dropdown-item" href="/admin/plugins"><i class="fas fa-puzzle-piece me-2"></i>插件管理</a></li>
         </ul>
@@ -438,14 +446,19 @@ function fetchStatus() {
             appealCount.textContent = appeals.length;
             var appealHtml = '';
             appeals.forEach(function(a) {
-                appealHtml += '<div class="d-flex justify-content-between align-items-center py-2" style="border-bottom:1px solid #662222;color:#ffcccc;">';
+                appealHtml += '<div class="py-2" style="border-bottom:1px solid #662222;color:#ffcccc;">';
+                appealHtml += '<div class="d-flex justify-content-between align-items-center">';
                 appealHtml += '<span><strong style=\"color:#ff6666;\">' + escapeHtml(a.student_name) + '</strong>: ' + escapeHtml(a.message) + '</span>';
                 appealHtml += '<span><small class=\"text-white-50\">' + escapeHtml(a.time) + '</small>';
                 if (IS_ADMIN) {
                     appealHtml += '<form method=\"post\" action=\"/admin/appeal/dismiss/' + encodeURIComponent(a.id) + '\" class=\"d-inline ms-2\">';
                     appealHtml += '<button class=\"btn btn-sm btn-outline-warning py-0\">已处理</button></form>';
                 }
-                appealHtml += '</span>';
+                appealHtml += '</span></div>';
+                appealHtml += '<form method=\"post\" action=\"/admin/appeal/reply/' + encodeURIComponent(a.id) + '\" class=\"d-flex gap-2 mt-1\">';
+                appealHtml += '<input type=\"hidden\" name=\"csrf_token\" value=\"{{ csrf_token }}\">';
+                appealHtml += '<input type=\"text\" name=\"reply\" class=\"form-control form-control-sm\" maxlength=\"500\" placeholder=\"输入回复内容并通知学生…\" required>';
+                appealHtml += '<button type=\"submit\" class=\"btn btn-sm btn-outline-info py-0 text-nowrap\">回复学生</button></form>';
                 appealHtml += '</div>';
             });
             appealsList.innerHTML = appealHtml;
