@@ -5,7 +5,7 @@
   <div class="card shadow-sm">
     <div class="card-body">
       <h2 class="mb-1"><i class="fas fa-star text-warning me-2"></i>{{ work.activity.title }}</h2>
-      <div class="text-muted mb-3">{{ work.student.name if work.student else '学生已删除' }}</div>
+      <div class="text-muted mb-3">{{ display_name }}</div>
       {% if work.evaluation %}
       <div class="mb-3">
         <span class="badge bg-warning text-dark">{{ work.evaluation.grade or '优秀' }}</span>

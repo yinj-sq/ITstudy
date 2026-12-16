@@ -214,9 +214,12 @@ def delete_resource(res_id):
         quiz_analysis_cache.invalidate_analysis(res_id)
         TeachingSession.query.filter_by(resource_id=res_id).delete(synchronize_session=False)
         # 问卷/答卷 FK 无级联：先删答卷再删问卷，否则删除资源 500
-        from app.models import Survey, SurveyAnswer
+        from app.models import Survey, SurveyAnswer, SurveyReceipt
         survey_ids = [s.id for s in Survey.query.filter_by(resource_id=res_id).all()]
         if survey_ids:
+            SurveyReceipt.query.filter(
+                SurveyReceipt.survey_id.in_(survey_ids)).delete(
+                synchronize_session=False)
             SurveyAnswer.query.filter(
                 SurveyAnswer.survey_id.in_(survey_ids)).delete(
                 synchronize_session=False)

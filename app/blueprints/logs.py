@@ -2,6 +2,7 @@ from flask import (Blueprint, request, render_template, redirect, url_for,
                    flash, jsonify, session)
 from flask import current_app
 from datetime import datetime, timedelta
+import json
 import os
 import re
 from app.extensions import db
@@ -26,6 +27,40 @@ def _is_python_log_line(line):
     return 'Python填空题' in line or 'python_fill' in line or 'python_file' in line
 
 
+def _audit_archive_dir():
+    """审计日志归档目录（项目根 backups/logs，与 tools/archive_logs.py 一致）。"""
+    return os.path.join(os.path.dirname(current_app.root_path),
+                        'backups', 'logs')
+
+
+def _write_archive_jsonl(records, prefix):
+    """把待清理记录原子写入归档 JSONL 文件后返回 (path, count)。
+
+    先写同目录临时文件并 fsync，再 os.replace；归档失败抛异常，调用方据此
+    拒绝清理，避免审计记录未经留档即被删除。
+    """
+    archive_dir = _audit_archive_dir()
+    os.makedirs(archive_dir, exist_ok=True)
+    stamp = datetime.now().strftime('%Y%m%d_%H%M%S_%f')
+    filename = f'{prefix}_archive_{stamp}.jsonl'
+    path = os.path.join(archive_dir, filename)
+    tmp_path = path + '.tmp'
+    try:
+        with open(tmp_path, 'w', encoding='utf-8') as f:
+            for item in records:
+                f.write(json.dumps(item, ensure_ascii=False) + '\n')
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp_path, path)
+    except Exception:
+        try:
+            os.unlink(tmp_path)
+        except OSError:
+            pass
+        raise
+    return path, len(records)
+
+
 @logs_bp.route('/admin/logs')
 @admin_login_required
 def admin_logs():
@@ -42,20 +77,41 @@ def admin_logs():
 @logs_bp.route('/admin/logs/clear', methods=['POST'])
 @admin_login_required
 def clear_logs():
-    """清除所有操作日志"""
+    """归档并清理操作日志：必须先写入审计归档文件，归档失败不删除任何记录。"""
+    rows = Log.query.order_by(Log.id).all()
+    if not rows:
+        flash('当前没有需要归档清理的操作日志', 'info')
+        return redirect(url_for('logs.admin_logs'))
     try:
-        db.session.query(Log).delete()
-        db.session.commit()
+        records = [{
+            'id': row.id,
+            'user_id': row.user_id,
+            'user_type': row.user_type,
+            'action': row.action,
+            'detail': row.detail,
+            'time': row.time.strftime('%Y-%m-%d %H:%M:%S') if row.time else None,
+        } for row in rows]
+        max_id = rows[-1].id
+        archive_path, count = _write_archive_jsonl(records, 'audit')
+    except Exception as e:
+        current_app.logger.error(f'操作日志归档失败，已取消清理: {str(e)}')
+        flash('操作日志归档失败，未清理任何日志，请检查 backups/logs 写入权限', 'danger')
+        return redirect(url_for('logs.admin_logs'))
+    try:
+        Log.query.filter(Log.id <= max_id).delete(synchronize_session=False)
+        archive_name = os.path.basename(archive_path)
         new_log = Log(
-            user_id=0,
+            user_id=session.get('admin_account_id') or 0,
             user_type='admin',
             action='清除日志',
-            detail='管理员清除了所有操作日志',
+            detail=(f'管理员归档并清理了所有操作日志（共 {count} 条，归档文件 '
+                    f'backups/logs/{archive_name}，请按审计要求留存不少于 6 个月）'),
             time=datetime.now()
         )
         db.session.add(new_log)
         db.session.commit()
-        flash('操作日志已清除', 'success')
+        flash(f'已归档 {count} 条操作日志并清理（归档文件：backups/logs/{archive_name}）',
+              'success')
     except Exception as e:
         db.session.rollback()
         flash('清除日志失败', 'danger')
@@ -277,7 +333,8 @@ def clear_python_logs():
     """
     try:
         log_dir = _log_dir()
-        removed = 0
+        updates = {}
+        removed_records = []
         if os.path.exists(log_dir):
             for log_file in os.listdir(log_dir):
                 if not log_file.endswith('.log'):
@@ -286,16 +343,36 @@ def clear_python_logs():
                 try:
                     with open(file_path, 'r', encoding='utf-8', errors='replace') as f:
                         lines = f.readlines()
-                    kept = [ln for ln in lines if not _is_python_log_line(ln)]
-                    if len(kept) == len(lines):
+                    removed = [ln for ln in lines if _is_python_log_line(ln)]
+                    if not removed:
                         continue
-                    removed += len(lines) - len(kept)
-                    with open(file_path, 'w', encoding='utf-8') as f:
-                        f.writelines(kept)
+                    kept = [ln for ln in lines if not _is_python_log_line(ln)]
+                    updates[file_path] = kept
+                    for ln in removed:
+                        removed_records.append({
+                            'file': log_file,
+                            'line': ln.rstrip('\r\n'),
+                        })
                 except Exception as file_error:
                     current_app.logger.error(f"清理日志文件失败: {file_path}, 错误: {str(file_error)}")
-        current_app.logger.info("管理员清理了 Python 题相关日志（%d 行）", removed)
-        flash('Python填空题日志已清除', 'success')
+        removed_total = len(removed_records)
+        if not removed_total:
+            current_app.logger.info("管理员清理了 Python 题相关日志（0 行）")
+            flash('没有需要清理的 Python 填空题日志', 'info')
+            return redirect(url_for('logs.admin_python_logs'))
+        archive_path, _ = _write_archive_jsonl(removed_records, 'python_log')
+        for file_path, kept in updates.items():
+            try:
+                with open(file_path, 'w', encoding='utf-8') as f:
+                    f.writelines(kept)
+            except Exception as file_error:
+                current_app.logger.error(
+                    f"清理日志文件失败: {file_path}, 错误: {str(file_error)}")
+        current_app.logger.info(
+            "管理员清理了 Python 题相关日志（%d 行，归档 %s）",
+            removed_total, os.path.basename(archive_path))
+        flash(f'Python填空题日志已归档并清除（{removed_total} 行，归档文件：'
+              f'backups/logs/{os.path.basename(archive_path)}）', 'success')
     except Exception as e:
         flash('清除日志失败', 'danger')
         current_app.logger.error(f"清除Python日志失败: {str(e)}")
@@ -418,12 +495,15 @@ def admin_account_trail():
     ip_warning = bool(
         request.headers.get('X-Forwarded-For')
         and not current_app.config.get('TRUST_PROXY_HEADERS'))
+    from app.models import Class
+    classes = Class.query.order_by(Class.name).all()
     return render_template(
         'admin_account_trail.html', rows=rows, pagination=pagination,
         account_type=account_type, q=q, ip=ip, status=status,
         date_from=date_from, date_to=date_to,
         active_count=active_count, today_sessions=today_sessions,
         active_accounts=active_accounts, ip_warning=ip_warning,
+        classes=classes,
         type_labels=_ACCOUNT_TYPE_LABELS)
 
 
@@ -537,4 +617,87 @@ def admin_account_trail_delete_batch():
         time=datetime.now()))
     db.session.commit()
     flash(f'已删除 {deleted} 条账号轨迹', 'success')
+    return redirect(_trail_next_url())
+
+
+def _purge_trails_for_student_ids(student_ids):
+    """删除指定学生账号的全部登录会话与页面轨迹，返回删除的会话数。"""
+    from app.models import AccountSession, AccountPageView
+    if not student_ids:
+        return 0
+    session_ids = [sid for (sid,) in db.session.query(AccountSession.id).filter(
+        AccountSession.account_type == 'student',
+        AccountSession.account_id.in_(student_ids)).all()]
+    AccountPageView.query.filter(
+        AccountPageView.account_type == 'student',
+        AccountPageView.account_id.in_(student_ids)).delete(synchronize_session=False)
+    if session_ids:
+        AccountPageView.query.filter(
+            AccountPageView.session_id.in_(session_ids)).delete(synchronize_session=False)
+    return AccountSession.query.filter(
+        AccountSession.account_type == 'student',
+        AccountSession.account_id.in_(student_ids)).delete(synchronize_session=False)
+
+
+@logs_bp.route('/admin/account-trail/purge-orphans', methods=['POST'])
+@admin_login_required
+def admin_account_trail_purge_orphans():
+    """清理已删除学生的残留登录会话与页面轨迹。"""
+    from app.models import AccountSession, AccountPageView, Student
+    student_subq = db.session.query(Student.id)
+    orphan_cond = or_(AccountSession.account_id.is_(None),
+                      ~AccountSession.account_id.in_(student_subq))
+    session_ids = [sid for (sid,) in db.session.query(AccountSession.id).filter(
+        AccountSession.account_type == 'student', orphan_cond).all()]
+    pages_deleted = 0
+    if session_ids:
+        pages_deleted += AccountPageView.query.filter(
+            AccountPageView.session_id.in_(session_ids)).delete(
+                synchronize_session=False)
+    orphan_page_cond = or_(AccountPageView.account_id.is_(None),
+                           ~AccountPageView.account_id.in_(student_subq))
+    pages_deleted += AccountPageView.query.filter(
+        AccountPageView.account_type == 'student',
+        orphan_page_cond).delete(synchronize_session=False)
+    sessions_deleted = AccountSession.query.filter(
+        AccountSession.account_type == 'student', orphan_cond).delete(
+            synchronize_session=False)
+    db.session.add(Log(
+        user_id=session.get('admin_account_id') or 0, user_type='admin',
+        action='清理已删除学生轨迹',
+        detail=(f'清理已删除学生的无主登录会话 {sessions_deleted} 条、'
+                f'页面轨迹 {pages_deleted} 条'),
+        time=datetime.now()))
+    db.session.commit()
+    flash(f'已清理已删除学生的登录轨迹（会话 {sessions_deleted} 条、'
+          f'页面轨迹 {pages_deleted} 条）', 'success')
+    return redirect(_trail_next_url())
+
+
+@logs_bp.route('/admin/account-trail/purge-class', methods=['POST'])
+@admin_login_required
+def admin_account_trail_purge_class():
+    """按班级批量清理学生登录会话与页面轨迹（毕业/转班后隐私清理）。"""
+    from app.models import Class, Student
+    from app.utils import parse_int
+    cid = parse_int(request.form.get('class_id'))
+    if not cid:
+        flash('请选择要清理轨迹的班级', 'warning')
+        return redirect(_trail_next_url())
+    cls = db.session.get(Class, cid)
+    if cls is None:
+        flash('班级不存在', 'warning')
+        return redirect(_trail_next_url())
+    student_ids = [sid for (sid,) in db.session.query(Student.id).filter(
+        Student.class_id == cid).all()]
+    deleted = _purge_trails_for_student_ids(student_ids)
+    db.session.add(Log(
+        user_id=session.get('admin_account_id') or 0, user_type='admin',
+        action='按班级清理学生轨迹',
+        detail=(f'班级 {cls.name}：清理 {len(student_ids)} 名学生的 '
+                f'{deleted} 条登录会话及页面轨迹'),
+        time=datetime.now()))
+    db.session.commit()
+    flash(f'已清理班级「{cls.name}」学生的登录会话与页面轨迹（{deleted} 条）',
+          'success')
     return redirect(_trail_next_url())

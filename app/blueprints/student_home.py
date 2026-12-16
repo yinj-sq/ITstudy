@@ -15,7 +15,7 @@ from app.models import (Class, ClassSchedule, ClassroomSession, Exam,
                         Homework, HomeworkSubmission, LearningActivity,
                         Resource, ResourceQuizResult, Result, Student,
                         StudentWork, Subject, Survey, SurveyAnswer,
-                        TeachingSession, homework_classes)
+                        SurveyReceipt, TeachingSession, homework_classes)
 from app.services.resource_access import (student_can_access_resource,
                                           student_classroom_scoped_resources)
 from app.utils import get_schedules_cached
@@ -176,11 +176,17 @@ def student_home():
         Survey.status == 'published').order_by(
             Survey.sort_order, Survey.created_at.desc()).all()
         if scoped_ids else [])
+    survey_ids = [s.id for s in surveys] or [0]
     done_survey_ids = {
         row[0] for row in db.session.query(SurveyAnswer.survey_id).filter(
             SurveyAnswer.student_id == student.id,
-            SurveyAnswer.survey_id.in_(
-                [s.id for s in surveys] or [0])).all()
+            SurveyAnswer.survey_id.in_(survey_ids)).all()
+    }
+    # 匿名问卷答卷不存 student_id，已完成状态以参与回执为准
+    done_survey_ids |= {
+        row[0] for row in db.session.query(SurveyReceipt.survey_id).filter(
+            SurveyReceipt.student_id == student.id,
+            SurveyReceipt.survey_id.in_(survey_ids)).all()
     }
     pending_surveys = [
         s for s in surveys

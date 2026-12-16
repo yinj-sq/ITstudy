@@ -13,7 +13,8 @@ from app.extensions import db, cache
 from app.models import (Class, Student, StudyGroup, Log, GroupFile, GroupJoinRequest,
                          Result, Appeal, HomeworkSubmission, PythonAnswer,
                          ResourceQuizResult, AIChatMessage, StudentAIConfig,
-                         SurveyAnswer, Teacher,
+                         SurveyAnswer, SurveyReceipt, AccountSession,
+                         AccountPageView, Teacher,
                          StudentWork, WorkEvaluation, StudentDriveFile, ExamAttempt,
                          AttendanceRecord, StudentDriveQuota, ClassroomSetting,
                          TeachingSession)
@@ -429,6 +430,21 @@ def _cleanup_student_records_batch(student_ids):
             quiz_analysis_cache.invalidate_analysis(rid)
     # 问卷答卷（survey_answer.student_id FK 无级联，答过问卷的学生删除必 500）
     SurveyAnswer.query.filter(SurveyAnswer.student_id.in_(student_ids)).delete(synchronize_session=False)
+    # 匿名问卷参与回执（学生删除后回执同步清理；匿名答卷本身无个人关联，保留统计）
+    SurveyReceipt.query.filter(SurveyReceipt.student_id.in_(student_ids)).delete(synchronize_session=False)
+    # 账号登录会话与页面轨迹（此前遗漏：删除学生后轨迹残留可关联个人信息）
+    session_ids = [sid for (sid,) in db.session.query(AccountSession.id).filter(
+        AccountSession.account_type == 'student',
+        AccountSession.account_id.in_(student_ids)).all()]
+    AccountPageView.query.filter(
+        AccountPageView.account_type == 'student',
+        AccountPageView.account_id.in_(student_ids)).delete(synchronize_session=False)
+    if session_ids:
+        AccountPageView.query.filter(
+            AccountPageView.session_id.in_(session_ids)).delete(synchronize_session=False)
+    AccountSession.query.filter(
+        AccountSession.account_type == 'student',
+        AccountSession.account_id.in_(student_ids)).delete(synchronize_session=False)
     AIChatMessage.query.filter(AIChatMessage.student_id.in_(student_ids)).delete(synchronize_session=False)
     # 学生 AI 配置（此前遗漏：学生配置过 AI 后删除必 500）
     StudentAIConfig.query.filter(StudentAIConfig.student_id.in_(student_ids)).delete(synchronize_session=False)

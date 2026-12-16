@@ -22,6 +22,33 @@
   </div>
   {% endif %}
 
+  <div class="card shadow-sm mb-3">
+    <div class="card-body py-3 d-flex flex-wrap gap-3 align-items-end">
+      <form method="post" action="{{ url_for('logs.admin_account_trail_purge_class') }}"
+            class="d-flex flex-wrap gap-2 align-items-end"
+            onsubmit="return confirm('确定清理该班级全体学生的登录会话与页面轨迹？不会删除成绩、作业等业务数据。');">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <div>
+          <label class="form-label small mb-1" for="trailPurgeClass">按班级批量清理（毕业/转班后）</label>
+          <select id="trailPurgeClass" name="class_id" class="form-select form-select-sm" required>
+            <option value="">选择班级…</option>
+            {% for c in classes %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+          </select>
+        </div>
+        <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill">
+          <i class="fas fa-users-slash me-1"></i>清理该班学生轨迹
+        </button>
+      </form>
+      <form method="post" action="{{ url_for('logs.admin_account_trail_purge_orphans') }}"
+            onsubmit="return confirm('确定清理已删除学生残留的登录会话与页面轨迹？');">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="btn btn-sm btn-outline-warning rounded-pill">
+          <i class="fas fa-broom me-1"></i>清理已删除学生轨迹
+        </button>
+      </form>
+    </div>
+  </div>
+
   <div class="row g-2 mb-3">
     <div class="col-6 col-md-4">
       <div class="p-3 rounded-3 h-100" style="background:#eef2ff;border:1px solid #dbe4ff;">

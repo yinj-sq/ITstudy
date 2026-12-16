@@ -1064,7 +1064,7 @@ class SurveyQuestion(db.Model):
 
 
 class SurveyAnswer(db.Model):
-    """问卷答卷（每学生每问卷一份）"""
+    """问卷答卷（每学生每问卷一份；匿名问卷 student_id 为空，不保存个人关联）"""
     __tablename__ = 'survey_answer'
     __table_args__ = (
         db.UniqueConstraint('survey_id', 'student_id',
@@ -1075,13 +1075,30 @@ class SurveyAnswer(db.Model):
     survey_id = db.Column(db.Integer, db.ForeignKey('survey.id'),
                           nullable=False, index=True)
     student_id = db.Column(db.Integer, db.ForeignKey('student.id'),
-                           nullable=False, index=True)
+                           nullable=True, index=True)
     # JSON: {"<question_id>": 值}；选择题存选项文本，矩阵存 {"<row>": 选项/分值}
     answers = db.Column(db.Text)
     submitted_at = db.Column(db.DateTime, default=datetime.now, index=True)
 
     survey = db.relationship('Survey', foreign_keys=[survey_id])
     student = db.relationship('Student', foreign_keys=[student_id])
+
+
+class SurveyReceipt(db.Model):
+    """匿名问卷参与回执：只记录谁提交过以防重复，与答卷内容无任何关联字段。"""
+    __tablename__ = 'survey_receipt'
+    __table_args__ = (
+        db.UniqueConstraint('survey_id', 'student_id',
+                            name='uq_survey_receipt_survey_student'),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    survey_id = db.Column(db.Integer,
+                          db.ForeignKey('survey.id', ondelete='CASCADE'),
+                          nullable=False, index=True)
+    student_id = db.Column(db.Integer, db.ForeignKey('student.id'),
+                           nullable=False, index=True)
+    submitted_at = db.Column(db.DateTime, default=datetime.now, index=True)
 
 
 class TeachingSession(db.Model):
@@ -1754,7 +1771,7 @@ def migrate_ai_credentials():
 # 新增表结构变更时：1) 把下方常量递升一版（如 'v5'→'v6'，新迁移逻辑
 # 追加在函数末尾标记写入前，全部语句保持幂等）；2) 存量库自动重跑全量
 # 检测补新列。
-_DB_MIGRATION_VERSION = 'v27'
+_DB_MIGRATION_VERSION = 'v28'
 
 
 def _purge_copper_lab_resources():
@@ -2605,6 +2622,15 @@ def migrate_db():
         _add_cols('exam_attempt', {
             'monitor': 'TEXT',
         })
+
+        # ── v28：问卷真匿名（匿名答卷 student_id 可空 + 参与回执表）──
+        try:
+            with db.session.begin_nested():
+                db.session.execute(text(
+                    'ALTER TABLE survey_answer ALTER COLUMN student_id DROP NOT NULL'))
+        except Exception:
+            _optional_failures.append('survey_answer.student_id nullable')
+            _log.warning('设置问卷答卷 student_id 可空失败（下次启动重试）', exc_info=True)
 
         db.session.commit()
         # 全量迁移完成：仅全部可选迁移也成功时写版本标记（下次启动跳过）；

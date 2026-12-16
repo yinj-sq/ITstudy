@@ -17,8 +17,8 @@ import pytest
 from app import create_app
 from app.extensions import db
 from app.models import (Class, ClassroomSession, Resource, Student,
-                        Survey, SurveyAnswer, SurveyQuestion, Teacher,
-                        TeachingSession, resource_share)
+                        Survey, SurveyAnswer, SurveyQuestion, SurveyReceipt,
+                        Teacher, TeachingSession, resource_share)
 
 CSRF = 'survey-module-csrf'
 
@@ -104,6 +104,9 @@ def _cleanup(app, ids):
             sids = [row[0] for row in db.session.query(Survey.id).filter(
                 Survey.resource_id == ids['res']).all()]
             if sids:
+                SurveyReceipt.query.filter(
+                    SurveyReceipt.survey_id.in_(sids)).delete(
+                        synchronize_session=False)
                 SurveyAnswer.query.filter(
                     SurveyAnswer.survey_id.in_(sids)).delete(
                         synchronize_session=False)
@@ -236,7 +239,10 @@ def test_survey_lifecycle_teacher_and_admin(app):
         assert resp.status_code in (302, 303)
         with app.app_context():
             ans = SurveyAnswer.query.filter_by(
-                survey_id=ids['survey'], student_id=ids['stu']).one()
+                survey_id=ids['survey']).one()
+            assert ans.student_id is None  # 真匿名：答卷不保存学生关联
+            assert SurveyReceipt.query.filter_by(
+                survey_id=ids['survey'], student_id=ids['stu']).first() is not None
             data = json.loads(ans.answers)
             assert data[str(q[0])] == '喜欢'
             assert data[str(q[1])] == ['电脑', '平板']
@@ -281,14 +287,15 @@ def test_survey_lifecycle_teacher_and_admin(app):
         assert admin.get(f'/admin/surveys/{ids["survey"]}/results'
                          ).status_code == 200
 
-        # 关闭 → 未答学生 403，已答学生可回看
+        # 关闭 → 未答学生 403，已答学生仍可打开（匿名问卷不展示本人答卷详情）
         _post(owner, f'/teacher/surveys/{ids["survey"]}/toggle')
         other_stu = _client(app, student_id=ids['stu2'], student_name='问卷学生2')
         assert other_stu.get(f'/study/survey/{ids["survey"]}'
                              ).status_code == 403
         assert stu.get(f'/study/survey/{ids["survey"]}').status_code == 200
-        assert '我的答卷' in stu.get(
+        closed_html = stu.get(
             f'/study/survey/{ids["survey"]}').get_data(as_text=True)
+        assert '匿名问卷' in closed_html and '不可查看' in closed_html
 
         # 编辑改名 → 显式课堂树同步 + 删除 → 树条目移除
         with app.app_context():

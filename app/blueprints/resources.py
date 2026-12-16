@@ -18,7 +18,8 @@ from itsdangerous import BadSignature, URLSafeTimedSerializer
 from app.extensions import db, cache
 from app.models import (Resource, Log, Exam, Subject, ResourceQuizResult, LearningActivity,
                          StudentWork, WorkEvaluation, TeachingSession, ExcellenceThreshold,
-                         Teacher, Student, Survey, SurveyAnswer, SurveyQuestion, SystemConfig,
+                         Teacher, Student, Survey, SurveyAnswer, SurveyQuestion,
+                         SurveyReceipt, SystemConfig,
                          teacher_subject, resource_share, resource_audience)
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy import or_
@@ -1284,6 +1285,9 @@ def _delete_surveys_for_resources(resource_ids):
         Survey.resource_id.in_(resource_ids)).all()]
     if not survey_ids:
         return
+    SurveyReceipt.query.filter(
+        SurveyReceipt.survey_id.in_(survey_ids)).delete(
+        synchronize_session=False)
     SurveyAnswer.query.filter(SurveyAnswer.survey_id.in_(survey_ids)).delete(
         synchronize_session=False)
     SurveyQuestion.query.filter(
@@ -1799,6 +1803,10 @@ def study():
         answered_survey_ids = {row[0] for row in db.session.query(
             SurveyAnswer.survey_id).filter(
             SurveyAnswer.student_id == student_id).all()}
+        # 匿名问卷答卷不存 student_id，已填状态以参与回执为准
+        answered_survey_ids |= {row[0] for row in db.session.query(
+            SurveyReceipt.survey_id).filter(
+            SurveyReceipt.student_id == student_id).all()}
 
     from app.services.intro_plugins import visible_intro_nav_plugins
     return render_template('study.html',

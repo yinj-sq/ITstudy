@@ -9,7 +9,7 @@
       <div class="card shadow-sm h-100">
         <div class="card-body">
           <h5 class="mb-1">{{ w.activity.title if w.activity else '学习活动' }}</h5>
-          <div class="text-muted small mb-2">{{ w.student.name if w.student else '学生已删除' }}</div>
+          <div class="text-muted small mb-2">{{ w.display_name }}</div>
           {% if w.evaluation %}
           <div class="mb-3">
             <span class="badge bg-warning text-dark">{{ w.evaluation.grade or '优秀' }}</span>

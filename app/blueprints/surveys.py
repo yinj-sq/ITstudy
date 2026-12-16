@@ -16,7 +16,7 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 
 from app.extensions import db
-from app.models import Resource, Survey, SurveyQuestion, SurveyAnswer
+from app.models import Resource, Survey, SurveyQuestion, SurveyAnswer, SurveyReceipt
 from app.decorators import teacher_login_required, authenticated_required
 from app.blueprints.activities import (_teacher_can_manage_resource,
                                        _teacher_resource_visible)
@@ -308,6 +308,7 @@ def survey_edit(sid):
             flash(err, 'danger')
             return redirect(request.url)
         old_title = survey.title
+        was_anonymous = bool(survey.is_anonymous)
         survey.title = title
         survey.description = request.form.get('description', '').strip()
         survey.is_anonymous = request.form.get('is_anonymous') == '1'
@@ -315,6 +316,17 @@ def survey_edit(sid):
             and request.form.get('status') or 'draft'
         survey.start_time = _parse_survey_time(request.form.get('start_time'))
         survey.end_time = _parse_survey_time(request.form.get('end_time'))
+        if survey.is_anonymous and not was_anonymous:
+            # 切换为匿名：历史答卷中的学生 id 立即脱钩，只保留参与回执以防重复
+            for ans in SurveyAnswer.query.filter_by(survey_id=survey.id).all():
+                if not ans.student_id:
+                    continue
+                if not SurveyReceipt.query.filter_by(
+                        survey_id=survey.id, student_id=ans.student_id).first():
+                    db.session.add(SurveyReceipt(
+                        survey_id=survey.id, student_id=ans.student_id,
+                        submitted_at=ans.submitted_at))
+                ans.student_id = None
         SurveyQuestion.query.filter_by(survey_id=survey.id).delete(
             synchronize_session=False)
         for order, q in enumerate(questions):
@@ -355,6 +367,8 @@ def survey_delete(sid):
         return redirect(_back_url())
     res_id = survey.resource_id
     _sync_survey_lesson_tree(survey.resource, survey.id, remove=True)
+    SurveyReceipt.query.filter_by(survey_id=sid).delete(
+        synchronize_session=False)
     SurveyAnswer.query.filter_by(survey_id=sid).delete(
         synchronize_session=False)
     SurveyQuestion.query.filter_by(survey_id=sid).delete(
@@ -473,18 +487,30 @@ def student_survey(sid):
     if not _resource_visible_to_current_user(survey.resource):
         return '无权访问', 403
     student_id = session.get('student_id')
-    answer = SurveyAnswer.query.filter_by(survey_id=sid,
-                                          student_id=student_id).first() \
-        if student_id else None
+    receipt = None
+    submitted_at = None
+    if survey.is_anonymous:
+        # 真匿名：答卷表不存 student_id，个人只通过参与回执判断是否已提交
+        answer = None
+        if student_id:
+            receipt = SurveyReceipt.query.filter_by(
+                survey_id=sid, student_id=student_id).first()
+            submitted_at = receipt.submitted_at if receipt else None
+    else:
+        answer = SurveyAnswer.query.filter_by(survey_id=sid,
+                                              student_id=student_id).first() \
+            if student_id else None
+        submitted_at = answer.submitted_at if answer else None
+    already_submitted = bool(answer or submitted_at)
     is_teacher_view = bool(session.get('is_admin') or session.get('is_teacher'))
     if survey.status == 'draft' and not is_teacher_view:
         return '问卷尚未发布', 403
-    if survey.status == 'closed' and not answer and not is_teacher_view:
+    if survey.status == 'closed' and not already_submitted and not is_teacher_view:
         return '问卷已关闭', 403
     if request.method == 'POST':
         if not student_id:
             return redirect(url_for('auth.login'))
-        if answer:
+        if already_submitted:
             flash('你已经提交过这份问卷', 'warning')
             return redirect(url_for('surveys.student_survey', sid=sid))
         ok, msg = _survey_accepting(survey)
@@ -532,9 +558,17 @@ def student_survey(sid):
             values[str(q.id)] = vals
         # 唯一约束兜底（并发双击提交）
         try:
-            db.session.add(SurveyAnswer(survey_id=sid, student_id=student_id,
-                                        answers=json.dumps(values,
-                                                           ensure_ascii=False)))
+            if survey.is_anonymous:
+                db.session.add(SurveyReceipt(survey_id=sid,
+                                             student_id=student_id))
+                db.session.flush()
+                db.session.add(SurveyAnswer(
+                    survey_id=sid, student_id=None,
+                    answers=json.dumps(values, ensure_ascii=False)))
+            else:
+                db.session.add(SurveyAnswer(
+                    survey_id=sid, student_id=student_id,
+                    answers=json.dumps(values, ensure_ascii=False)))
             db.session.commit()
         except IntegrityError:
             db.session.rollback()
@@ -572,6 +606,7 @@ def student_survey(sid):
     accepting_ok, accepting_msg = _survey_accepting(survey)
     return render_template('student_survey.html', survey=survey,
                            questions=questions, answer=answer,
+                           submitted_at=submitted_at,
                            saved=saved,
                            accepting_ok=accepting_ok,
                            accepting_msg=accepting_msg,

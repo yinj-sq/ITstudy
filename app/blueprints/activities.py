@@ -34,6 +34,16 @@ def _teacher_name():
     return session.get('teacher_name') or '教师'
 
 
+def _mask_student_name(name):
+    """公开/展示页学生姓名脱敏：保留首字，其余以 * 代替（张三 → 张*）。"""
+    name = (name or '').strip()
+    if not name:
+        return '学生'
+    if len(name) == 1:
+        return name + '*'
+    return name[0] + '*' * (len(name) - 1)
+
+
 def _parse_activity_time(value):
     """解析表单 datetime-local 输入（'' 或非法 → None 表示不限制）"""
     if not value:
@@ -855,23 +865,48 @@ def excellent_works():
     from app.utils import paginate_query
     # joinedload：模板循环访问 work.student.name / work.activity.title /
     # work.evaluation（评价是 uselist=False 反查，不预加载则每行各查一次）
+    query = StudentWork.query.options(
+        joinedload(StudentWork.student),
+        joinedload(StudentWork.activity),
+        joinedload(StudentWork.evaluation)
+    ).filter_by(is_excellent=True)
+    # 数据范围：管理员全部；教师仅当前任教班级；学生仅本班作品
+    if not session.get('is_admin'):
+        if session.get('is_teacher'):
+            class_ids = teacher_class_ids(session.get('teacher_id'))
+            if class_ids:
+                query = query.join(
+                    Student, Student.id == StudentWork.student_id).filter(
+                    Student.class_id.in_(class_ids))
+            else:
+                query = query.filter(db.false())
+        else:
+            student = db.session.get(Student, session.get('student_id')) \
+                if session.get('student_id') else None
+            if student and student.class_id:
+                query = query.join(
+                    Student, Student.id == StudentWork.student_id).filter(
+                    Student.class_id == student.class_id)
+            else:
+                query = query.filter(db.false())
     pagination = paginate_query(
-        StudentWork.query.options(
-            joinedload(StudentWork.student),
-            joinedload(StudentWork.activity),
-            joinedload(StudentWork.evaluation)
-        ).filter_by(is_excellent=True).order_by(
-            StudentWork.submitted_at.desc()),
+        query.order_by(StudentWork.submitted_at.desc()),
         default_per_page=20, max_per_page=100
     )
-    return render_template('excellent_works.html', works=pagination.items,
+    works = pagination.items
+    for work in works:
+        work.display_name = _mask_student_name(
+            work.student.name if work.student else '')
+    return render_template('excellent_works.html', works=works,
                            pagination=pagination)
 
 
 @activities_bp.route('/works/public/<token>')
 def public_work(token):
     work = StudentWork.query.filter_by(public_token=token, is_excellent=True).first_or_404()
-    return render_template('public_work.html', work=work)
+    display_name = _mask_student_name(work.student.name if work.student else '')
+    return render_template('public_work.html', work=work,
+                           display_name=display_name)
 
 
 @activities_bp.route('/works/public/<token>/file')

@@ -24,10 +24,11 @@
   </div>
   {% endif %}
 
-  {% if answer %}
+  {% if answer or submitted_at %}
   <div class="alert alert-success"><i class="fas fa-check-circle me-1"></i>
-    你已于 {{ answer.submitted_at.strftime('%Y-%m-%d %H:%M') }} 提交这份问卷。{% if survey.is_anonymous %}本问卷为匿名问卷，老师看不到你的姓名。{% endif %}
+    {% if submitted_at %}你已于 {{ submitted_at.strftime('%Y-%m-%d %H:%M') }} 提交这份问卷。{% endif %}{% if survey.is_anonymous %}本问卷为匿名问卷，答卷不与你的账号关联，提交后不可查看或修改本人答卷。{% endif %}
   </div>
+  {% if answer %}
   <div class="card shadow-sm">
     <div class="card-header"><strong><i class="fas fa-receipt me-1"></i>我的答卷</strong></div>
     <div class="card-body">
@@ -39,6 +40,7 @@
       {% endfor %}
     </div>
   </div>
+  {% endif %}
   {% else %}
   {% if not accepting_ok %}
   <div class="alert alert-warning"><i class="fas fa-clock me-1"></i>{{ accepting_msg }}</div>
