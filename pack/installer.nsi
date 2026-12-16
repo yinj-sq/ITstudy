@@ -724,7 +724,12 @@ it_bank_online_deps:
     ; ── 防火墙放行 5000 端口（仅专用/域网络）：安装器默认不建规则，
     ;    本机浏览器能开但局域网其他电脑访问被拦（小白装机最常见问题） ──
     DetailPrint "正在配置 Windows 防火墙（放行 TCP 5000，专用/域网络）..."
-    ExecWait 'netsh advfirewall firewall delete rule name="ITstudy HTTP 5000" >NUL 2>&1' $0
+    ; ExecWait 直连 CreateProcess，不经过 cmd；`>NUL 2>&1` 会被当作 netsh 参数
+    ; 导致删除静默失败（升级重复累积规则、卸载后规则残留）。用 nsExec 捕获输出，
+    ; 删除失败不阻断安装/卸载。
+    nsExec::ExecToStack 'netsh advfirewall firewall delete rule name="ITstudy HTTP 5000"'
+    Pop $0
+    Pop $1
     ExecWait 'netsh advfirewall firewall add rule name="ITstudy HTTP 5000" dir=in action=allow protocol=TCP localport=5000 profile=private,domain' $0
     
     ; ── 创建快捷方式 ──
@@ -767,7 +772,12 @@ Section Uninstall
     ExecWait '"$SYSDIR\cmd.exe" /c ""$INSTDIR\venv\Scripts\python.exe" "$INSTDIR\itstudy_service.py" remove"' $0
 
     ; ── 删除防火墙规则 ──
-    ExecWait 'netsh advfirewall firewall delete rule name="ITstudy HTTP 5000" >NUL 2>&1' $0
+    ; ExecWait 直连 CreateProcess，不经过 cmd；`>NUL 2>&1` 会被当作 netsh 参数
+    ; 导致删除静默失败（升级重复累积规则、卸载后规则残留）。用 nsExec 捕获输出，
+    ; 删除失败不阻断安装/卸载。
+    nsExec::ExecToStack 'netsh advfirewall firewall delete rule name="ITstudy HTTP 5000"'
+    Pop $0
+    Pop $1
 
     ; ── 删除文件 ──
     ; 数据保留选项：instance（密钥/配置）、data（缓存）、static（真实上传数据

@@ -28,8 +28,16 @@ def test_firewall_rule_added_on_install_and_removed_on_uninstall():
     add_rule = ('netsh advfirewall firewall add rule name="ITstudy HTTP 5000" '
                 'dir=in action=allow protocol=TCP localport=5000 profile=private,domain')
     assert add_rule in src
+    # 删除规则必须经 nsExec 执行：ExecWait 不经过 shell，带 >NUL 重定向会使
+    # netsh 删规则静默失败（升级累积重复规则、卸载残留）。
+    delete_cmd = (
+        "nsExec::ExecToStack 'netsh advfirewall firewall delete rule "
+        "name=\"ITstudy HTTP 5000\"'")
+    assert delete_cmd in src
+    assert src.count(delete_cmd) == 2
+    assert "ExecWait 'netsh advfirewall firewall delete rule" not in src
     uninst = src[src.index('Section Uninstall'):]
-    assert 'netsh advfirewall firewall delete rule name="ITstudy HTTP 5000"' in uninst
+    assert delete_cmd in uninst
     assert 'Introduction\\ 插件目录' in src
 
 
