@@ -31,10 +31,29 @@
     .student-chip.offline { background: #3a1a1a; border: 1px solid #6e2a2a; color: #ff6666; }
     .student-chip.seat-conflict { border: 2px dashed #ffaa00 !important; background: #3a2a00 !important; animation: pulse-border 1.5s infinite; }
     @keyframes pulse-border { 0%,100% { border-color: #ffaa00; } 50% { border-color: #ff4444; } }
-    .admin-bar { position: fixed; bottom: 10px; right: 10px; z-index: 9999; opacity: 0.3; }
+    /* 底部管理栏加深色底，避免浅色页面/护眼主题下 outline 按钮看不清 */
+    .admin-bar { position: fixed; bottom: 10px; right: 10px; z-index: 9999;
+                 opacity: 0.9; background: rgba(10, 10, 46, .88);
+                 padding: 6px 8px; border-radius: 12px; }
     .admin-bar:hover { opacity: 1; }
     /* 下拉菜单不继承悬浮栏的半透明（保持可读） */
     .admin-bar .dropdown-menu { opacity: 1; }
+    /* 护眼主题下课堂大屏仍保持深色大屏配色（否则浅底浅字不可读） */
+    html[data-itstudy-theme="eye"] body { background: #0a0a2e !important; color: #e0e0e0 !important; }
+    html[data-itstudy-theme="eye"] .admin-bar { background: rgba(10, 10, 46, .94); }
+    .big-screen .form-select,
+    .big-screen .form-control { background-color: #1b2340; color: #e0e0e0; border-color: #3a4a7a; }
+    .big-screen .form-select option { background-color: #1b2340; color: #e0e0e0; }
+    .big-screen .text-muted { color: #aab4c8 !important; }
+    /* 设置弹窗深色表单：护眼主题下输入内容/说明文字保持足够对比度 */
+    #settingsModal .modal-content { background-color: #1f2630 !important; color: #f8f9fa !important; }
+    #settingsModal .form-control,
+    #settingsModal .form-select { background-color: #111827 !important; color: #f8f9fa !important;
+                                  border-color: #4b5563 !important; }
+    #settingsModal .form-select option { background-color: #111827; color: #f8f9fa; }
+    #settingsModal .text-muted { color: #b7c0cc !important; }
+    #settingsModal .modal-header,
+    #settingsModal .modal-footer { border-color: #3a4452 !important; }
 </style>
 {% endblock %}
 {% block content %}

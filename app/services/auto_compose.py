@@ -94,7 +94,10 @@ def _question_candidates(source, teacher_id=None):
 def available_sources(teacher_id=None):
     """返回当前角色可用的自动组卷来源选项 [(key, label)]。"""
     if teacher_id:
-        options = [('personal', '我的个人题库')]
+        # 管理员在「题库管理」中创建、未归属教师的公共题目（owner_teacher_id 为空）
+        # 对教师自动组卷同样开放，避免教师端来源里找不到管理员公共题库
+        options = [('personal', '我的个人题库'),
+                   ('admin_bank', '管理员公共题库')]
         try:
             from app.services import gaokao_import
             from app.services.resource_access import teacher_subject_ids
@@ -112,6 +115,22 @@ def available_sources(teacher_id=None):
     return [('gaokao', '内置高考数学题库'),
             ('it_bank', '内置信息科技题库'),
             ('admin_bank', '管理员公共题库')]
+
+
+def source_counts(teacher_id=None):
+    """各来源可用题目数量（用于界面明确展示管理员公共题库规模）。"""
+    from app.models import Question
+    counts = {}
+    try:
+        counts['admin_bank'] = Question.query.filter(
+            Question.owner_teacher_id.is_(None),
+            Question.is_builtin.is_(False)).count()
+        if teacher_id:
+            counts['personal'] = Question.query.filter_by(
+                owner_teacher_id=teacher_id).count()
+    except Exception:
+        pass
+    return counts
 
 
 def load_candidates(source, teacher_id=None):

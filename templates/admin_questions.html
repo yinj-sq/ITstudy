@@ -119,7 +119,7 @@
         <!-- 筛选部分 -->
         <div class="filter-section mb-4">
             <form method="get" class="row g-3">
-                <div class="col-md-4">
+                <div class="col-md-3">
                     <label class="form-label">关联试卷</label>
                     <select name="exam_id" class="form-select" aria-label="关联试卷">
                         <option value="">全部试卷</option>
@@ -130,7 +130,18 @@
                         {% endfor %}
                     </select>
                 </div>
-                <div class="col-md-4">
+                <div class="col-md-3">
+                    <label class="form-label">题目来源</label>
+                    <select name="source" class="form-select" aria-label="题目来源">
+                        <option value="">全部来源</option>
+                        <option value="admin_bank" {% if selected_source == 'admin_bank' %}selected{% endif %}>管理员公共题库（教师组卷可用）</option>
+                        <option value="personal" {% if selected_source == 'personal' %}selected{% endif %}>教师个人题库</option>
+                        <option value="builtin" {% if selected_source == 'builtin' %}selected{% endif %}>内置题库</option>
+                        <option value="it_bank" {% if selected_source == 'it_bank' %}selected{% endif %}>信息科技内置题库</option>
+                        <option value="gaokao" {% if selected_source == 'gaokao' %}selected{% endif %}>高考数学已组卷副本</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
                     <label class="form-label">题型</label>
                     <select name="question_type" class="form-select" aria-label="题型">
                         <option value="">全部题型</option>
@@ -142,7 +153,7 @@
                         <option value="link" {% if selected_type == 'link' %}selected{% endif %}>外链试卷</option>
                     </select>
       </div>
-                <div class="col-md-4 d-flex align-items-end">
+                <div class="col-md-3 d-flex align-items-end">
                     <button type="submit" class="btn btn-primary w-100">筛选</button>
       </div>
     </form>
@@ -158,6 +169,24 @@
         {% elif selected_source == 'gaokao' %}
         <div class="alert alert-info py-2 d-flex justify-content-between align-items-center flex-wrap gap-2">
           <span><i class="fas fa-graduation-cap me-1"></i>当前仅显示高考数学已组卷副本；题库本体请到「高考数学题库 → 浏览题库」编辑。</span>
+          <a class="btn btn-sm btn-outline-primary rounded-pill"
+             href="{{ url_for('questions.admin_questions') }}">清除筛选</a>
+        </div>
+        {% elif selected_source == 'admin_bank' %}
+        <div class="alert alert-success py-2 d-flex justify-content-between align-items-center flex-wrap gap-2">
+          <span><i class="fas fa-share-nodes me-1"></i>当前仅显示<strong>管理员公共题库</strong>：管理员在「题库管理」中创建、未归属任何教师且非内置的公共题目；教师自动组卷与手动组卷均可选用。</span>
+          <a class="btn btn-sm btn-outline-primary rounded-pill"
+             href="{{ url_for('questions.admin_questions') }}">清除筛选</a>
+        </div>
+        {% elif selected_source == 'personal' %}
+        <div class="alert alert-info py-2 d-flex justify-content-between align-items-center flex-wrap gap-2">
+          <span><i class="fas fa-user-pen me-1"></i>当前仅显示<strong>教师个人题库</strong>题目（归属某位教师，仅本人及管理员可见）。</span>
+          <a class="btn btn-sm btn-outline-primary rounded-pill"
+             href="{{ url_for('questions.admin_questions') }}">清除筛选</a>
+        </div>
+        {% elif selected_source == 'builtin' %}
+        <div class="alert alert-info py-2 d-flex justify-content-between align-items-center flex-wrap gap-2">
+          <span><i class="fas fa-box-archive me-1"></i>当前仅显示<strong>内置题库</strong>题目（不属于管理员公共题库）。</span>
           <a class="btn btn-sm btn-outline-primary rounded-pill"
              href="{{ url_for('questions.admin_questions') }}">清除筛选</a>
         </div>
@@ -268,7 +297,11 @@
                             <span class="badge bg-dark">{{ q.question_type }}</span>
                             {% endif %}
                             {% if q.is_builtin %}
-                            <span class="badge bg-light text-dark border ms-1" title="内置题库题目">内置</span>
+                            <span class="badge bg-light text-dark border ms-1" title="内置题库题目，不属于管理员公共题库">内置</span>
+                            {% elif q.owner_teacher_id %}
+                            <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle ms-1" title="归属教师个人题库">教师个人</span>
+                            {% else %}
+                            <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle ms-1" title="管理员公共题库：教师自动/手动组卷均可选用">管理员公共题库</span>
                             {% endif %}
                         </td>
                         <td>{{ q.exam.name }}</td>

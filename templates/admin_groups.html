@@ -43,18 +43,18 @@
                     </h5>
                     <div class="btn-group btn-group-sm">
                         <button class="btn btn-sm btn-outline-light"
-                                onclick='editGroup({{ g.id }}, {{ g.name|tojson }}, {{ g.leader_id or "null" }}, {{ (g.slogan or "")|tojson }}, {{ g.max_space_mb or 50 }}, {{ "true" if g.upload_enabled else "false" }}, {{ "true" if g.drive_enabled else "false" }})'
+                                onclick="editGroup(this)" data-group-id="{{ g.id }}" data-name="{{ g.name }}" data-leader-id="{{ g.leader_id or '' }}" data-slogan="{{ g.slogan or '' }}" data-max-space="{{ g.max_space_mb or 50 }}" data-upload-enabled="{{ 'true' if g.upload_enabled else 'false' }}" data-drive-enabled="{{ 'true' if g.drive_enabled else 'false' }}"
                                 data-bs-toggle="modal" data-bs-target="#editGroupModal"
                                 title="编辑小组设置">
                             <i class="fas fa-edit"></i>
                         </button>
                         <button class="btn btn-sm btn-outline-light" aria-label="管理小组成员"
-                                onclick="manageMembers({{ g.id }})"
+                                onclick="manageMembers(this)" data-group-id="{{ g.id }}"
                                 data-bs-toggle="modal" data-bs-target="#membersModal">
                             <i class="fas fa-user-cog"></i>
                         </button>
                         <button class="btn btn-sm btn-outline-light" aria-label="删除小组"
-                                onclick='deleteGroup({{ g.id }}, {{ g.name|tojson }})'>
+                                onclick="deleteGroup(this)" data-group-id="{{ g.id }}" data-name="{{ g.name }}">
                             <i class="fas fa-trash"></i>
                         </button>
                     </div>
@@ -89,7 +89,7 @@
                 </div>
                 <div class="card-footer">
                     <button class="btn btn-outline-primary btn-sm w-100 mb-1"
-                            onclick="viewGroupDetail({{ g.id }})"
+                            onclick="viewGroupDetail(this)" data-group-id="{{ g.id }}"
                             data-bs-toggle="modal" data-bs-target="#detailModal">
                         <i class="fas fa-info-circle me-1"></i>查看详情
                     </button>
@@ -273,13 +273,16 @@ function escapeHtml(s) {
     d.textContent = s == null ? '' : String(s);
     return d.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
-function editGroup(id, name, leaderId, slogan, maxSpace, uploadEnabled, driveEnabled) {
+function editGroup(btn) {
+    var d = (btn && btn.dataset) ? btn.dataset : {};
+    var id = d.groupId;
+    var leaderId = d.leaderId || null;
     document.getElementById('editGroupForm').action = '/admin/groups/' + id + '/drive-settings';
-    document.getElementById('editGroupName').value = name;
-    document.getElementById('editSlogan').value = slogan || '';
-    document.getElementById('editMaxSpace').value = maxSpace || 50;
-    document.getElementById('editDriveEnabled').checked = driveEnabled !== false;
-    document.getElementById('editUploadEnabled').checked = uploadEnabled !== false;
+    document.getElementById('editGroupName').value = d.name || '';
+    document.getElementById('editSlogan').value = d.slogan || '';
+    document.getElementById('editMaxSpace').value = d.maxSpace || 50;
+    document.getElementById('editDriveEnabled').checked = d.driveEnabled !== 'false';
+    document.getElementById('editUploadEnabled').checked = d.uploadEnabled !== 'false';
     var classId = {{ class_id|tojson }};
     if (classId) loadLeaderOptions(classId, leaderId);
 }
@@ -299,7 +302,8 @@ function loadLeaderOptions(classId, selectedId) {
             });
         });
 }
-function manageMembers(groupId) {
+function manageMembers(btn) {
+    var groupId = (btn && btn.dataset) ? btn.dataset.groupId : btn;
     document.getElementById('membersForm').action = '/admin/groups/' + encodeURIComponent(groupId) + '/members';
     var classId = {{ class_id|tojson }};
     Promise.all([
@@ -330,7 +334,8 @@ function manageMembers(groupId) {
         document.getElementById('membersList').innerHTML = html;
     });
 }
-function viewGroupDetail(groupId) {
+function viewGroupDetail(btn) {
+    var groupId = (btn && btn.dataset) ? btn.dataset.groupId : btn;
     fetch('/api/groups/' + encodeURIComponent(groupId) + '/detail')
         .then(function(r) { return r.json(); })
         .then(function(d) {
@@ -358,7 +363,9 @@ function submitMembers() {
     document.getElementById('membersHiddenInput').value = ids.join(',');
     return true;
 }
-function deleteGroup(id, name) {
+function deleteGroup(btn) {
+    var d = (btn && btn.dataset) ? btn.dataset : {};
+    var id = d.groupId, name = d.name || '';
     if (!confirm('确定要删除 "' + name + '组" 吗？组员将变为未分组状态。')) return;
     var form = document.createElement('form');
     form.method = 'POST';

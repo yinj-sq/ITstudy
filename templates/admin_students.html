@@ -102,7 +102,7 @@
                     {% if students %}
                         {% for s in students %}
                         <tr id="row-{{ s.id }}" class="{% if not s.is_activated %}table-secondary{% endif %}">
-                            <td><input type="checkbox" class="student-check" value="{{ s.id }}" onchange="updateBatchBtns()"></td>
+                            <td><input type="checkbox" class="student-check" value="{{ s.id }}"></td>
                             <td>{{ s.student_number or '-' }}</td>
                             <td><strong>{{ s.name }}</strong></td>
                             <td>
@@ -132,17 +132,26 @@
                             <td>
                                 <div class="btn-group btn-group-sm">
                                     <button class="btn btn-outline-primary btn-sm" aria-label="编辑学生"
-                                            onclick='editStudent({{ s.id }}, {{ s.name|tojson }}, {{ (s.student_number or "")|tojson }}, {{ s.class_id or "null" }}, {{ (s.grade or "")|tojson }}, {{ "true" if s.is_activated else "false" }}, {{ s.group_id or "null" }}, {{ (s.student_class or "")|tojson }})'
+                                            onclick="editStudent(this)"
+                                            data-student-id="{{ s.id }}" data-name="{{ s.name }}"
+                                            data-number="{{ s.student_number or '' }}"
+                                            data-class-id="{{ s.class_id or '' }}"
+                                            data-grade="{{ s.grade or '' }}"
+                                            data-activated="{{ 'true' if s.is_activated else 'false' }}"
+                                            data-group-id="{{ s.group_id or '' }}"
+                                            data-student-class="{{ s.student_class or '' }}"
                                             data-bs-toggle="modal" data-bs-target="#editStudentModal">
                                         <i class="fas fa-edit"></i>
                                     </button>
                                     <button class="btn btn-outline-warning btn-sm" aria-label="重置密码"
-                                            onclick='resetPwd({{ s.id }}, {{ s.name|tojson }})'
+                                            onclick="resetPwd(this)"
+                                            data-student-id="{{ s.id }}" data-name="{{ s.name }}"
                                             data-bs-toggle="modal" data-bs-target="#resetPwdModal">
                                         <i class="fas fa-key"></i>
                                     </button>
                                     <button class="btn btn-outline-danger btn-sm" aria-label="删除学生"
-                                            onclick='deleteStudent({{ s.id }}, {{ s.name|tojson }})'>
+                                            onclick="deleteStudent(this)"
+                                            data-student-id="{{ s.id }}" data-name="{{ s.name }}">
                                         <i class="fas fa-trash"></i>
                                     </button>
                                 </div>
@@ -506,7 +515,16 @@ function searchStudents() {
     window.location = url.toString();
 }
 
-function editStudent(id, name, number, classId, grade, activated, groupId, studentClass) {
+function editStudent(btn) {
+    var d = (btn && btn.dataset) ? btn.dataset : {};
+    var id = d.studentId;
+    var name = d.name || '';
+    var number = d.number || '';
+    var classId = d.classId || '';
+    var grade = d.grade || '';
+    var activated = d.activated === 'true';
+    var groupId = d.groupId || '';
+    var studentClass = d.studentClass || '';
     document.getElementById('editStudentForm').action = '/admin/students/' + id + '/edit';
     document.getElementById('editName').value = name;
     document.getElementById('editNumber').value = number;
@@ -530,11 +548,17 @@ function filterGroupsForClass(classId) {
         sel.value = '';
     }
 }
-function resetPwd(id, name) {
+function resetPwd(btn) {
+    var d = (btn && btn.dataset) ? btn.dataset : {};
+    var id = d.studentId;
+    var name = d.name || '';
     document.getElementById('resetPwdForm').action = '/admin/students/' + id + '/reset-password';
     document.getElementById('resetPwdName').textContent = name;
 }
-function deleteStudent(id, name) {
+function deleteStudent(btn) {
+    var d = (btn && btn.dataset) ? btn.dataset : {};
+    var id = d.studentId;
+    var name = d.name || '';
     if (!confirm('确定要删除学生 "' + name + '" 吗？此操作不可恢复。')) return;
     var form = document.createElement('form');
     form.method = 'POST';
@@ -542,6 +566,11 @@ function deleteStudent(id, name) {
     document.body.appendChild(form);
     form.submit();
 }
+document.addEventListener('change', function (e) {
+    if (e.target && e.target.classList && e.target.classList.contains('student-check')) {
+        updateBatchBtns();
+    }
+});
 function toggleAll(cb) {
     var checks = document.querySelectorAll('.student-check');
     checks.forEach(function(c) { c.checked = cb.checked; });

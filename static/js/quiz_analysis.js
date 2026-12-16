@@ -143,17 +143,20 @@
       var previousQuestion = questionSelect.value;
       questions = data.questions || [];
       fileSelect.textContent = '';
-      (data.pages || []).forEach(function (page) {
+      var pages = data.pages || [];
+      if (!pages.length) fileSelect.add(new Option('暂无可分析数据', ''));
+      pages.forEach(function (page) {
         var option = new Option((page.source_file || '旧版未标记来源页') + '（' + page.student_count + ' 人）', page.source_file);
         fileSelect.add(option);
       });
-      fileSelect.value = data.source_file || '';
+      fileSelect.value = pages.length ? (data.source_file || '') : '';
       summary.textContent = data.student_count + ' 位学生 · ' + questions.length + ' 道题/题目版本' +
         (data.legacy_records ? ' · ' + data.legacy_records + ' 条旧记录未包含完整逐题信息' : '');
       if (!questions.length) summary.textContent += '。暂无逐题数据，请使用新版采集器完成一次答题。';
       summary.classList.remove('text-danger');
       table.textContent = '';
       questionSelect.textContent = '';
+      if (!questions.length) questionSelect.add(new Option('暂无逐题数据', ''));
       questions.forEach(function (question, index) {
         var label = questionLabel(question, index);
         questionSelect.add(new Option(label, question.key));

@@ -41,17 +41,32 @@ def generate_ai_analysis(question):
         {'role': 'system', 'content': '你是学科教研助手，擅长编写准确、易懂的题目解析。'},
         {'role': 'user', 'content': _analysis_prompt(question)},
     ]
+    # 与 AI 助手使用同一套请求参数（max_tokens/temperature/DeepSeek 安全审核），
+    # 避免部分模型（o 系列 / Gemini 3 / DeepSeek 官方）因参数差异返回 400
     try:
-        max_tokens = min(int(cfg.get('max_tokens') or 1024), 1024)
+        max_tokens = min(int(cfg.get('max_tokens') or 2048), 4096)
     except (TypeError, ValueError):
-        max_tokens = 1024
+        max_tokens = 2048
+    try:
+        temperature = float(cfg.get('temperature'))
+    except (TypeError, ValueError):
+        temperature = 0.3
+    temperature = max(0.0, min(2.0, temperature))
+    deepseek_options = None
+    try:
+        from app.blueprints.ai import _deepseek_tool_config
+        deepseek_options = _deepseek_tool_config(
+            cfg, cfg.get('model') or '',
+            {'deepseek': {'web_search': False, 'read_url': False}})
+    except Exception:
+        deepseek_options = None
     try:
         result = _ai_call(
             cfg.get('provider') or 'openai', cfg.get('api_key') or '',
             cfg.get('api_url') or '', cfg.get('model') or '', messages,
-            max_tokens, 0.3, timeout=60,
+            max_tokens, temperature, timeout=60,
             needs_dns_pinning=bool(cfg.get('needs_dns_pinning')),
-            deepseek_options=None)
+            deepseek_options=deepseek_options)
     except Exception as exc:  # noqa: BLE001 — 上游异常转可读错误
         return False, f'AI 调用异常：{exc}'
     if not result or not result[0]:

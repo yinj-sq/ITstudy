@@ -68,7 +68,7 @@ const ExamTake = {
             <!-- 题目内容 -->
             <div class="text-gray-800 mb-6" v-html="safeQuestionContent(currentQuestion.content)"></div>
             <div v-if="currentQuestion.image_url" class="mb-4">
-              <img :src="currentQuestion.image_url" alt="题目图片" class="img-fluid rounded" style="max-height:300px;">
+              <img :src="currentQuestion.image_url" alt="题目图片" class="img-fluid rounded max-h-[300px]">
             </div>
 
             <!-- 综合题背景（SSR 考试页向学生渲染，SPA 同口径展示） -->
@@ -88,7 +88,7 @@ const ExamTake = {
                 <span class="font-medium text-gray-600 mr-2">{{ optionLetter(idx) }}.</span>
                 <span>{{ opt }}</span>
                 <img v-if="optionImage(currentQuestion, idx, opt)" :src="optionImage(currentQuestion, idx, opt)"
-                  alt="选项图片" class="img-fluid mt-1 rounded" style="max-height:150px;">
+                  alt="选项图片" class="img-fluid mt-1 rounded max-h-[150px]">
               </div>
             </div>
 
@@ -138,7 +138,7 @@ const ExamTake = {
                 <span class="text-xs text-blue-500 font-medium">{{ idx + 1 }}. {{ typeLabel(sub.question_type) }} ({{ sub.score }}分)</span>
                 <div class="text-gray-700 mt-1" v-html="safeQuestionContent(sub.content)"></div>
                 <div v-if="sub.image_url" class="mt-1">
-                  <img :src="sub.image_url" alt="子题图片" class="img-fluid rounded" style="max-height:250px;">
+                  <img :src="sub.image_url" alt="子题图片" class="img-fluid rounded max-h-[250px]">
                 </div>
                 <div v-if="['single','multiple'].includes(sub.question_type)" class="mt-2 space-y-1">
                   <div v-for="(opt, oidx) in parseSubOptions(sub)" :key="oidx"
@@ -150,7 +150,7 @@ const ExamTake = {
                     @keydown.space.prevent="setSubAnswer(sub, optionLetter(oidx))">
                     {{ optionLetter(oidx) }}. {{ opt }}
                     <img v-if="optionImage(sub, oidx, opt)" :src="optionImage(sub, oidx, opt)"
-                      alt="选项图片" class="img-fluid mt-1 rounded" style="max-height:120px;">
+                      alt="选项图片" class="img-fluid mt-1 rounded max-h-[120px]">
                   </div>
                 </div>
                 <input v-else-if="sub.question_type === 'fill'" v-model="subAnswers[sub.id]" type="text"

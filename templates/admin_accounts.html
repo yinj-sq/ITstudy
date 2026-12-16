@@ -47,7 +47,7 @@
               <td class="text-muted small">{{ a.created_at.strftime('%Y-%m-%d') if a.created_at else '-' }}</td>
               <td class="text-nowrap">
                 <button class="btn btn-outline-primary btn-sm" data-bs-toggle="modal"
-                        data-bs-target="#pwdModal" onclick='setPwdId({{ a.id }}, {{ a.username|tojson }})'>
+                        data-bs-target="#pwdModal" onclick="setPwdId(this)" data-account-id="{{ a.id }}" data-username="{{ a.username }}">
                   <i class="fas fa-key me-1"></i>改密
                 </button>
                 <form method="post" action="{{ url_for('auth.admin_accounts') }}" style="display:inline;"
@@ -150,9 +150,10 @@
 </div>
 
 <script>
-function setPwdId(id, name) {
-  document.getElementById('pwdAccountId').value = id;
-  document.getElementById('pwdAccountName').textContent = name;
+function setPwdId(btn) {
+  var d = (btn && btn.dataset) ? btn.dataset : {};
+  document.getElementById('pwdAccountId').value = d.accountId;
+  document.getElementById('pwdAccountName').textContent = d.username || '';
 }
 </script>
 {% endblock %}

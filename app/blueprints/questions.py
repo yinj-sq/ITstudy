@@ -171,6 +171,15 @@ def admin_questions():
     elif selected_source == 'gaokao':
         # 高考数学已组卷副本（题库本体在内置高考题库页单独编辑）
         query = query.filter(Question.gaokao_source_id.isnot(None))
+    elif selected_source == 'admin_bank':
+        # 管理员公共题库：管理员创建、未归属教师且非内置（教师组卷可用）
+        query = query.filter(Question.owner_teacher_id.is_(None),
+                             Question.is_builtin.is_(False))
+    elif selected_source == 'personal':
+        # 教师个人题库题目
+        query = query.filter(Question.owner_teacher_id.isnot(None))
+    elif selected_source == 'builtin':
+        query = query.filter(Question.is_builtin.is_(True))
 
     if selected_exam_id:
         # 解耦：按"关联试卷"筛选（中间表），同一题可属多卷

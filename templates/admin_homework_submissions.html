@@ -49,7 +49,7 @@
           <td>
             <a href="/admin/homework/{{ hw.id }}/grade/{{ s.id }}" class="btn btn-outline-primary btn-sm rounded-pill"><i class="fas fa-check me-1"></i>批改</a>
             <button type="button" class="btn btn-outline-danger btn-sm rounded-pill" title="删除该提交记录"
-                    onclick="deleteSubmission({{ s.id }})">
+                    onclick="deleteSubmission(this)" data-submission-id="{{ s.id }}">
               <i class="fas fa-trash"></i>
             </button>
           </td>
@@ -124,7 +124,8 @@ function postDelete(url, ids, fieldName) {
 }
 
 // 单条提交记录删除（保留确认提示）
-function deleteSubmission(id) {
+function deleteSubmission(btn) {
+  var id = (btn && btn.dataset) ? btn.dataset.submissionId : btn;
   if (!confirm('确定删除此提交记录？')) return;
   postDelete('/admin/homework/{{ hw.id }}/submissions/' + id + '/delete', [id], 'sub_ids');
 }

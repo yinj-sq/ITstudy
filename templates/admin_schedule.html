@@ -87,12 +87,12 @@
                             <td>
                                 <div class="btn-group btn-group-sm">
                                     <button class="btn btn-outline-primary btn-sm" aria-label="编辑节次"
-                                            onclick='editSchedule({{ s.id }}, {{ s.period_name|tojson }}, {{ s.start_time|tojson }}, {{ s.end_time|tojson }}, {{ "true" if s.is_active else "false" }})'
+                                            onclick="editSchedule(this)" data-schedule-id="{{ s.id }}" data-name="{{ s.period_name }}" data-start="{{ s.start_time }}" data-end="{{ s.end_time }}" data-active="{{ 'true' if s.is_active else 'false' }}"
                                             data-bs-toggle="modal" data-bs-target="#editScheduleModal">
                                         <i class="fas fa-edit"></i>
                                     </button>
                                     <button class="btn btn-outline-danger btn-sm" aria-label="删除节次"
-                                            onclick='deleteSchedule({{ s.id }}, {{ s.period_name|tojson }})'>
+                                            onclick="deleteSchedule(this)" data-schedule-id="{{ s.id }}" data-name="{{ s.period_name }}">
                                         <i class="fas fa-trash"></i>
                                     </button>
                                 </div>
@@ -147,14 +147,18 @@
 </div>
 
 <script>
-function editSchedule(id, name, start, end, active) {
+function editSchedule(btn) {
+    var d = (btn && btn.dataset) ? btn.dataset : {};
+    var id = d.scheduleId;
     document.getElementById('editScheduleForm').action = '/admin/schedule/' + id + '/edit';
-    document.getElementById('editPeriodName').value = name;
-    document.getElementById('editStartTime').value = start;
-    document.getElementById('editEndTime').value = end;
-    document.getElementById('editActive').checked = active;
+    document.getElementById('editPeriodName').value = d.name || '';
+    document.getElementById('editStartTime').value = d.start || '';
+    document.getElementById('editEndTime').value = d.end || '';
+    document.getElementById('editActive').checked = d.active === 'true';
 }
-function deleteSchedule(id, name) {
+function deleteSchedule(btn) {
+    var d = (btn && btn.dataset) ? btn.dataset : {};
+    var id = d.scheduleId, name = d.name || '';
     if (!confirm('确定要删除时段 "' + name + '" 吗？')) return;
     var form = document.createElement('form');
     form.method = 'POST';

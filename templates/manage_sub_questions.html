@@ -239,7 +239,8 @@
                                                               step="0.1" min="0" 
                                                               value="{{ blank_scores[loop.index0] if blank_scores and loop.index0 < blank_scores|length else (sub.score / blanks|length)|round(1) }}"
                                                               data-sub-id="{{ sub.id }}"
-                                                              onchange="updateTotalScore({{ sub.id }}, {{ sub.score }})" aria-label="各空分值">
+                                                              data-sub-score="{{ sub.score }}"
+                                                              onchange="updateTotalScore(this)" aria-label="各空分值">
                                                         <span class="input-group-text">分</span>
                                                     </div>
                                                 </div>
@@ -252,7 +253,8 @@
                                                 </div>
                                                 <button type="button" 
                                                        class="btn btn-sm btn-primary" 
-                                                       onclick="saveBlankScores({{ sub.id }}, {{ blanks|length }})">
+                                                       data-sub-id="{{ sub.id }}" data-blank-count="{{ blanks|length }}"
+                                                       onclick="saveBlankScores(this)">
                                                     保存分值设置
                                                 </button>
                                             </div>
@@ -283,7 +285,8 @@
                                     <i class="bi bi-chevron-down"></i> 下移
                                 </button>
                                 <button type="button" class="btn btn-sm btn-outline-danger"
-                                        onclick="deleteSubQuestion({{ sub.id }})">
+                                        data-sub-id="{{ sub.id }}"
+                                        onclick="deleteSubQuestion(this)">
                                     <i class="bi bi-trash"></i> 删除
                                 </button>
                             </div>
@@ -478,7 +481,8 @@ function openEditSub(button) {
 }
 
 // 删除子题目
-function deleteSubQuestion(subId) {
+function deleteSubQuestion(btnOrId) {
+    var subId = (btnOrId && btnOrId.dataset) ? btnOrId.dataset.subId : btnOrId;
     document.getElementById('deleteSubId').value = subId;
     
     // 显示确认对话框
@@ -490,7 +494,15 @@ function deleteSubQuestion(subId) {
 }
 
 // 计算填空题总分
-function updateTotalScore(subId, totalScore) {
+function updateTotalScore(btnOrId, totalScore) {
+    var subId, totalScoreVal;
+    if (btnOrId && btnOrId.dataset) {
+        subId = btnOrId.dataset.subId;
+        totalScoreVal = parseFloat(btnOrId.dataset.subScore);
+    } else {
+        subId = btnOrId;
+        totalScoreVal = totalScore;
+    }
     const inputs = document.querySelectorAll(`input[name^="blank_score_${subId}_"]`);
     let sum = 0;
     
@@ -501,7 +513,7 @@ function updateTotalScore(subId, totalScore) {
     document.getElementById(`currentTotal_${subId}`).textContent = sum.toFixed(1);
     
     // 高亮显示总分是否匹配
-    if (Math.abs(sum - totalScore) < 0.01) {
+    if (Math.abs(sum - totalScoreVal) < 0.01) {
         document.getElementById(`currentTotal_${subId}`).style.color = '#198754'; // 绿色
     } else {
         document.getElementById(`currentTotal_${subId}`).style.color = '#dc3545'; // 红色
@@ -509,8 +521,9 @@ function updateTotalScore(subId, totalScore) {
 }
 
 // 保存填空题分值设置
-async function saveBlankScores(subId, blankCount) {
-    const inputs = document.querySelectorAll(`input[name^="blank_score_${subId}_"]`);
+async function saveBlankScores(btnOrId, blankCount) {
+    var subId = (btnOrId && btnOrId.dataset) ? btnOrId.dataset.subId : btnOrId;
+    var inputs = document.querySelectorAll(`input[name^="blank_score_${subId}_"]`);
     const scores = [];
     
     inputs.forEach(input => {

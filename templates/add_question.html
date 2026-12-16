@@ -329,7 +329,7 @@ function updateBlankFields() {
                     <input type="text" class="form-control" name="python_answer_${i}" placeholder="答案（可用//分隔多个可接受的答案）">
                 </div>
                 <div class="col-4">
-                    <input type="number" class="form-control python-score-input" name="python_score_${i}" placeholder="分值" min="0" step="0.5" value="1" onchange="updatePythonTotalScore()">
+                    <input type="number" class="form-control python-score-input" name="python_score_${i}" placeholder="分值" min="0" step="0.5" value="1">
                 </div>
             </div>
         `;
@@ -361,8 +361,8 @@ function addOption() {
     optionDiv.innerHTML = `
         <div class="input-group">
             <input type="text" class="form-control" name="options[]" placeholder="选项内容">
-            <input type="file" class="form-control" name="option_images[]" accept="image/*" onchange="previewOptionImage(this)">
-            <button type="button" class="btn btn-outline-danger" onclick="removeOption(this)">删除</button>
+            <input type="file" class="form-control option-image-input" name="option_images[]" accept="image/*">
+            <button type="button" class="btn btn-outline-danger remove-option-btn">删除</button>
         </div>
         <div class="option-preview mt-1"></div>
     `;
@@ -432,14 +432,14 @@ function addSubQuestion() {
     subQuestionDiv.innerHTML = `
         <div class="d-flex justify-content-between align-items-center mb-2">
             <h5 class="card-title mb-0">子题目</h5>
-            <button type="button" class="btn btn-sm btn-outline-danger" onclick="removeSubQuestion(this)">
+            <button type="button" class="btn btn-sm btn-outline-danger remove-sub-question-btn">
                 删除子题目
             </button>
         </div>
         
         <div class="mb-3">
             <label class="form-label">题型</label>
-            <select class="form-select sub-type" onchange="handleSubTypeChange(this)">
+            <select class="form-select sub-type">
                 <option value="single">选择题</option>
                 <option value="multiple">多选题</option>
                 <option value="judge">判断题</option>
@@ -456,7 +456,7 @@ function addSubQuestion() {
         <!-- 子题目图片上传 -->
         <div class="mb-3">
             <label class="form-label">题目图片（可选）</label>
-            <input type="file" class="form-control sub-image-input" accept="image/*" onchange="previewSubImage(this)">
+            <input type="file" class="form-control sub-image-input" accept="image/*">
             <div class="sub-image-preview mt-1"></div>
             <input type="hidden" class="sub-image-url" value="">
         </div>
@@ -468,21 +468,21 @@ function addSubQuestion() {
                 <div class="sub-option-item mb-2">
                     <div class="input-group">
                         <input type="text" class="form-control" placeholder="选项内容">
-                        <input type="file" class="form-control" accept="image/*" onchange="previewSubOptionImage(this)">
-                        <button type="button" class="btn btn-outline-danger" onclick="removeSubOption(this)">删除</button>
+                        <input type="file" class="form-control sub-option-image-input" accept="image/*">
+                        <button type="button" class="btn btn-outline-danger remove-sub-option-btn">删除</button>
                     </div>
                     <div class="sub-option-preview mt-1"></div>
                 </div>
                 <div class="sub-option-item mb-2">
                     <div class="input-group">
                         <input type="text" class="form-control" placeholder="选项内容">
-                        <input type="file" class="form-control" accept="image/*" onchange="previewSubOptionImage(this)">
-                        <button type="button" class="btn btn-outline-danger" onclick="removeSubOption(this)">删除</button>
+                        <input type="file" class="form-control sub-option-image-input" accept="image/*">
+                        <button type="button" class="btn btn-outline-danger remove-sub-option-btn">删除</button>
                     </div>
                     <div class="sub-option-preview mt-1"></div>
                 </div>
             </div>
-            <button type="button" class="btn btn-sm btn-outline-primary mt-2" onclick="addSubOption(this)">添加选项</button>
+            <button type="button" class="btn btn-sm btn-outline-primary mt-2 add-sub-option-btn">添加选项</button>
         </div>
         
         <!-- 子题目答案区域 -->
@@ -534,8 +534,8 @@ function addSubOption(btn) {
     optionDiv.innerHTML = `
         <div class="input-group">
             <input type="text" class="form-control" placeholder="选项内容">
-            <input type="file" class="form-control" accept="image/*" onchange="previewSubOptionImage(this)">
-            <button type="button" class="btn btn-outline-danger" onclick="removeSubOption(this)">删除</button>
+            <input type="file" class="form-control sub-option-image-input" accept="image/*">
+            <button type="button" class="btn btn-outline-danger remove-sub-option-btn">删除</button>
         </div>
         <div class="sub-option-preview mt-1"></div>
     `;
@@ -600,10 +600,10 @@ function handleSubTypeChange(select) {
                     </div>
                 </div>
                 <div class="d-flex">
-                    <button type="button" class="btn btn-sm btn-outline-primary me-2" onclick="addFillBlank(this)">
+                    <button type="button" class="btn btn-sm btn-outline-primary me-2 add-fill-blank-btn">
                         添加填空
                     </button>
-                    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="scanBlanks(this)">
+                    <button type="button" class="btn btn-sm btn-outline-secondary scan-blanks-btn">
                         自动扫描填空数
                     </button>
                 </div>
@@ -629,7 +629,7 @@ function addFillBlank(btn) {
     blankDiv.innerHTML = `
         <div class="input-group-text">空${newBlankNumber}</div>
         <input type="text" class="form-control fill-blank-answer" placeholder="答案（可用//分隔多个可接受的答案）">
-        <button class="btn btn-outline-danger" type="button" onclick="removeFillBlank(this)">删除</button>
+        <button class="btn btn-outline-danger remove-fill-blank-btn" type="button">删除</button>
     `;
     
     container.appendChild(blankDiv);
@@ -695,7 +695,7 @@ function scanBlanks(btn) {
         blankDiv.innerHTML = `
             <div class="input-group-text">空${i + 1}</div>
             <input type="text" class="form-control fill-blank-answer" placeholder="答案（可用//分隔多个可接受的答案）">
-            ${i > 0 ? '<button class="btn btn-outline-danger" type="button" onclick="removeFillBlank(this)">删除</button>' : ''}
+            ${i > 0 ? '<button class="btn btn-outline-danger remove-fill-blank-btn" type="button">删除</button>' : ''}
         `;
         container.appendChild(blankDiv);
     }
@@ -710,6 +710,28 @@ function scanBlanks(btn) {
     
     alert(`已在题目中找到 ${matches.length} 个填空，请为每个填空输入对应答案`);
 }
+
+// 动态生成的 DOM 使用事件委托绑定（严格 CSP 禁止内联事件处理器）
+document.addEventListener('click', function(e) {
+    var btn = e.target && e.target.closest ? e.target.closest('button') : null;
+    if (!btn) return;
+    if (btn.classList.contains('remove-option-btn')) removeOption(btn);
+    else if (btn.classList.contains('remove-sub-question-btn')) removeSubQuestion(btn);
+    else if (btn.classList.contains('remove-sub-option-btn')) removeSubOption(btn);
+    else if (btn.classList.contains('add-sub-option-btn')) addSubOption(btn);
+    else if (btn.classList.contains('add-fill-blank-btn')) addFillBlank(btn);
+    else if (btn.classList.contains('remove-fill-blank-btn')) removeFillBlank(btn);
+    else if (btn.classList.contains('scan-blanks-btn')) scanBlanks(btn);
+});
+document.addEventListener('change', function(e) {
+    var el = e.target;
+    if (!el || !el.classList) return;
+    if (el.classList.contains('python-score-input')) updatePythonTotalScore();
+    else if (el.classList.contains('option-image-input')) previewOptionImage(el);
+    else if (el.classList.contains('sub-type')) handleSubTypeChange(el);
+    else if (el.classList.contains('sub-image-input')) previewSubImage(el);
+    else if (el.classList.contains('sub-option-image-input')) previewSubOptionImage(el);
+});
 
 // 表单提交前的验证
 document.getElementById('addQuestionForm').onsubmit = async function(e) {

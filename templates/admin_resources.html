@@ -186,7 +186,7 @@
               </a>
               {% if res.quiz_mode == 'inject' and res.injected %}
               <button class="btn btn-outline-secondary btn-sm rounded-pill" title="从备份还原注入前的 HTML 文件"
-                      onclick="revertInjection({{ res.id }})">
+                      onclick="revertInjection(this)" data-resource-id="{{ res.id }}">
                 <i class="fas fa-undo me-1"></i>撤销注入
               </button>
               {% endif %}
@@ -394,7 +394,8 @@ document.querySelectorAll('.toggle-files').forEach(function(btn){
 });
 
 // 撤销采集器注入（fetch 提交，避免跳转到 JSON 响应页）
-function revertInjection(resId){
+function revertInjection(btn){
+  var resId = (btn && btn.dataset) ? btn.dataset.resourceId : btn;
   if(!confirm('撤销采集器注入？将从 .bak 备份还原注入前的 HTML 文件（未注入过的不受影响）。')) return;
   fetch('/admin/resources/' + resId + '/revert-injection', {
     method: 'POST',

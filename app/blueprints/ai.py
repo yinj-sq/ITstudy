@@ -271,6 +271,77 @@ def _safe_ai_request(method, url, *, needs_pinning=False, **kwargs):
 #  Helper: Protocol Adapters
 # ═══════════════════════════════════════════════════════════════
 
+def _extract_ai_error_message(resp, timeout, fallback):
+    """尽量从上游非 200 响应中提取可读错误信息（兼容 error 为对象/字符串/纯文本）。"""
+    try:
+        chunks = []
+        total = 0
+        deadline = time.monotonic() + max(1, min(timeout or 5, 10))
+        if hasattr(resp, 'iter_content'):
+            for chunk in resp.iter_content(chunk_size=4096):
+                if time.monotonic() > deadline:
+                    break
+                if not chunk:
+                    continue
+                if isinstance(chunk, str):
+                    chunk = chunk.encode('utf-8', 'replace')
+                chunks.append(chunk)
+                total += len(chunk)
+                if total >= 8192:
+                    break
+            text = b''.join(chunks).decode('utf-8', errors='replace').strip()
+        else:
+            text = str(getattr(resp, 'text', '') or '').strip()
+        if not text:
+            return fallback
+        try:
+            obj = _json.loads(text)
+        except Exception:
+            return text[:300]
+        if isinstance(obj, dict):
+            err = obj.get('error')
+            if isinstance(err, dict):
+                for key in ('message', 'msg', 'code', 'type'):
+                    val = err.get(key)
+                    if isinstance(val, str) and val.strip():
+                        return val.strip()[:500]
+            elif isinstance(err, str) and err.strip():
+                return err.strip()[:500]
+            for key in ('message', 'msg', 'detail', 'error_msg'):
+                val = obj.get(key)
+                if isinstance(val, str) and val.strip():
+                    return val.strip()[:500]
+            base_resp = obj.get('base_resp')
+            if isinstance(base_resp, dict) and base_resp.get('status_msg'):
+                return str(base_resp.get('status_msg'))[:500]
+        return fallback
+    except Exception:
+        return fallback
+
+
+def _compat_retry_payload(payload, error_msg):
+    """针对 OpenAI 兼容网关常见 400 做一次/两次参数兼容降级。
+
+    - 新模型只接受 max_completion_tokens（拒绝 max_tokens）
+    - 部分模型（o 系列 / Gemini 3 等）不支持自定义 temperature 或要求默认 1
+    """
+    low = (error_msg or '').lower()
+    out = dict(payload)
+    changed = False
+    if 'max_tokens' in out and ('max_completion_tokens' in low or (
+            'max_tokens' in low and any(k in low for k in (
+                'unsupported', 'not support', 'unrecognized', 'unknown',
+                'invalid parameter')))):
+        out['max_completion_tokens'] = out.pop('max_tokens')
+        changed = True
+    if 'temperature' in out and 'temperature' in low and any(k in low for k in (
+            'unsupported', 'not support', 'only', 'must be', 'invalid',
+            'default')):
+        out.pop('temperature', None)
+        changed = True
+    return out if changed else None
+
+
 def _call_chat(provider, api_key, api_url, model, messages, max_tokens, temperature, stream=False, needs_dns_pinning=False, timeout=120, deepseek_options=None):
     """统一的聊天调用适配层
 
@@ -313,12 +384,8 @@ def _call_chat(provider, api_key, api_url, model, messages, max_tokens, temperat
             headers=headers, json=payload, timeout=timeout, stream=stream, allow_redirects=False
         )
         if resp.status_code != 200:
-            error_msg = f'AI服务返回错误: HTTP {resp.status_code}'
-            try:
-                err_data = _read_limited_json(resp, min(timeout, 10))
-                error_msg = err_data.get('error', {}).get('message', error_msg)
-            except Exception:
-                current_app.logger.debug('解析 AI 错误响应 JSON 失败', exc_info=True)
+            error_msg = _extract_ai_error_message(
+                resp, timeout, f'AI服务返回错误: HTTP {resp.status_code}')
             # 显式关闭上游响应：stream=True 分支的 body 未被消费，不关闭则
             # 连接滞留到 GC 才归还（高频 4xx/5xx 如错误 Key/限流会持续占用
             # 连接池）；非 stream 分支 body 已被 json() 读尽，关闭为无害兜底
@@ -380,13 +447,24 @@ def _call_chat(provider, api_key, api_url, model, messages, max_tokens, temperat
         'POST', url, needs_pinning=needs_dns_pinning,
         headers=headers, json=payload, timeout=timeout, stream=stream, allow_redirects=False
     )
-    if resp.status_code != 200:
-        error_msg = f'AI服务返回错误: HTTP {resp.status_code}'
-        try:
-            err_data = _read_limited_json(resp, min(timeout, 10))
-            error_msg = err_data.get('error', {}).get('message', error_msg)
-        except Exception:
-            current_app.logger.debug('解析 AI 错误响应 JSON 失败', exc_info=True)
+    retries = 0
+    while resp.status_code != 200:
+        error_msg = _extract_ai_error_message(
+            resp, timeout, f'AI服务返回错误: HTTP {resp.status_code}')
+        if resp.status_code == 400 and retries < 2:
+            retry_payload = _compat_retry_payload(payload, error_msg)
+            if retry_payload is not None:
+                try:
+                    resp.close()
+                except Exception:
+                    pass
+                payload = retry_payload
+                retries += 1
+                resp = _safe_ai_request(
+                    'POST', url, needs_pinning=needs_dns_pinning,
+                    headers=headers, json=payload, timeout=timeout,
+                    stream=stream, allow_redirects=False)
+                continue
         # 显式关闭上游响应（stream=True 时 body 未消费，连接滞留到 GC）
         try:
             resp.close()

@@ -248,7 +248,7 @@
 <script src="{{ versioned_static('katex/contrib/auto-render.min.js') }}"></script>
 <script>
 function bankRender(el) {
-  try { renderMathInElement(el, {delimiters: [
+  try { renderMathInElement(el, {output: 'mathml', delimiters: [
     {left: '$$', right: '$$', display: true},
     {left: '$', right: '$', display: false},
   ], throwOnError: false}); } catch (e) {}

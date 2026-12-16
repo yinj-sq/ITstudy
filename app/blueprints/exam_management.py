@@ -537,14 +537,9 @@ def exam_compose_data(exam_id):
     return jsonify({'success': True, 'data': _compose_payload(exam)})
 
 
-@exam_mgmt_bp.route('/admin/exams/<int:exam_id>/compose/add', methods=['POST'])
-@admin_login_required
-def exam_compose_add(exam_id):
-    """选题入卷：body {question_ids: [id,...]}，追加到卷尾（保持传入顺序）"""
-    exam, err = _compose_guard(exam_id)
-    if err:
-        return err
-    data = json_body_or_empty()
+def _compose_add_impl(exam, data, allowed_question=None):
+    """组卷选题入卷共用实现。allowed_question 非空时校验题目来源权限。"""
+    exam_id = exam.id
     ids = data.get('question_ids')
     if not isinstance(ids, list) or not ids or \
             not all(isinstance(i, int) and i > 0 for i in ids):
@@ -559,6 +554,12 @@ def exam_compose_add(exam_id):
     if missing:
         return jsonify({'success': False,
                         'message': f'题目不存在: {missing[:5]}'}), 404
+    if allowed_question is not None:
+        forbidden = [i for i in ids
+                     if i in found and not allowed_question(found[i])]
+        if forbidden:
+            return jsonify({'success': False,
+                            'message': '只能选择本人个人题库或管理员公共题库中的题目'}), 403
     added = 0
     to_link = []
     # 外链卷互斥（一次性预检，避免循环内逐题查询）：
@@ -620,6 +621,30 @@ def exam_compose_add(exam_id):
                     'data': _compose_payload(exam)})
 
 
+@exam_mgmt_bp.route('/admin/exams/<int:exam_id>/compose/add', methods=['POST'])
+@admin_login_required
+def exam_compose_add(exam_id):
+    """选题入卷：body {question_ids: [id,...]}，追加到卷尾（保持传入顺序）"""
+    exam, err = _compose_guard(exam_id)
+    if err:
+        return err
+    return _compose_add_impl(exam, json_body_or_empty())
+
+
+def _compose_remove_impl(exam, data):
+    qid = data.get('question_id')
+    if not isinstance(qid, int) or qid <= 0:
+        return jsonify({'success': False, 'message': 'question_id 无效'}), 400
+    from app.models import unlink_question_from_exam, resequence_exam
+    removed = unlink_question_from_exam(qid, exam.id)
+    if removed:
+        resequence_exam(exam.id)
+        db.session.commit()
+        _invalidate_exam_list_cache()
+    return jsonify({'success': True, 'removed': bool(removed),
+                    'data': _compose_payload(exam)})
+
+
 @exam_mgmt_bp.route('/admin/exams/<int:exam_id>/compose/remove', methods=['POST'])
 @admin_login_required
 def exam_compose_remove(exam_id):
@@ -627,29 +652,11 @@ def exam_compose_remove(exam_id):
     exam, err = _compose_guard(exam_id)
     if err:
         return err
-    data = json_body_or_empty()
-    qid = data.get('question_id')
-    if not isinstance(qid, int) or qid <= 0:
-        return jsonify({'success': False, 'message': 'question_id 无效'}), 400
-    from app.models import unlink_question_from_exam, resequence_exam
-    removed = unlink_question_from_exam(qid, exam_id)
-    if removed:
-        resequence_exam(exam_id)
-        db.session.commit()
-        _invalidate_exam_list_cache()
-    return jsonify({'success': True, 'removed': bool(removed),
-                    'data': _compose_payload(exam)})
+    return _compose_remove_impl(exam, json_body_or_empty())
 
 
-@exam_mgmt_bp.route('/admin/exams/<int:exam_id>/compose/reorder', methods=['POST'])
-@admin_login_required
-def exam_compose_reorder(exam_id):
-    """卷内排序：body {order: [question_id,...]}（全量顺序，组内保持相对次序；
-    题型分组序由统一排序规则决定——此处调整的是"组内 position"）"""
-    exam, err = _compose_guard(exam_id)
-    if err:
-        return err
-    data = json_body_or_empty()
+def _compose_reorder_impl(exam, data):
+    exam_id = exam.id
     order = data.get('order')
     if not isinstance(order, list) or \
             not all(isinstance(i, int) and i > 0 for i in order):
@@ -687,6 +694,205 @@ def exam_compose_reorder(exam_id):
     db.session.commit()
     _invalidate_exam_list_cache()
     return jsonify({'success': True, 'data': _compose_payload(exam)})
+
+
+@exam_mgmt_bp.route('/admin/exams/<int:exam_id>/compose/reorder', methods=['POST'])
+@admin_login_required
+def exam_compose_reorder(exam_id):
+    """卷内排序：body {order: [question_id,...]}（全量顺序，组内保持相对次序；
+    题型分组序由统一排序规则决定——此处调整的是"组内 position"）"""
+    exam, err = _compose_guard(exam_id)
+    if err:
+        return err
+    return _compose_reorder_impl(exam, json_body_or_empty())
+
+
+# ── 教师端手动组卷：新建试卷 / 页面 / 数据接口 / 题库选择 ──
+
+def _teacher_compose_exam_or_403(exam_id, teacher_id):
+    exam = db.get_or_404(Exam, exam_id)
+    if not teacher_id or exam.teacher_id != teacher_id:
+        abort(403)
+    return exam
+
+
+def _teacher_compose_allowed_question(teacher_id):
+    """教师手动组卷可选来源：本人个人题库 + 管理员公共题库（非内置且无归属）。"""
+    return lambda q: (q.owner_teacher_id == teacher_id or
+                      (q.owner_teacher_id is None and not q.is_builtin))
+
+
+@exam_mgmt_bp.route('/teacher/exams/create', methods=['POST'])
+@teacher_edit_required
+def teacher_exam_create():
+    """教师新建空白试卷，创建后进入手动组卷页面自行挑选试题。"""
+    teacher_id = session.get('teacher_id')
+    if not teacher_id:
+        abort(403)
+    name = (request.form.get('name') or '').strip()[:100]
+    if not name:
+        flash('试卷名称不能为空', 'warning')
+        return redirect(url_for('questions.teacher_questions'))
+    exam_mode = request.form.get('exam_mode', 'exam')
+    if exam_mode not in ('exam', 'practice'):
+        exam_mode = 'exam'
+    duration = request.form.get('duration', type=int)
+    if exam_mode == 'practice':
+        duration = None
+    elif not duration or duration < 1:
+        duration = 60
+    if Exam.query.filter_by(name=name).first():
+        flash('试卷名称已存在，请使用其他名称', 'danger')
+        return redirect(url_for('questions.teacher_questions'))
+    from app.services.resource_access import teacher_subject_ids
+    sids = sorted(teacher_subject_ids(teacher_id))
+    subject_id = sids[0] if sids else None
+    exam = Exam(name=name, subject_id=subject_id, teacher_id=teacher_id,
+                is_active=True, is_visible=True, is_enabled=False,
+                exam_mode=exam_mode, duration=duration,
+                allow_view_results=False)
+    try:
+        db.session.add(exam)
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        flash('试卷名称已存在，请使用其他名称', 'danger')
+        return redirect(url_for('questions.teacher_questions'))
+    _invalidate_exam_list_cache()
+    flash(f'试卷「{exam.name}」已创建，请在下方从题库挑选试题', 'success')
+    return redirect(url_for('exam_management.teacher_exam_compose',
+                            exam_id=exam.id))
+
+
+@exam_mgmt_bp.route('/teacher/exams/<int:exam_id>/compose', methods=['GET'])
+@teacher_edit_required
+def teacher_exam_compose(exam_id):
+    """教师手动组卷页面（仅本人创建的试卷）。"""
+    teacher_id = session.get('teacher_id')
+    exam = _teacher_compose_exam_or_403(exam_id, teacher_id)
+    locked = bool(exam_compose_lock_message(exam_id))
+    return render_template(
+        'admin_exam_compose.html', exam=exam, locked=locked,
+        compose_base_url=url_for('exam_management.teacher_exam_compose',
+                                 exam_id=exam.id),
+        bank_url=url_for('exam_management.teacher_compose_questions'),
+        back_url=url_for('questions.teacher_questions'),
+        back_label='返回我的题库',
+        bank_source_filter=True,
+        bank_scope_note='可选来源：我的个人题库 + 管理员公共题库。「管理员公共题库」指管理员在「题库管理」中创建、未归属任何教师且非内置的公共题目，所有教师均可选用；下方题库列表会标明每道题的来源。')
+
+
+@exam_mgmt_bp.route('/teacher/exams/<int:exam_id>/compose/data', methods=['GET'])
+@teacher_edit_required
+def teacher_exam_compose_data(exam_id):
+    teacher_id = session.get('teacher_id')
+    exam = _teacher_compose_exam_or_403(exam_id, teacher_id)
+    return jsonify({'success': True, 'data': _compose_payload(exam)})
+
+
+@exam_mgmt_bp.route('/teacher/compose/questions', methods=['GET'])
+@teacher_edit_required
+def teacher_compose_questions():
+    """教师手动组卷题库列表：本人个人题库 + 管理员公共题库。"""
+    teacher_id = session.get('teacher_id')
+    if not teacher_id:
+        abort(403)
+    from sqlalchemy import or_, and_
+    from app.models import Question, SubQuestion, ExamQuestion
+    query = Question.query.filter(or_(
+        Question.owner_teacher_id == teacher_id,
+        and_(Question.owner_teacher_id.is_(None),
+             Question.is_builtin.is_(False))))
+    qtype = request.args.get('question_type')
+    if qtype:
+        query = query.filter_by(question_type=qtype)
+    source = (request.args.get('source') or '').strip()
+    if source == 'personal':
+        query = query.filter(Question.owner_teacher_id == teacher_id)
+    elif source == 'admin_bank':
+        query = query.filter(Question.owner_teacher_id.is_(None),
+                             Question.is_builtin.is_(False))
+    page = max(request.args.get('page', 1, type=int) or 1, 1)
+    page_size = min(max(request.args.get('page_size', 20, type=int) or 20, 1), 100)
+    total = query.count()
+    total_pages = max((total + page_size - 1) // page_size, 1)
+    questions = query.order_by(Question.id.desc()).offset(
+        (page - 1) * page_size).limit(page_size).all()
+    q_ids = [q.id for q in questions]
+    sub_counts = {}
+    if q_ids:
+        sub_counts = dict(
+            db.session.query(SubQuestion.question_id,
+                             func.count(SubQuestion.id))
+            .filter(SubQuestion.question_id.in_(q_ids))
+            .group_by(SubQuestion.question_id).all())
+    exam_ids_map = {}
+    if q_ids:
+        for qid, eid in db.session.query(
+                ExamQuestion.question_id, ExamQuestion.exam_id
+        ).filter(ExamQuestion.question_id.in_(q_ids)).all():
+            exam_ids_map.setdefault(qid, []).append(eid)
+    data = [{
+        'id': q.id,
+        'exam_id': q.exam_id,
+        'exam_ids': exam_ids_map.get(q.id, []),
+        'question_type': q.question_type,
+        'content': q.content,
+        'options': q.options,
+        'answer': q.answer,
+        'score': q.score,
+        'image_url': q.image_url,
+        'background': q.background,
+        'created_at': q.created_at.strftime('%Y-%m-%d %H:%M:%S') if q.created_at else None,
+        'sub_count': sub_counts.get(q.id, 0),
+        'source': ('personal' if q.owner_teacher_id == teacher_id
+                   else 'admin_bank'),
+    } for q in questions]
+    personal_total = Question.query.filter_by(
+        owner_teacher_id=teacher_id).count()
+    admin_public_total = Question.query.filter(
+        Question.owner_teacher_id.is_(None),
+        Question.is_builtin.is_(False)).count()
+    return jsonify({'success': True, 'data': data, 'message': 'ok',
+                    'total': total, 'page': page, 'page_size': page_size,
+                    'total_pages': total_pages,
+                    'source_counts': {'personal': personal_total,
+                                      'admin_bank': admin_public_total}})
+
+
+@exam_mgmt_bp.route('/teacher/exams/<int:exam_id>/compose/add', methods=['POST'])
+@teacher_edit_required
+def teacher_exam_compose_add(exam_id):
+    teacher_id = session.get('teacher_id')
+    _teacher_compose_exam_or_403(exam_id, teacher_id)
+    exam, err = _compose_guard(exam_id)
+    if err:
+        return err
+    return _compose_add_impl(
+        exam, json_body_or_empty(),
+        allowed_question=_teacher_compose_allowed_question(teacher_id))
+
+
+@exam_mgmt_bp.route('/teacher/exams/<int:exam_id>/compose/remove', methods=['POST'])
+@teacher_edit_required
+def teacher_exam_compose_remove(exam_id):
+    teacher_id = session.get('teacher_id')
+    _teacher_compose_exam_or_403(exam_id, teacher_id)
+    exam, err = _compose_guard(exam_id)
+    if err:
+        return err
+    return _compose_remove_impl(exam, json_body_or_empty())
+
+
+@exam_mgmt_bp.route('/teacher/exams/<int:exam_id>/compose/reorder', methods=['POST'])
+@teacher_edit_required
+def teacher_exam_compose_reorder(exam_id):
+    teacher_id = session.get('teacher_id')
+    _teacher_compose_exam_or_403(exam_id, teacher_id)
+    exam, err = _compose_guard(exam_id)
+    if err:
+        return err
+    return _compose_reorder_impl(exam, json_body_or_empty())
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -769,9 +975,11 @@ def teacher_exam_copy(exam_id):
 def _auto_compose_context(teacher_id=None):
     from app.models import GaokaoKp
     from app.services.auto_compose import (available_sources,
-                                           available_generic_kps)
+                                           available_generic_kps,
+                                           source_counts)
     return {
         'source_options': available_sources(teacher_id),
+        'source_counts': source_counts(teacher_id),
         'gaokao_kps': GaokaoKp.query.order_by(
             GaokaoKp.level, GaokaoKp.path).all(),
         'generic_kps': available_generic_kps(teacher_id),
@@ -780,6 +988,17 @@ def _auto_compose_context(teacher_id=None):
         'form_action': (url_for('exam_management.teacher_auto_compose')
                         if teacher_id else
                         url_for('exam_management.admin_auto_compose')),
+        'manual_compose_url': (url_for('questions.teacher_questions')
+                               if teacher_id else
+                               url_for('exam_management.admin_exams')),
+        'manual_compose_hint': (
+            '想自己挑选试题？返回「我的题库」点击「新建试卷（手动组卷）」，'
+            '或点击任一试卷的「组卷」按钮，可从个人题库与管理员公共题库中逐题挑选、移除和排序。'
+            if teacher_id else
+            '想自己挑选试题？在「试卷管理」列表中点击对应试卷的「组卷」按钮，'
+            '可从题库中逐题挑选、移除和排序。'),
+        'manual_compose_label': ('前往我的题库手动组卷' if teacher_id
+                                 else '前往试卷管理手动组卷'),
     }
 
 

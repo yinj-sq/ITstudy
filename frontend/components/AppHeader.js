@@ -65,7 +65,7 @@ const AppHeader = {
                 <i class="fas fa-pencil-alt mr-1"></i>在线测试
               </router-link>
               <details class="relative">
-                <summary class="px-3 py-2 text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors cursor-pointer" style="list-style:none;">更多功能</summary>
+                <summary class="px-3 py-2 text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors cursor-pointer list-none">更多功能</summary>
                 <div class="absolute right-0 mt-1 w-44 bg-white text-gray-800 rounded-lg shadow-lg py-1 z-50">
                   <a href="/student/home" class="block px-3 py-2 text-sm hover:bg-gray-100">今日学习</a>
                   <a href="/student/homework" class="block px-3 py-2 text-sm hover:bg-gray-100">我的作业</a>
@@ -95,7 +95,7 @@ const AppHeader = {
               </span>
               <a href="/admin/dashboard" class="px-3 py-2 text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors">管理总览</a>
               <details class="relative">
-                <summary class="px-3 py-2 text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors cursor-pointer" style="list-style:none;">考试与练习</summary>
+                <summary class="px-3 py-2 text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors cursor-pointer list-none">考试与练习</summary>
                 <div class="absolute right-0 mt-1 w-44 bg-white text-gray-800 rounded-lg shadow-lg py-1 z-50">
                   <router-link to="/admin/exams" class="block px-3 py-2 text-sm hover:bg-gray-100">试卷管理</router-link>
                   <router-link to="/admin/questions" class="block px-3 py-2 text-sm hover:bg-gray-100">题库管理</router-link>
@@ -105,7 +105,7 @@ const AppHeader = {
                 </div>
               </details>
               <details class="relative">
-                <summary class="px-3 py-2 text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors cursor-pointer" style="list-style:none;">班级与考勤</summary>
+                <summary class="px-3 py-2 text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors cursor-pointer list-none">班级与考勤</summary>
                 <div class="absolute right-0 mt-1 w-44 bg-white text-gray-800 rounded-lg shadow-lg py-1 z-50">
                   <a href="/admin/classes" class="block px-3 py-2 text-sm hover:bg-gray-100">班级信息</a>
                   <a href="/admin/groups" class="block px-3 py-2 text-sm hover:bg-gray-100">学习小组</a>
@@ -115,7 +115,7 @@ const AppHeader = {
                 </div>
               </details>
               <details class="relative">
-                <summary class="px-3 py-2 text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors cursor-pointer" style="list-style:none;">教学资源</summary>
+                <summary class="px-3 py-2 text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors cursor-pointer list-none">教学资源</summary>
                 <div class="absolute right-0 mt-1 w-44 bg-white text-gray-800 rounded-lg shadow-lg py-1 z-50">
                   <router-link to="/admin/resources" class="block px-3 py-2 text-sm hover:bg-gray-100">资源管理</router-link>
                   <a href="/sim-lab" class="block px-3 py-2 text-sm hover:bg-gray-100">仿真实验</a>
@@ -124,14 +124,14 @@ const AppHeader = {
                 </div>
               </details>
               <details class="relative">
-                <summary class="px-3 py-2 text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors cursor-pointer" style="list-style:none;">课堂工具</summary>
+                <summary class="px-3 py-2 text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors cursor-pointer list-none">课堂工具</summary>
                 <div class="absolute right-0 mt-1 w-44 bg-white text-gray-800 rounded-lg shadow-lg py-1 z-50">
                   <a href="/admin/classroom" class="block px-3 py-2 text-sm hover:bg-gray-100">课堂大屏</a>
                   <a href="/admin/ai_config" class="block px-3 py-2 text-sm hover:bg-gray-100">AI 配置</a>
                 </div>
               </details>
               <details class="relative">
-                <summary class="px-3 py-2 text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors cursor-pointer" style="list-style:none;">数据与审计</summary>
+                <summary class="px-3 py-2 text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors cursor-pointer list-none">数据与审计</summary>
                 <div class="absolute right-0 mt-1 w-44 bg-white text-gray-800 rounded-lg shadow-lg py-1 z-50">
                   <a href="/admin/students" class="block px-3 py-2 text-sm hover:bg-gray-100">学生信息</a>
                   <a href="/admin/schedule" class="block px-3 py-2 text-sm hover:bg-gray-100">作息时间</a>
@@ -142,7 +142,7 @@ const AppHeader = {
                 </div>
               </details>
               <details class="relative">
-                <summary class="px-3 py-2 text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors cursor-pointer" style="list-style:none;">系统</summary>
+                <summary class="px-3 py-2 text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors cursor-pointer list-none">系统</summary>
                 <div class="absolute right-0 mt-1 w-44 bg-white text-gray-800 rounded-lg shadow-lg py-1 z-50">
                   <router-link to="/admin/logs" class="block px-3 py-2 text-sm hover:bg-gray-100">操作日志</router-link>
                   <router-link to="/admin/python-logs" class="block px-3 py-2 text-sm hover:bg-gray-100">Python 日志</router-link>

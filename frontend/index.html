@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ITstudy - 学科教学及测试平台</title>
   <link rel="icon" type="image/x-icon" href="/static/favicon.ico" />
+  <!-- 预编译 Tailwind 工具类：本地静态 CSS，避免运行时注入 <style> 被严格 CSP 拦截 -->
+  <link rel="stylesheet" href="/static/css/spa-tailwind.css" />
 
   <!-- ========== 资源加载（多源回退：本地 → 国内镜像 → 原CDN） ========== -->
   <script src="/static/js/resource-loader.js"></script>
@@ -13,22 +15,9 @@
   <script src="/static/js/ui-feedback.js"></script>
   <script>
     (async function () {
-      // Tailwind 配置与图标样式互不依赖，并行加载
-      await Promise.all([
-        resourceLoader.tryLoadByType('tailwind').then(function () {
-          if (typeof tailwind !== 'undefined') {
-            tailwind.config = {
-              theme: { extend: { colors: {
-                primary: '#0d6efd', success: '#198754', danger: '#dc3545',
-                warning: '#ffc107', info: '#0dcaf0', dark: '#212529'
-              }}}
-            };
-          }
-        }).catch(function (e) { console.error('tailwind 加载失败', e); }),
-        // FontAwesome 图标样式（视图内 90+ 处 fa-* 图标依赖）
-        resourceLoader.tryLoadByType('fontawesome_css')
-          .catch(function (e) { console.error('fontawesome 加载失败', e); })
-      ]);
+      // Tailwind 已改为预编译静态 CSS（/static/css/spa-tailwind.css），这里仅加载图标样式
+      await resourceLoader.tryLoadByType('fontawesome_css')
+        .catch(function (e) { console.error('fontawesome 加载失败', e); });
 
       // Vue 必须先于 vue-router 加载；axios 与 vue-router 无依赖，可并行
       try { await resourceLoader.tryLoadByType('vue'); }

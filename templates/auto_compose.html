@@ -9,6 +9,13 @@
     </a>
   </div>
 
+  <div class="alert alert-info d-flex justify-content-between align-items-center flex-wrap gap-2" role="note">
+    <div class="small"><i class="fas fa-hand-pointer me-2"></i>{{ manual_compose_hint }}</div>
+    <a href="{{ manual_compose_url }}" class="btn btn-sm btn-outline-primary rounded-pill text-nowrap">
+      <i class="fas fa-arrow-right me-1"></i>{{ manual_compose_label }}
+    </a>
+  </div>
+
   <div class="card shadow-sm">
     <div class="card-body">
       <form method="post" action="{{ form_action }}" class="row g-3">
@@ -21,9 +28,13 @@
           <label class="form-label" for="acSource">题目来源</label>
           <select class="form-select" id="acSource" name="source" >
             {% for key, label in source_options %}
-            <option value="{{ key }}" {% if request.form.get('source') == key %}selected{% endif %}>{{ label }}</option>
+            <option value="{{ key }}" {% if request.form.get('source') == key %}selected{% endif %}>{{ label }}{% if key in source_counts %}（{{ source_counts[key] }} 题）{% endif %}</option>
             {% endfor %}
           </select>
+          <div class="form-text">
+            「管理员公共题库」= 管理员在「题库管理」中创建的公共题目（未归属任何教师、且不是内置题库题目），管理员和教师都可选用；当前共 {{ source_counts.get('admin_bank', 0) }} 题。
+            {% if source_counts.get('personal') is defined %}「我的个人题库」= 你本人导入/创建的题目，仅本人可见，当前共 {{ source_counts.get('personal', 0) }} 题。{% endif %}
+          </div>
         </div>
         <div class="col-md-2">
           <label class="form-label" for="acMode">用途</label>
@@ -59,6 +70,8 @@
           <select class="form-select" id="acGaokaoKps" name="kp_ids" multiple size="8" >
             {% for kp in gaokao_kps %}
             <option value="{{ kp.id }}" {% if kp.id|string in request.form.getlist('kp_ids') %}selected{% endif %}>{{ kp.path or kp.name }}</option>
+            {% else %}
+            <option value="" disabled>暂无可用高考知识点（可请管理员导入高考题库，或直接不选按难度组卷）</option>
             {% endfor %}
           </select>
           <div class="form-text">按知识点层级先修顺序（上级优先）尽量覆盖所选知识点；不选则仅按难度配比。</div>
@@ -68,6 +81,8 @@
           <select class="form-select" id="acGenericKps" name="generic_kps" multiple size="8" >
             {% for kp in generic_kps %}
             <option value="{{ kp }}" {% if kp in request.form.getlist('generic_kps') %}selected{% endif %}>{{ kp }}</option>
+            {% else %}
+            <option value="" disabled>暂无可用知识点（可按难度配比组卷）</option>
             {% endfor %}
           </select>
           <div class="form-text">不选且勾选下方“覆盖全部”时，优先覆盖该来源题库中所有知识点。</div>

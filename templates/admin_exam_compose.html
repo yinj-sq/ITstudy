@@ -8,8 +8,8 @@
       <span class="badge bg-success ms-2" id="totalScore">总分 0</span>
       <span class="badge bg-info text-dark ms-1" id="qCount">0 题</span>
     </h4>
-    <a href="/admin/exams" class="btn btn-outline-secondary btn-sm">
-      <i class="fas fa-arrow-left me-1"></i>返回试卷管理
+    <a href="{{ back_url|default('/admin/exams') }}" class="btn btn-outline-secondary btn-sm">
+      <i class="fas fa-arrow-left me-1"></i>{{ back_label|default('返回试卷管理') }}
     </a>
   </div>
 
@@ -23,9 +23,12 @@
       <div class="card h-100">
         <div class="card-header fw-bold"><i class="fas fa-database me-2"></i>题库（勾选后点「加入试卷」）</div>
         <div class="card-body pb-2">
+          {% if bank_scope_note %}
+          <div class="alert alert-info py-2 px-3 small mb-2" role="note"><i class="fas fa-circle-info me-1"></i>{{ bank_scope_note }}</div>
+          {% endif %}
           <div class="row g-2 mb-2">
-            <div class="col-md-4">
-              <select id="fType" class="form-select form-select-sm" aria-label="题型筛选">
+            <div class="{{ 'col-md-3' if bank_source_filter else 'col-md-4' }}">
+              <select id="fType" class="form-select form-select-sm" aria-label="题型筛选" onchange="bankPage=1;loadBank()">
                 <option value="">全部题型</option>
                 <option value="single">单选题</option>
                 <option value="multiple">多选题</option>
@@ -36,10 +39,19 @@
                 <option value="comprehensive">综合题</option>
               </select>
             </div>
-            <div class="col-md-5">
+            {% if bank_source_filter %}
+            <div class="col-md-3">
+              <select id="fSource" class="form-select form-select-sm" aria-label="题目来源筛选" onchange="bankPage=1;loadBank()">
+                <option value="">全部来源（个人 + 管理员公共）</option>
+                <option value="personal">我的个人题库</option>
+                <option value="admin_bank">管理员公共题库</option>
+              </select>
+            </div>
+            {% endif %}
+            <div class="{{ 'col-md-3' if bank_source_filter else 'col-md-5' }}">
               <input id="fKw" class="form-control form-control-sm" placeholder="题干关键字（当前页内筛选）" aria-label="题干关键字（当前页内筛选）">
             </div>
-            <div class="col-md-3">
+            <div class="{{ 'col-md-2' if bank_source_filter else 'col-md-3' }}">
               <button class="btn btn-sm btn-primary w-100" onclick="bankPage=1;loadBank()"><i class="fas fa-search me-1"></i>查询</button>
             </div>
           </div>
@@ -48,7 +60,9 @@
 <caption class="visually-hidden">数据表格</caption>
               <thead class="table-light"><tr>
                 <th style="width:34px;"></th><th style="width:56px;">ID</th>
-                <th style="width:88px;">题型</th><th style="width:64px;">分值</th><th>题干</th>
+                <th style="width:88px;">题型</th>
+                {% if bank_source_filter %}<th style="width:118px;">来源</th>{% endif %}
+                <th style="width:64px;">分值</th><th>题干</th>
               </tr></thead>
               <tbody id="bankBody"></tbody>
             </table>
@@ -76,6 +90,9 @@
 {% block scripts %}
 <script>
 var EXAM_ID = {{ exam.id }};
+var COMPOSE_BASE = "{{ compose_base_url|default('/admin/exams/' ~ exam.id ~ '/compose') }}";
+var BANK_URL = "{{ bank_url|default('/api/questions') }}";
+var HAS_SOURCE_COL = {{ 'true' if bank_source_filter else 'false' }};
 var LOCKED = {{ 'true' if locked else 'false' }};
 var TYPE_NAME = {single:'单选', multiple:'多选', judge:'判断', fill:'填空',
                  short_answer:'简答', python_fill:'Python填空', comprehensive:'综合', link:'外链'};
@@ -91,14 +108,25 @@ function typeName(t){return TYPE_NAME[t]||t;}
 /* ── 题库列表 ── */
 function loadBank(){
   var type = document.getElementById('fType').value;
+  var sourceEl = document.getElementById('fSource');
+  var source = sourceEl ? sourceEl.value : '';
   var kw = document.getElementById('fKw').value.trim();
-  var url = '/api/questions?page='+bankPage+'&page_size=20' +
-            (type ? '&question_type='+type : '');
+  var url = BANK_URL+'?page='+bankPage+'&page_size=20' +
+            (type ? '&question_type='+type : '') +
+            (source ? '&source='+encodeURIComponent(source) : '');
   fetch(url, {headers:{'X-CSRFToken':CSRF}})
     .then(function(r){return r.json();})
     .then(function(j){
       if(!j.success){alert(j.message||'加载失败');return;}
       bankTotalPages = j.total_pages || 1;
+      if (j.source_counts && sourceEl) {
+        var pOpt = sourceEl.querySelector('option[value="personal"]');
+        var aOpt = sourceEl.querySelector('option[value="admin_bank"]');
+        if (pOpt && j.source_counts.personal != null)
+          pOpt.textContent = '我的个人题库（' + j.source_counts.personal + ' 题）';
+        if (aOpt && j.source_counts.admin_bank != null)
+          aOpt.textContent = '管理员公共题库（' + j.source_counts.admin_bank + ' 题）';
+      }
       var rows = (j.data||[]).filter(function(q){
         return !kw || (q.content||'').indexOf(kw) !== -1;
       });
@@ -107,16 +135,23 @@ function loadBank(){
         var inPaper = paperIds.indexOf(q.id) !== -1;
         var checked = selSeq.indexOf(q.id) !== -1 && !inPaper && !LOCKED;
         var multi = (q.exam_ids||[]).length;
+        var srcBadge = '';
+        if (q.source === 'admin_bank') {
+          srcBadge = '<span class="badge bg-success-subtle text-success-emphasis border border-success-subtle">管理员公共题库</span>';
+        } else if (q.source === 'personal') {
+          srcBadge = '<span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle">我的个人题库</span>';
+        }
         return '<tr>' +
           '<td><input class="form-check-input bk-sel" type="checkbox" value="'+q.id+'"'+
           (checked ? ' checked' : '')+(inPaper||LOCKED ? ' disabled' : '')+'></td>' +
           '<td>'+q.id+'</td>' +
           '<td><span class="badge bg-secondary">'+esc(typeName(q.question_type))+'</span></td>' +
+          (HAS_SOURCE_COL ? '<td>'+(srcBadge || '<span class="text-muted">-</span>')+'</td>' : '') +
           '<td>'+(q.score != null ? q.score : '-')+'</td>' +
           '<td><div style="max-height:44px;overflow:hidden;" title="'+esc(q.content||'')+'">'+esc((q.content||'').replace(/<[^>]+>/g,'').slice(0,60))+'</div>' +
           (multi ? '<small class="text-muted">已属 '+multi+' 卷</small>' : '') +
           (inPaper ? '<small class="text-success"> ✓本卷</small>' : '') + '</td></tr>';
-      }).join('') || '<tr><td colspan="5" class="text-center text-muted py-3">无匹配题目</td></tr>';
+      }).join('') || '<tr><td colspan="'+(HAS_SOURCE_COL ? 6 : 5)+'" class="text-center text-muted py-3">无匹配题目</td></tr>';
       tb.querySelectorAll('.bk-sel').forEach(function(cb){
         cb.addEventListener('change', function(){ trackSel(cb); updateSelCount(); });
       });
@@ -215,7 +250,7 @@ function removeQ(qid){
 }
 function composePost(action, payload, okMsg){
   if(LOCKED) return;
-  fetch('/admin/exams/'+EXAM_ID+'/compose/'+action, {
+  fetch(COMPOSE_BASE+'/'+action, {
     method:'POST',
     headers:{'Content-Type':'application/json','X-CSRFToken':CSRF},
     body: JSON.stringify(payload)
@@ -250,7 +285,7 @@ if (paperBodyEl) {
 
 /* 初始加载 */
 loadBank();
-fetch('/admin/exams/'+EXAM_ID+'/compose/data', {headers:{'X-CSRFToken':CSRF}})
+fetch(COMPOSE_BASE+'/data', {headers:{'X-CSRFToken':CSRF}})
   .then(function(r){return r.json();})
   .then(function(j){ if(j.success) renderPaper(j.data); });
 </script>

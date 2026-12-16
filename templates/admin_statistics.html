@@ -90,7 +90,7 @@
           {% if session.get('is_admin') %}
           <td>
             <button type="button" class="btn btn-outline-danger btn-sm rounded-pill" title="删除该成绩记录"
-                    onclick="deleteResult({{ r.id }})">
+                    onclick="deleteResult(this)" data-result-id="{{ r.id }}">
               <i class="fas fa-trash"></i>
             </button>
           </td>
@@ -162,7 +162,8 @@ function postDeleteResult(url, ids, fieldName) {
 }
 
 // 单条成绩记录删除（保留确认提示）
-function deleteResult(id) {
+function deleteResult(btn) {
+  var id = (btn && btn.dataset) ? btn.dataset.resultId : btn;
   if (!confirm('确定删除此成绩记录？')) return;
   postDeleteResult('/admin/statistics/results/' + id + '/delete', [id], 'result_ids');
 }

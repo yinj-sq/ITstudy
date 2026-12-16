@@ -1,7 +1,7 @@
 """Flask JSON API 门面；具体路由按领域拆分到 api_*.py。"""
 from flask import Blueprint, session
 
-from app.decorators import admin_login_required
+from app.decorators import teacher_login_required
 from app.extensions import cache
 from app.utils import invalidate_exam_list_cache as _invalidate_exam_list_cache  # noqa: F401 (领域模块 re-export，见下)
 
@@ -93,11 +93,17 @@ def healthz():
 
 
 @api_bp.route('/events/<path:channel>')
-@admin_login_required
+@teacher_login_required
 def sse_events(channel):
-    """SSE 变更推送通道：版本号变化时推送 'refresh' 事件（2s 检查周期）。"""
+    """SSE 变更推送通道：版本号变化时推送 'refresh' 事件（2s 检查周期）。
+
+    管理员与教师均可订阅 classroom 通道（教师课堂大屏同样使用）。
+    其余通道仅管理员可用，避免教师越权订阅系统事件。
+    """
     import time as _time
     from flask import Response, jsonify
+    if not session.get('is_admin') and channel != 'classroom':
+        return jsonify({'success': False, 'message': '无权访问该通道'}), 403
     if not channel or len(channel) > 64:
         return jsonify({'success': False, 'message': '无效通道'}), 400
 

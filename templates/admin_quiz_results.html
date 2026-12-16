@@ -45,11 +45,11 @@
       <div class="row g-3 mb-3 qa-controls">
         <div class="col-md-4">
           <label for="quizAnalysisFile" class="form-label">资源页</label>
-          <select class="form-select" id="quizAnalysisFile" ></select>
+          <select class="form-select" id="quizAnalysisFile" ><option value="" disabled selected>正在加载…</option></select>
         </div>
         <div class="col-md-5">
           <label for="quizAnalysisQuestion" class="form-label">选项分析题目</label>
-          <select class="form-select" id="quizAnalysisQuestion" ></select>
+          <select class="form-select" id="quizAnalysisQuestion" ><option value="" disabled selected>正在加载…</option></select>
         </div>
         <div class="col-md-3 d-flex align-items-end">
           <label class="form-check mb-2"><input class="form-check-input" id="quizAnalysisTexture" type="checkbox">
@@ -192,7 +192,7 @@
               </td>
               <td>{{ r.submit_time.strftime('%m-%d %H:%M') if r.submit_time else '-' }}</td>
               <td>
-                <button class="btn btn-sm btn-outline-primary" onclick="showDetail({{ r.id }})" aria-label="查看">
+                <button class="btn btn-sm btn-outline-primary" onclick="showDetail(this)" data-result-id="{{ r.id }}" aria-label="查看">
                   <i class="fas fa-eye"></i>
                 </button>
               </td>
@@ -255,7 +255,8 @@ function escapeHtml(s) {
   return d.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
-function showDetail(resultId) {
+function showDetail(btn) {
+  var resultId = (btn && btn.dataset) ? btn.dataset.resultId : btn;
   var modal = new bootstrap.Modal(document.getElementById('detailModal'));
   document.getElementById('detailBody').innerHTML = '<div class="text-center py-4"><div class="spinner-border text-primary"></div></div>';
   modal.show();

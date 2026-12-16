@@ -584,7 +584,7 @@
 <script>
 document.querySelectorAll('.question-text, .form-check-label, .option-text, .analysis-text').forEach(function (el) {
   if (el.textContent.indexOf('$') === -1) return;
-  try { renderMathInElement(el, {delimiters: [
+  try { renderMathInElement(el, {output: 'mathml', delimiters: [
     {left: '$$', right: '$$', display: true},
     {left: '$', right: '$', display: false},
   ], throwOnError: false}); } catch (e) {}

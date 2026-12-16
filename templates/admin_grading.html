@@ -181,7 +181,7 @@
           <a href="{{ url_for('grading.grade_student', exam_id=exam.id, result_id=r.id) }}" class="btn btn-primary">
             <i class="fas fa-pen me-1"></i>{% if r.grading_status == 'fully_graded' %}复查{% else %}批改{% endif %}
           </a>
-          <button class="btn btn-outline-danger" onclick='deleteResult({{ exam.id }}, {{ r.id }}, {{ (s.name if s else "未知")|tojson }})' title="删除">
+          <button class="btn btn-outline-danger" onclick="deleteResult(this)" data-exam-id="{{ exam.id }}" data-result-id="{{ r.id }}" data-student-name="{{ s.name if s else '未知' }}" title="删除">
             <i class="fas fa-trash"></i>
           </button>
         </div>
@@ -408,7 +408,9 @@ function batchDelete() {
   document.body.appendChild(f);
   f.submit();
 }
-function deleteResult(examId, resultId, studentName) {
+function deleteResult(btn) {
+  var d = (btn && btn.dataset) ? btn.dataset : {};
+  var examId = d.examId, resultId = d.resultId, studentName = d.studentName || '未知';
   if (!confirm('确定要删除 ' + studentName + ' 的成绩记录吗？此操作不可恢复！')) return;
   var f = document.createElement('form');
   f.method = 'POST';

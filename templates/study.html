@@ -534,12 +534,17 @@
 
 <script>
 // ── 图片/媒体预览 ──
-function previewImage(url, name) {
-  document.getElementById('imgPreviewSrc').src = url;
-  document.getElementById('imgPreviewTitle').textContent = name;
+function previewImage(btn) {
+  var d = (btn && btn.dataset) ? btn.dataset : (btn || {});
+  document.getElementById('imgPreviewSrc').src = d.url || '';
+  document.getElementById('imgPreviewTitle').textContent = d.name || '';
   new bootstrap.Modal(document.getElementById('imgPreviewModal')).show();
 }
-function playMedia(url, name, type) {
+function playMedia(btn) {
+  var d = (btn && btn.dataset) ? btn.dataset : (btn || {});
+  var url = d.url || '';
+  var name = d.name || '';
+  var type = d.mediaType || d.type || 'video';
   document.getElementById('mediaPlayerTitle').textContent = name;
   var audio = document.getElementById('audioPlayer'), video = document.getElementById('videoPlayer');
   audio.classList.add('d-none'); audio.pause();

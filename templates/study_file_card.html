@@ -30,7 +30,7 @@
   </div>
 </div>
 {% elif f.ext in ('png','jpg','jpeg','gif','bmp','webp') %}
-<a href="#" onclick='previewImage({{ f.url|tojson }}, {{ f.name|tojson }});return false' class="file-card file-card-blue" title="{{ f.name }}">
+<a href="#" onclick="previewImage(this);return false" data-url="{{ f.url }}" data-name="{{ f.name }}" class="file-card file-card-blue" title="{{ f.name }}">
   <i class="fas fa-image file-card-icon"></i><span class="file-card-name">{{ f.name }}</span>
 </a>
 {% elif f.ext in ('mp4','webm','avi','mp3','wav','ogg') %}
@@ -39,7 +39,7 @@
   <i class="fas fa-download file-card-icon"></i><span class="file-card-name">{{ f.name }}</span>
 </a>
 {% else %}
-<a href="#" onclick='playMedia({{ f.url|tojson }}, {{ f.name|tojson }}, {{ ("audio" if f.ext in ("mp3","wav","ogg") else "video")|tojson }});return false' class="file-card file-card-yellow" title="{{ f.name }} — 点击播放">
+<a href="#" onclick="playMedia(this);return false" data-url="{{ f.url }}" data-name="{{ f.name }}" data-media-type="{{ 'audio' if f.ext in ('mp3','wav','ogg') else 'video' }}" class="file-card file-card-yellow" title="{{ f.name }} — 点击播放">
   <i class="fas fa-play file-card-icon"></i><span class="file-card-name">{{ f.name }}</span>
 </a>
 {% endif %}

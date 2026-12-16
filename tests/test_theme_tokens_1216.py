@@ -15,6 +15,23 @@ def test_theme_css_tokens_and_focus_styles():
     # 护眼与深色主题
     assert 'html[data-itstudy-theme="eye"]' in css
     assert 'html[data-bs-theme="dark"]' in css
+    # 护眼主题不得把深色下拉菜单/深色弹窗覆盖成浅底
+    assert 'html[data-itstudy-theme="eye"] .dropdown-menu:not(.dropdown-menu-dark)' in css
+    assert 'html[data-itstudy-theme="eye"] .dropdown-menu-dark' in css
+    assert 'html[data-itstudy-theme="eye"] .modal-content:not(.bg-dark)' in css
+
+
+def test_classroom_bigscreen_readable_in_eye_theme():
+    html = (ROOT / 'templates' / 'admin_classroom.html').read_text(encoding='utf-8')
+    assert 'html[data-itstudy-theme="eye"] body' in html
+    assert 'background: #0a0a2e !important' in html
+    # 底部管理栏有深色背景且不再仅 0.3 透明度
+    assert '.admin-bar' in html and 'opacity: 0.9' in html
+    assert 'rgba(10, 10, 46, .88)' in html
+    # 设置弹窗输入框/说明文字显式深色可读样式
+    assert '#settingsModal .form-control' in html
+    assert '#settingsModal .text-muted' in html
+    assert '.big-screen .form-select' in html
 
 
 def test_base_template_theme_wiring():

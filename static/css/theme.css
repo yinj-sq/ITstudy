@@ -88,10 +88,22 @@ html[data-itstudy-theme="eye"] body {
   background: #e8f1e4 !important;
   color: #1f2a1f;
 }
-html[data-itstudy-theme="eye"] .card,
-html[data-itstudy-theme="eye"] .dropdown-menu,
-html[data-itstudy-theme="eye"] .modal-content {
+html[data-itstudy-theme="eye"] .card:not(.bg-dark),
+html[data-itstudy-theme="eye"] .dropdown-menu:not(.dropdown-menu-dark),
+html[data-itstudy-theme="eye"] .modal-content:not(.bg-dark) {
   background-color: #f4faf1;
+}
+/* 深色下拉（如课堂大屏「全站菜单」）在护眼主题下必须保持深底浅字 */
+html[data-itstudy-theme="eye"] .dropdown-menu-dark {
+  --bs-dropdown-bg: #343a40;
+  --bs-dropdown-color: #dee2e6;
+  --bs-dropdown-link-color: #dee2e6;
+  --bs-dropdown-link-hover-color: #fff;
+  --bs-dropdown-link-hover-bg: rgba(255, 255, 255, .15);
+  --bs-dropdown-divider-bg: rgba(255, 255, 255, .15);
+  --bs-dropdown-header-color: #adb5bd;
+  background-color: #343a40;
+  color: #dee2e6;
 }
 html[data-itstudy-theme="eye"] .table {
   --bs-table-bg: transparent;

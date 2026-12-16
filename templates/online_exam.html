@@ -325,18 +325,17 @@
                     <div class="row">
                         <div class="col-md-6 mb-2">
                             <button type="button" class="btn btn-info w-100" 
-                                    onclick="downloadPythonFile({{ question.id }})">
+                                    onclick="downloadPythonFile(this)" data-question-id="{{ question.id }}">
                                 <i class="fas fa-download"></i> 打开试题
                             </button>
                         </div>
                         <div class="col-md-6 mb-2">
-                            <button type="button" class="btn btn-success w-100" 
-                                    onclick="document.getElementById('python-upload-{{ question.id }}').click()">
+                            <label class="btn btn-success w-100 mb-0" for="python-upload-{{ question.id }}">
                                 <i class="fas fa-upload"></i> 上传答案
-                            </button>
-                            <input type="file" id="python-upload-{{ question.id }}" 
-                                   class="d-none" accept=".py" 
-                                   onchange="uploadPythonAnswer({{ question.id }}, this.files[0])" aria-label="上传 Python 答案文件">
+                            </label>
+                            <input type="file" id="python-upload-{{ question.id }}"
+                                   class="d-none" accept=".py"
+                                   onchange="uploadPythonAnswer(this)" data-question-id="{{ question.id }}" aria-label="上传 Python 答案文件">
                         </div>
                     </div>
                 </div>
@@ -596,7 +595,8 @@
     }
 
     // 下载Python文件
-    function downloadPythonFile(questionId) {
+    function downloadPythonFile(btn) {
+        var questionId = (btn && btn.dataset) ? btn.dataset.questionId : btn;
         fetch(`/download_python_file/${questionId}`)
             .then(response => {
                 if (response.ok) {
@@ -623,7 +623,9 @@
     }
 
     // 上传Python答案
-    function uploadPythonAnswer(questionId, file) {
+    function uploadPythonAnswer(input) {
+        var questionId = (input && input.dataset) ? input.dataset.questionId : null;
+        var file = (input && input.files) ? input.files[0] : null;
         if (!file) {
             return;
         }
@@ -1273,7 +1275,7 @@
 <script>
 document.querySelectorAll('.question-text, .option-text, .form-check-label').forEach(function (el) {
   if (el.textContent.indexOf('$') === -1) return;
-  try { renderMathInElement(el, {delimiters: [
+  try { renderMathInElement(el, {output: 'mathml', delimiters: [
     {left: '$$', right: '$$', display: true},
     {left: '$', right: '$', display: false},
   ], throwOnError: false}); } catch (e) {}
