@@ -58,4 +58,21 @@ jobs:
         run: python -m ruff check app tests tools
 
       - name: Pytest
-        run: python -m pytest -q
+        shell: bash
+        run: |
+          set -o pipefail
+          python -m pytest -q --tb=short 2>&1 | tee pytest.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            {
+              echo '### Pytest failed'
+              echo '```'
+              grep -E '^(FAILED|ERROR)' pytest.log | head -80 || true
+              echo '```'
+              echo '### Tail'
+              echo '```'
+              tail -c 6000 pytest.log
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$status"
