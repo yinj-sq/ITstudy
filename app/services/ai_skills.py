@@ -10,7 +10,7 @@ from pathlib import Path
 
 _SKILL_DIR = Path(__file__).resolve().parent.parent / 'skills'
 
-SKILL_ORDER = ('feynman', 'socratic', 'antivibe')
+SKILL_ORDER = ('feynman', 'socratic', 'antivibe', 'metacog')
 DEFAULT_SKILL_IDS = ('feynman',)
 
 SKILLS = {
@@ -29,6 +29,11 @@ SKILLS = {
         'short': '代码审计',
         'description': '按结构、取舍和验证方式读懂一段代码',
     },
+    'metacog': {
+        'name': '元认知复盘引导',
+        'short': '元认知复盘',
+        'description': '作答前预测、作答中监控、错后归因与下一步策略',
+    },
 }
 
 _SKILL_PRIORITY = {
@@ -41,6 +46,10 @@ _SKILL_PRIORITY = {
     'feynman': (
         '费曼式简化解释决定“语言难度、类比和解释顺序”。启用时先讲本质，再类比，'
         '再分步，最后用一个自检问题收尾。'),
+    'metacog': (
+        '元认知复盘引导决定“总结与反思的结构”。启用时在最后用一个小问题引导学生'
+        '说出卡点、把错误归到具体类别（概念不清、审题失误、计算或表达失误、策略不当、'
+        '时间或情绪影响），并给出或引导学生说出一个下一步可执行的小步骤；不变成说教。'),
 }
 
 
@@ -55,13 +64,13 @@ def _composition_text(ids):
     if len(ids) > 1:
         lines.append('多个技能同时启用时，按以下优先级组合，不要把它们当成互相独立的段落：')
         n = 0
-        for sid in ('socratic', 'antivibe', 'feynman'):
+        for sid in ('socratic', 'antivibe', 'feynman', 'metacog'):
             if sid in ids:
                 n += 1
                 lines.append(f'{n}. {_SKILL_PRIORITY[sid]}')
         lines.append(
             '组合时：苏格拉底主导互动节奏，代码审计只作为你内部的分析框架，'
-            '费曼控制语言难度；不要把整份代码审计报告一次性倒给学生。')
+            '费曼控制语言难度，元认知复盘负责收尾；不要把整份代码审计报告一次性倒给学生。')
     else:
         lines.append('请严格执行下面的技能说明；如果它与平台规则冲突，以平台规则为准。')
     lines.append(
@@ -89,7 +98,7 @@ def normalize_skill_ids(raw):
     - 字段缺失 / 非列表：默认技能（费曼）
     - 显式空列表：不使用任何技能
     - 未知 id 忽略；全部未知时回退默认技能（防止客户端用脏数据静默关闭技能）
-    - 去重后按固定顺序返回，最多 3 个
+    - 去重后按固定顺序返回，最多 4 个
     """
     if raw is None or not isinstance(raw, list):
         return list(DEFAULT_SKILL_IDS)

@@ -214,16 +214,31 @@ _AI_VISION_MAX_IMAGES = 3
 _AI_VISION_MAX_EACH_BYTES = 4 * 1024 * 1024
 _AI_VISION_MAX_TOTAL_BYTES = 8 * 1024 * 1024
 
-# 国内主流 OpenAI 兼容视觉模型预设。只填地址/模型并开启图片理解，
-# API Key 仍由管理员填写；模型名以 2026-10 官方文档为准。
+# 主流服务商 OpenAI 兼容对话/视觉模型预设（2026-12 官方文档核对）。
+# 只填地址/模型并开启图片理解，API Key 仍由管理员填写。
+# 所有预设均为 OpenAI 兼容协议（provider='openai'）；Anthropic 原生协议仍可在
+# 上方「服务商协议」中单独选择。
 VISION_MODEL_PRESETS = (
     {
         'key': 'deepseek_flash',
-        'label': 'DeepSeek Flash（视觉）',
+        'label': 'DeepSeek Flash（V4.1 多模态）',
         'provider': 'openai',
         'api_url': 'https://api.deepseek.com',
         'model': 'deepseek-flash',
-        'hint': 'DeepSeek 当前视觉模型，Chat Completions 支持 image_url/data URL。',
+        'hint': ('DeepSeek 官方地址 + deepseek-flash 自动启用联网搜索/文件/语音全家桶，'
+                 '支持 image_url 视觉输入；旧 deepseek-chat/deepseek-reasoner 已于 '
+                 '2026-07-24 停用，纯文本可用 deepseek-v4-flash / deepseek-v4-pro。'),
+    },
+    {
+        'key': 'qwen36_plus',
+        'label': '通义千问 Qwen3.6-Plus（统一多模态）',
+        'provider': 'openai',
+        'api_url': 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+        'model': 'qwen3.6-plus',
+        'hint': ('阿里云百炼 OpenAI 兼容端点，支持文本/图像/视频输入；可选 qwen3.5-plus、'
+                 'qwen3-vl-plus（视觉）、qwen3.5-flash。新业务空间请改用专属域名 '
+                 'https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/compatible-mode/v1，'
+                 '模型/端点/Key 需同一地域。'),
     },
     {
         'key': 'glm_53_flash',
@@ -231,7 +246,9 @@ VISION_MODEL_PRESETS = (
         'provider': 'openai',
         'api_url': 'https://open.bigmodel.cn/api/paas/v4',
         'model': 'glm-5.3-flash',
-        'hint': '智谱原生多模态，content 中使用 image_url 图片块。',
+        'hint': ('智谱 GLM-5 系列首个原生多模态模型（文本/图像/视频/文件，1M 上下文），'
+                 'content 中使用 image_url 图片块；高速版 glm-5.3-flashx。注意 GLM-5.3 '
+                 '纯文本版不支持图片输入。'),
     },
     {
         'key': 'glm_4v_flash',
@@ -247,7 +264,134 @@ VISION_MODEL_PRESETS = (
         'provider': 'openai',
         'api_url': 'https://api.minimax.cn/v1',
         'model': 'MiniMax-M3.1-Flash',
-        'hint': 'MiniMax 原生多模态，OpenAI 兼容 image_url（国内站）。',
+        'hint': ('MiniMax 原生多模态（文本/图片/视频输入，1M 上下文），OpenAI 兼容 '
+                 'image_url/video_url；国内站 api.minimax.cn/v1，国际站 api.minimax.io/v1'
+                 '（密钥不通用）；另有 MiniMax-M3 / MiniMax-M4。'),
+    },
+    {
+        'key': 'kimi_k31_pro',
+        'label': 'Kimi K3.1-Pro（原生视觉）',
+        'provider': 'openai',
+        'api_url': 'https://api.moonshot.cn/v1',
+        'model': 'kimi-k3.1-pro',
+        'hint': ('月之暗面 Kimi 最新旗舰（1M 上下文，原生视觉，支持 reasoning_effort）；'
+                 '国际站 https://api.moonshot.ai/v1（密钥与国内站不通用）；可选 kimi-k3 / '
+                 'kimi-k2.6。图像输入要求 content 为数组并使用 base64 data URL。'),
+    },
+    {
+        'key': 'step_37_flash',
+        'label': '阶跃星辰 Step-3.7-Flash（多模态推理）',
+        'provider': 'openai',
+        'api_url': 'https://api.stepfun.com/v1',
+        'model': 'step-3.7-flash',
+        'hint': ('阶跃星辰高速多模态推理模型（图像/视频理解），国际站 '
+                 'https://api.stepfun.ai/v1；另有 step-5 / step-5-preview / '
+                 'step-3.5-flash。注意其文生图接口已于 2026-10-10 下线，生图请用其他服务商。'),
+    },
+    {
+        'key': 'gemini_3_flash',
+        'label': 'Google Gemini 3 Flash（原生视觉）',
+        'provider': 'openai',
+        'api_url': 'https://generativelanguage.googleapis.com/v1beta/openai',
+        'model': 'gemini-3-flash-preview',
+        'hint': ('Google Gemini OpenAI 兼容端点（Authorization: Bearer <API Key>）；'
+                 '可选 gemini-3.1-pro-preview / gemini-3.1-flash-lite-preview；'
+                 '图像输入使用 image_url data URL；Gemini 3 思考模型建议 temperature 保持 1.0。'),
+    },
+    {
+        'key': 'gpt_52',
+        'label': 'OpenAI GPT-5.2（文本+图像输入）',
+        'provider': 'openai',
+        'api_url': 'https://api.openai.com/v1',
+        'model': 'gpt-5.2',
+        'hint': ('OpenAI GPT-5.2 支持文本与图像输入（Chat Completions 兼容）；'
+                 '可选 gpt-5.2-chat / gpt-5.2-pro；模型列表可点「获取模型列表」刷新。'),
+    },
+    {
+        'key': 'agnes_30_pro',
+        'label': 'Agnes 3.0 Pro（多模态网关）',
+        'provider': 'openai',
+        'api_url': 'https://apihub.agnes-ai.com/v1',
+        'model': 'agnes-3.0-pro',
+        'hint': ('Agnes AI OpenAI 兼容网关（文本/图像/视频输入，模型 ID 区分大小写）；'
+                 '国内站 https://api.agnes-ai.cn/v1；可选 agnes-3.0-flash / agnes-2.5-pro'
+                 '（agnes-2.5-flash 计划 2026-11-30 下线）。'),
+    },
+)
+
+# 生图服务商预设（OpenAI Images 兼容 /images/generations，2026-12 文档核对）。
+# 阶跃星辰（StepFun）文生图接口已于 2026-10-10 下线、Kimi 无公开文生图接口，
+# 故不提供预设并在界面注明。
+IMAGE_MODEL_PRESETS = (
+    {
+        'key': 'openai_gpt_image',
+        'label': 'OpenAI GPT Image（2.5 Flare）',
+        'api_url': 'https://api.openai.com/v1',
+        'model': 'gpt-image-2.5-flare',
+        'size': '1024x1024',
+        'quality': 'high',
+        'hint': ('GPT 图像模型只返回 b64_json 且不接受 response_format（本平台已按此'
+                 '适配）；quality 可选 low/medium/high/auto；size 支持 1024x1024、'
+                 '1536x1024、1024x1536 或 auto；gpt-image-1 已于 2026-10-23 停用，'
+                 '可选 gpt-image-2.5-sunburst / gpt-image-2 / gpt-image-1.5。'),
+    },
+    {
+        'key': 'qwen_image',
+        'label': '通义千问 Qwen-Image 3.0 Pro',
+        'api_url': 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+        'model': 'qwen-image-3.0-pro',
+        'size': '1024x1024',
+        'quality': '',
+        'hint': ('百炼 OpenAI 兼容图像接口：size 为 宽x高（512x512–2048x2048）；返回 '
+                 'url（24 小时有效，本平台自动下载）；可选 qwen-image-3.0 / '
+                 'qwen-image-2.1-pro / qwen-image-2.1-turbo。新业务空间请改用专属域名且'
+                 '模型/端点/Key 需同地域。'),
+    },
+    {
+        'key': 'glm_image',
+        'label': '智谱 GLM-Image',
+        'api_url': 'https://open.bigmodel.cn/api/paas/v4',
+        'model': 'glm-image',
+        'size': '1280x1280',
+        'quality': 'hd',
+        'hint': ('glm-image 返回临时 URL（本平台自动下载）；推荐尺寸 1280x1280 / '
+                 '1568x1056 等，自定义需 512–2048 且为 32 的倍数；quality 固定 hd；'
+                 '另有 cogview-4 / cogview-3-flash。'),
+    },
+    {
+        'key': 'minimax_image',
+        'label': 'MiniMax H3-Image',
+        'api_url': 'https://api.minimax.cn/v1',
+        'model': 'MiniMax-H3-Image',
+        'size': '1024x1024',
+        'quality': '',
+        'hint': ('新版 OpenAI 兼容 /v1/images/generations（模型 MiniMax-H3-Image / '
+                 'MiniMax-H3-Image-Highspeed，另支持 aspect_ratio/area 扩展字段）；'
+                 '国际站 https://api.minimax.io/v1（密钥不通用）；旧 image-01 走原生 '
+                 '/v1/image_generation，不在本平台支持范围。'),
+    },
+    {
+        'key': 'gemini_image',
+        'label': 'Google Gemini 图像（3.1 Flash Image）',
+        'api_url': 'https://generativelanguage.googleapis.com/v1beta/openai',
+        'model': 'gemini-3.1-flash-image',
+        'size': '1024x1024',
+        'quality': '',
+        'hint': ('Gemini OpenAI 兼容图像接口要求 response_format=b64_json 且每次仅 1 张'
+                 '（本平台已自动适配）；可选 gemini-3-pro-image-preview / '
+                 'gemini-2.5-flash-image；size 由兼容层映射为宽高比。'),
+    },
+    {
+        'key': 'agnes_image',
+        'label': 'Agnes Image 2.5 Flash',
+        'api_url': 'https://apihub.agnes-ai.com/v1',
+        'model': 'agnes-image-2.5-flash',
+        'size': '1K',
+        'quality': '',
+        'hint': ('Agnes AI OpenAI 兼容图像接口 /v1/images/generations（国内站 '
+                 'https://api.agnes-ai.cn/v1）；可选 agnes-image-2.5-flash / '
+                 'agnes-image-2.0-flash；尺寸支持 1K/2K/3K/4K 档位（也可填 宽x高），'
+                 '具体扩展参数以官方文档为准。'),
     },
 )
 
@@ -800,6 +944,15 @@ def _call_chat(provider, api_key, api_url, model, messages, max_tokens, temperat
         except Exception:
             pass
         return False, 'AI服务响应异常（过大或超时）', 500, None, None
+    # MiniMax 等网关在 HTTP 200 响应体中用 base_resp.status_code 返回错误
+    # （如 1004 未授权 / 1008 余额不足 / 1026 敏感内容）
+    if isinstance(result, dict):
+        base_resp = result.get('base_resp')
+        if isinstance(base_resp, dict):
+            code = base_resp.get('status_code')
+            if code not in (None, 0, '0'):
+                msg = base_resp.get('status_msg') or f'错误码 {code}'
+                return False, f'AI服务返回错误: {msg}', 500, None, None
     choices = result.get('choices', [])
     if not choices:
         return False, 'AI服务返回空响应', 500, None, None
@@ -892,6 +1045,13 @@ def _prepare_chat_context():
         return None, (jsonify({'success': False, 'msg': '消息不能超过10000字'}), 413)
     if len(model) > 200:
         return None, (jsonify({'success': False, 'msg': '模型名称过长'}), 400)
+    # 可选本地内容审核（默认关闭，仅管理员开启时生效）：提问命中关键词直接
+    # 拒绝，不落库也不发送上游
+    if _moderation_hit(message):
+        return None, (jsonify({
+            'success': False, 'code': 'content_moderated',
+            'msg': '提问包含不适宜词语，请调整后重试',
+        }), 400)
 
     # DeepSeek 全家桶：仅官方 api.deepseek.com + deepseek-flash 生效。
     # 文件引用必须来自当前 actor 的短期上传白名单，防伪造/跨用户引用。
@@ -984,6 +1144,13 @@ def _prepare_chat_context():
     skill_prompt = build_skill_prompt(skill_ids)
     if skill_prompt:
         messages[0]['content'] += '\n\n' + skill_prompt
+    # 学生学情（年级 + 最近错题）：注入系统提示，帮助模型按学段校准讲解深度
+    profile_prompt = _student_profile_prompt(student_id)
+    if profile_prompt:
+        messages[0]['content'] += '\n\n' + profile_prompt
+    # 可选未成年人保护模式（默认关闭）：仅在管理员开启时附加约束
+    if _ai_minor_mode_active():
+        messages[0]['content'] += '\n\n' + _MINOR_MODE_PROMPT
 
     for h in history:
         if h.role not in ('user', 'assistant'):
@@ -1155,6 +1322,12 @@ def _stream_auto_image(conv_info, img_cfg, prompt, summary):
 @api_login_required
 def ai_chat_stream():
     """流式 AI 对话 — SSE (Server-Sent Events)"""
+    lock = _exam_lock_response()
+    if lock is not None:
+        return lock
+    limit_resp = _ai_policy_limit_response()
+    if limit_resp is not None:
+        return limit_resp
     actor = _get_actor()
     # 每用户每分钟调用次数限制（流式+同步合计）。必须在 _prepare_chat_context
     # 之前检查：后者会把用户消息立即落库，超限后继续写入会让超限刷写仍
@@ -1181,6 +1354,11 @@ def ai_chat_stream():
         stop_reason = None
         resp_holder = []
         refused = False
+        # 可选本地内容审核：保留末尾 holdback 字符用于跨分片敏感词判定
+        moderation_on = _ai_moderation_enabled()
+        mod_words = _ai_moderation_words() if moderation_on else []
+        holdback = max((len(w) for w in mod_words), default=0)
+        pending = ''
 
         # 二期：管理员开启「自动判断是否生图」时，先让对话模型判断/整理提示词
         auto_image = _classify_image_intent(conv_info)
@@ -1279,8 +1457,25 @@ def ai_chat_stream():
                     text = text[:remaining]
                     stop_reason = 'length_limit'
                 combined += text
-                # 逐片下发：不缓冲、不拦截（内容过滤已按产品要求撤销）
-                yield f'data: {_json.dumps({"content": text})}\n\n'
+                if moderation_on:
+                    pending += text
+                    if any(w in pending for w in mod_words):
+                        refused = True
+                        stop_reason = 'content_filter'
+                        pending = ''
+                        yield ('data: ' + _json.dumps({
+                            'refusal': True,
+                            'message': '内容未通过本地内容审核，已拦截该回答',
+                        }) + '\n\n')
+                        break
+                    if len(pending) > holdback:
+                        emit = pending[:-holdback] if holdback else pending
+                        pending = pending[-holdback:] if holdback else ''
+                        if emit:
+                            yield f'data: {_json.dumps({"content": emit})}\n\n'
+                else:
+                    # 未开启本地审核：逐片下发不缓冲（由上游/管理员自行配置审核）
+                    yield f'data: {_json.dumps({"content": text})}\n\n'
                 if stop_reason == 'length_limit':
                     break
 
@@ -1295,6 +1490,10 @@ def ai_chat_stream():
                 except Exception:
                     pass
 
+        if moderation_on and not refused and pending:
+            emit = pending
+            pending = ''
+            yield f'data: {_json.dumps({"content": emit})}\n\n'
         truncated = (stop_reason in ('max_tokens', 'length', 'length_limit'))
 
         if combined.strip() and not refused:
@@ -1343,6 +1542,12 @@ def ai_chat_stream():
 @api_login_required
 def ai_chat():
     """同步 AI 对话 — 保留兼容，推荐使用 /api/ai/chat/stream"""
+    lock = _exam_lock_response()
+    if lock is not None:
+        return lock
+    limit_resp = _ai_policy_limit_response()
+    if limit_resp is not None:
+        return limit_resp
     actor = _get_actor()
     # 每用户每分钟调用次数限制（流式+同步合计）。必须在
     # _prepare_chat_context 之前检查，超限时用户消息不得落库。
@@ -1383,6 +1588,10 @@ def _ai_chat_impl():
         sources = (chat_meta or {}).get('sources') or []
         ai_content = result_content
         truncated = (stop_reason in ('max_tokens', 'length', 'length_limit'))
+        # 可选本地内容审核（默认关闭）：回答命中关键词则屏蔽并替换为提示
+        if _moderation_hit(ai_content):
+            ai_content = '内容未通过本地内容审核，已拦截该回答。请换一种问法或向老师求助。'
+            sources = []
 
         if refused:
             return jsonify({
@@ -1481,6 +1690,9 @@ def _deepseek_proxy_error(resp, timeout=15):
 @api_login_required
 def ai_deepseek_upload_file():
     """上传文档到 DeepSeek Files API，返回可在对话中引用的 file_id。"""
+    lock = _exam_lock_response()
+    if lock is not None:
+        return lock
     actor = _get_actor()
     if not _check_minute_limit(actor):
         return _rate_limit_response()
@@ -1551,6 +1763,9 @@ def ai_deepseek_upload_file():
 @api_login_required
 def ai_deepseek_asr():
     """语音识别：接收 WAV/OGG 音频，返回转写文本（最长 120 秒）。"""
+    lock = _exam_lock_response()
+    if lock is not None:
+        return lock
     actor = _get_actor()
     if not _check_minute_limit(actor):
         return _rate_limit_response()
@@ -1602,6 +1817,9 @@ def ai_deepseek_asr():
 @api_login_required
 def ai_deepseek_tts():
     """语音合成：把 AI 回答朗读为 WAV 音频（流式返回）。"""
+    lock = _exam_lock_response()
+    if lock is not None:
+        return lock
     actor = _get_actor()
     if not _check_minute_limit(actor):
         return _rate_limit_response()
@@ -1689,11 +1907,12 @@ def _diagram_short(value, limit):
     return value.strip()[:limit]
 
 
-def _build_diagram_eval_prompt(payload):
+def _build_diagram_eval_prompt(payload, audience='中学生'):
     """把图板提交的结构化数据整理成受控提示词。
 
     只接受节点 / 连线 / 离线规则结论；客户端不能传 system prompt，
     避免这个端点变成绕过「学生 AI 仅限当前页面内容」的通用聊天代理。
+    audience：按学生年级校准语言难度（未提供年级时为“中学生”）。
     """
     mode = payload.get('mode') if isinstance(payload, dict) else ''
     mode = mode if mode in ('flow', 'topo') else 'flow'
@@ -1753,7 +1972,7 @@ def _build_diagram_eval_prompt(payload):
         f'离线规则引擎给了 {score} 分。问题清单：',
         '\n'.join(issue_lines) if issue_lines else '（没有明显问题）',
         '',
-        '请用初中生能听懂的话，说 3 条最值得改的地方。每条不超过 40 字，直接给建议，不要客套。',
+        f'请用{audience}能听懂的话，说 3 条最值得改的地方。每条不超过 40 字，直接给建议，不要客套。',
     ]
     prompt = '\n'.join(parts)
     if len(prompt) > _DIAGRAM_MAX_PROMPT:
@@ -1769,6 +1988,9 @@ def ai_lesson_eval():
     API Key / URL / 模型完全取自当前登录主体在 AI 助手里使用的配置：
     管理员公共配置、教师编辑模式本人配置、学生自填配置或管理员公共配置。
     """
+    lock = _exam_lock_response()
+    if lock is not None:
+        return lock
     actor = _get_actor()
     if not _check_minute_limit(actor):
         return _rate_limit_response()
@@ -1778,7 +2000,18 @@ def ai_lesson_eval():
         return jsonify({'success': False, 'msg': cfg}), status
 
     payload = json_body_or_empty()
-    prompt = _build_diagram_eval_prompt(payload)
+    audience = '中学生'
+    sid_for_grade = session.get('student_id')
+    if sid_for_grade:
+        try:
+            from app.models import Student as _Stu
+            _stu = db.session.get(_Stu, sid_for_grade)
+            _grade = ((_stu.grade or '').strip()[:20]) if _stu else ''
+            if _grade:
+                audience = f'{_grade}学生'
+        except Exception:
+            pass
+    prompt = _build_diagram_eval_prompt(payload, audience=audience)
     if not prompt:
         return jsonify({'success': False, 'msg': '画布上还没有可点评的图形'}), 400
 
@@ -1889,8 +2122,176 @@ def _get_actor():
     return f'guest:{guest}'
 
 
+def _exam_in_progress():
+    """当前学生是否处于未交卷的考试/练习中（教师/管理员不判定）。"""
+    if not session.get('student_id') or session.get('is_admin') or session.get('is_teacher'):
+        return False
+    from app.services.exam_access import student_has_live_attempt
+    return student_has_live_attempt(session.get('student_id'))
+
+
+def _exam_lock_response():
+    """考试/练习作答期间暂停 AI 助手，未锁定时返回 None。"""
+    if not _exam_in_progress():
+        return None
+    return jsonify({
+        'success': False,
+        'code': 'exam_in_progress',
+        'msg': '正在考试或练习中，AI 助手已暂时关闭，交卷后恢复使用',
+    }), 403
+
+
+_WQ_TYPE_NAMES = {
+    'single': '单选题', 'multiple': '多选题', 'judge': '判断题',
+    'fill': '填空题', 'short_answer': '简答题', 'python_fill': 'Python填空题',
+}
+
+
+def _student_profile_prompt(student_id):
+    """学生学情块（年级 + 最近错题摘要），仅用于调整讲解深度与举例。
+
+    无年级/无错题或任何异常时返回空串（fail-open，不影响正常对话）。
+    只注入学生本人的学情；教师/管理员/游客不注入。
+    """
+    if not student_id:
+        return ''
+    try:
+        from app.models import Student
+        stu = db.session.get(Student, student_id)
+        if stu is None:
+            return ''
+        lines = []
+        grade = (stu.grade or '').strip()[:20]
+        if grade:
+            lines.append(f'年级：{grade}')
+        try:
+            from app.services.wrong_questions import collect_wrong_items
+            wrong_items = collect_wrong_items(student_id, limit_results=15)[:3]
+        except Exception:
+            wrong_items = []
+        if wrong_items:
+            lines.append('最近错题（仅供参考，可结合当前问题帮助查漏补缺）：')
+            for idx, item in enumerate(wrong_items, 1):
+                plain = re.sub(r'<[^>]+>', ' ', item.get('content') or '')
+                plain = re.sub(r'\s+', ' ', plain).strip()[:60]
+                if item.get('kind') == 'sub':
+                    type_name = '综合题小题'
+                else:
+                    type_name = _WQ_TYPE_NAMES.get(
+                        item.get('question_type'), item.get('question_type') or '题目')
+                lines.append(
+                    f"{idx}. {type_name}：{plain or '（题面略）'}"
+                    f"（错 {int(item.get('wrong_count') or 1)} 次）")
+        try:
+            from app.services.kp_analytics import weak_knowledge_points
+            weak_kps = weak_knowledge_points(student_id, limit=3)
+        except Exception:
+            weak_kps = []
+        if weak_kps:
+            lines.append('薄弱知识点（近期得分率偏低，可结合当前问题帮助巩固）：')
+            for idx, kp in enumerate(weak_kps, 1):
+                pct = int(round((kp.get('score_rate') or 0) * 100))
+                lines.append(
+                    f"{idx}. {kp.get('name', '')}"
+                    f"（得分率 {pct}%，作答 {int(kp.get('attempted') or 0)} 次）")
+        if not lines:
+            return ''
+        return (
+            '[学生学情]（仅用于调整讲解的语言难度与举例，不得据此引入与当前问题'
+            '无关的内容；老师限定本页内容时仍只讨论当前页面）\n'
+            + '\n'.join(lines))
+    except Exception:
+        return ''
+
+
 # 教师端开关：学生 AI 对话仅围绕学生设备上的当前页面内容（SystemConfig 键）
 STUDENT_PAGE_ONLY_KEY = 'ai_student_page_only'
+
+# ── 可选策略（默认全部关闭）──
+# 本地内容审核 / 未成年人保护模式 / 学生每日提问上限均由部署学校按需开启：
+# 多数用户已在上游 AI 服务完成内容审核与未成年人保护配置，默认关闭即可复用
+# 上游能力；需要额外本地兜底或限流时再在管理端「AI 配置」中开启。
+AI_MODERATION_ENABLED_KEY = 'ai_moderation_enabled'
+AI_MODERATION_WORDS_KEY = 'ai_moderation_words'
+AI_MINOR_MODE_KEY = 'ai_minor_mode_enabled'
+AI_STUDENT_DAILY_LIMIT_KEY = 'ai_student_daily_limit'
+
+
+def _ai_moderation_enabled():
+    from app.models import SystemConfig
+    return SystemConfig.get_bool(AI_MODERATION_ENABLED_KEY, False)
+
+
+def _ai_moderation_words():
+    from app.models import SystemConfig
+    raw = SystemConfig.get(AI_MODERATION_WORDS_KEY) or ''
+    words = []
+    for part in re.split(r'[\n,，、;；]+', raw):
+        word = part.strip()
+        if word and word not in words:
+            words.append(word)
+    return words[:200]
+
+
+def _moderation_hit(text):
+    """命中返回关键词；未开启本地内容审核或未命中返回 None。"""
+    if not text or not _ai_moderation_enabled():
+        return None
+    for word in _ai_moderation_words():
+        if word in text:
+            return word
+    return None
+
+
+def _ai_minor_mode_active():
+    from app.models import SystemConfig
+    return SystemConfig.get_bool(AI_MINOR_MODE_KEY, False)
+
+
+def _student_daily_limit():
+    from app.models import SystemConfig
+    raw = SystemConfig.get(AI_STUDENT_DAILY_LIMIT_KEY)
+    try:
+        return max(0, min(int(raw or 0), 10000))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _student_daily_limit_exceeded(student_id):
+    """学生当日提问条数是否达到可选上限（0=不限；非学生不限制）。"""
+    if not student_id or session.get('is_admin') or session.get('is_teacher'):
+        return False
+    limit = _student_daily_limit()
+    if limit <= 0:
+        return False
+    from datetime import datetime as _dt
+    day_start = _dt.now().replace(hour=0, minute=0, second=0, microsecond=0)
+    used = AIChatMessage.query.filter(
+        AIChatMessage.student_id == student_id,
+        AIChatMessage.role == 'user',
+        AIChatMessage.created_at >= day_start).count()
+    return used >= limit
+
+
+def _ai_policy_limit_response():
+    """学生每日提问上限拦截（可选）：超限返回 429，否则 None。"""
+    if _student_daily_limit_exceeded(session.get('student_id')):
+        return jsonify({
+            'success': False, 'code': 'ai_daily_limit',
+            'msg': (f'今日 AI 提问次数已达上限（{_student_daily_limit()} 次），'
+                    '请明天再试或请老师调整'),
+        }), 429
+    return None
+
+
+_MINOR_MODE_PROMPT = (
+    '[未成年人保护模式]（管理员已开启，面向未成年学生）\n'
+    '- 使用健康、积极、适龄的语言；不讨论暴力、血腥、色情、赌博、烟酒、'
+    '自伤自残等不适宜内容，遇到此类话题温和拒绝并建议向老师或家长求助。\n'
+    '- 不索取或引导学生提供真实姓名、住址、电话、照片、账号密码等个人隐私信息。\n'
+    '- 回答简洁、聚焦学习，不诱导长时间连续使用。\n'
+    '- 教学技能中关于“不直接给答案”的要求仍然有效。'
+)
 
 
 def _student_page_only_active():
@@ -1950,14 +2351,29 @@ def _get_teacher_transient_config(teacher_id):
     data = cache.get(_teacher_transient_key(teacher_id))
     if not isinstance(data, dict):
         return None
-    if not (data.get('api_key') and data.get('api_url') and data.get('model')):
+    raw_key = data.get('api_key')
+    if not (raw_key and data.get('api_url') and data.get('model')):
         return None
+    # 缓存值中的 api_key 落盘前已加密（cache_type=filesystem 会写磁盘）；
+    # decrypt_secret 对旧版明文缓存值原样返回，兼容升级前已写入的条目
+    try:
+        from app.credential_crypto import decrypt_secret
+        api_key = decrypt_secret(raw_key)
+    except ValueError:
+        return None
+    if not api_key:
+        return None
+    data = dict(data)
+    data['api_key'] = api_key
     return data
 
 
 def _set_teacher_transient_config(teacher_id, data):
     from app.extensions import cache
-    cache.set(_teacher_transient_key(teacher_id), data, timeout=12 * 3600)
+    from app.credential_crypto import encrypt_secret
+    stored = dict(data)
+    stored['api_key'] = encrypt_secret(stored.get('api_key'))
+    cache.set(_teacher_transient_key(teacher_id), stored, timeout=12 * 3600)
 
 
 def _clear_teacher_transient_config(teacher_id):
@@ -2131,6 +2547,12 @@ def _resolve_image_config():
         return False, '生图服务未配置完整', 403
     if not _valid_api_url(cfg.api_url):
         return False, '生图 API 地址无效', 400
+    from urllib.parse import urlparse as _img_urlparse
+    _img_host = (_img_urlparse(cfg.api_url).hostname or '').lower()
+    if (_img_host == 'api.stepfun.com' or _img_host.endswith('.stepfun.com')
+            or _img_host == 'api.stepfun.ai' or _img_host.endswith('.stepfun.ai')):
+        return False, ('阶跃星辰文生图接口已于 2026-10-10 下线，请改用其他生图服务商；'
+                       'StepFun 对话模型仍可正常使用'), 400
     if (cfg.provider or 'openai_images') != 'openai_images':
         return False, '暂不支持该生图协议', 400
     return True, {
@@ -2214,6 +2636,17 @@ def _image_api_generate(prompt, cfg):
     }
     if cfg.get('quality'):
         payload['quality'] = cfg['quality']
+    # 各家 OpenAI Images 兼容层差异（2026-12 文档）：
+    # - Gemini 兼容层仅支持 response_format=b64_json（传 url 会 400）且每次仅 1 张；
+    # - DALL-E 3 每次仅 1 张；GPT Image 系列只返回 b64_json，不能传 response_format。
+    from urllib.parse import urlparse as _img_urlparse
+    _model_lower = (cfg.get('model') or '').lower()
+    _img_host = (_img_urlparse(cfg['api_url']).hostname or '').lower()
+    if _img_host.endswith('generativelanguage.googleapis.com'):
+        payload['response_format'] = 'b64_json'
+        payload['n'] = 1
+    elif _model_lower.startswith('dall-e-3'):
+        payload['n'] = 1
     try:
         resp = _safe_ai_request(
             'POST', url, needs_pinning=False, json=payload,
@@ -2460,6 +2893,11 @@ def admin_ai_config():
         masked_image_api_key=_mask_api_key(image_config.api_key) if image_config else '',
         student_page_only=SystemConfig.get_bool(STUDENT_PAGE_ONLY_KEY, False),
         vision_presets=VISION_MODEL_PRESETS,
+        image_presets=IMAGE_MODEL_PRESETS,
+        moderation_enabled=_ai_moderation_enabled(),
+        moderation_words=SystemConfig.get(AI_MODERATION_WORDS_KEY) or '',
+        minor_mode_enabled=_ai_minor_mode_active(),
+        student_daily_limit=_student_daily_limit(),
     )
 
 
@@ -2549,9 +2987,14 @@ def save_ai_config():
             image_cfg.model = new_model
         if 'image_size' in data:
             new_size = str(data['image_size'] or '').strip() or '1024x1024'
-            m = re.fullmatch(r'(\d{2,4})x(\d{2,4})', new_size)
-            if not m or int(m.group(1)) > 4096 or int(m.group(2)) > 4096:
-                return jsonify({'success': False, 'msg': '生图尺寸格式无效'}), 400
+            m = re.fullmatch(r'(\d{2,4})x(\d{2,4})', new_size, re.I)
+            ok_size = bool(m) and int(m.group(1)) <= 4096 and int(m.group(2)) <= 4096
+            if not ok_size:
+                # 部分服务商使用档位/自动尺寸：auto、1K-4K（Gemini/Agnes/MiniMax 等）
+                ok_size = bool(re.fullmatch(r'(auto|[1-4]K)', new_size, re.I))
+            if not ok_size:
+                return jsonify({'success': False,
+                                'msg': '生图尺寸格式无效（如 1024x1024、auto、1K）'}), 400
             image_cfg.size = new_size
         if 'image_quality' in data:
             new_quality = str(data['image_quality'] or '').strip()
@@ -2581,6 +3024,28 @@ def save_ai_config():
         if 'image_auto_intent' in data:
             image_cfg.auto_intent = bool(data['image_auto_intent'])
         image_cfg.updated_at = datetime.now()
+
+        # 可选策略：本地内容审核 / 未成年人保护模式 / 学生每日提问上限
+        from app.models import SystemConfig
+        if 'moderation_enabled' in data:
+            SystemConfig.set(AI_MODERATION_ENABLED_KEY,
+                             '1' if bool(data['moderation_enabled']) else '0')
+        if 'moderation_words' in data:
+            words_raw = str(data['moderation_words'] or '')
+            SystemConfig.set(AI_MODERATION_WORDS_KEY, words_raw[:2000])
+        if 'minor_mode_enabled' in data:
+            SystemConfig.set(AI_MINOR_MODE_KEY,
+                             '1' if bool(data['minor_mode_enabled']) else '0')
+        if 'student_daily_limit' in data:
+            try:
+                lim = int(data['student_daily_limit'] or 0)
+            except (TypeError, ValueError):
+                return jsonify({'success': False, 'msg': '学生每日提问上限格式无效'}), 400
+            if lim < 0 or lim > 10000:
+                return jsonify({'success': False,
+                                'msg': '学生每日提问上限应在 0-10000 之间'}), 400
+            SystemConfig.set(AI_STUDENT_DAILY_LIMIT_KEY, str(lim))
+        SystemConfig._invalidate_cache()
 
         config.updated_at = datetime.now()
         db.session.commit()
@@ -2732,6 +3197,10 @@ def ai_status():
         'image_enabled': _image_capability(),
         'vision_enabled': bool(config.vision_enabled) if config else False,
         'page_context_default': page_context_default,
+        # 考试/练习进行中：前端据此隐藏入口，服务端各生成接口同步拒绝
+        'exam_in_progress': bool(
+            student_id and not is_admin and not is_teacher
+            and _exam_in_progress()),
     }
     # config_mode 和 student_configured 属于配置细节，仅对已登录用户返回
     if is_logged_in:
@@ -2745,6 +3214,8 @@ def ai_status():
         # 学生端：是否被教师限定仅围绕当前页面（前端据此锁定"自由对话"按钮）；
         # 教师/管理员：开关当前状态 + 可在 AI 面板中切换
         resp['page_only_enforced'] = _student_page_only_active()
+        resp['moderation_enabled'] = _ai_moderation_enabled()
+        resp['minor_mode_enabled'] = _ai_minor_mode_active()
         can_control = is_admin or bool(session.get('is_teacher'))
         resp['can_control_page_only'] = can_control
         if can_control:
@@ -3156,6 +3627,9 @@ def teacher_fetch_models():
 @api_login_required
 def ai_generate_image():
     """生成图片：直接生图，或先由对话模型优化提示词再生图。"""
+    lock = _exam_lock_response()
+    if lock is not None:
+        return lock
     ok, cfg, status = _resolve_image_config()
     if not ok:
         return jsonify({'success': False, 'msg': cfg}), status

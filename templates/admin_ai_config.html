@@ -12,7 +12,7 @@
           <div class="mb-3">
             <label class="form-label">服务商协议</label>
             <select id="providerSelect" class="form-select rounded-pill" onchange="onProviderChange()">
-              <option value="openai" {% if not config.provider or config.provider == 'openai' %}selected{% endif %}>OpenAI 兼容（OpenAI/DeepSeek/通义/智谱/月之暗面等）</option>
+              <option value="openai" {% if not config.provider or config.provider == 'openai' %}selected{% endif %}>OpenAI 兼容（GPT / DeepSeek / 通义千问 / Kimi / 智谱 GLM / MiniMax / 阶跃 Step / Gemini / Agnes 等）</option>
               <option value="anthropic" {% if config.provider == 'anthropic' %}selected{% endif %}>Anthropic（Claude 原生 /v1/messages）</option>
             </select>
             <small class="text-muted">选择 API 协议格式。Anthropic 使用 x-api-key 认证与 /v1/messages 端点。</small>
@@ -20,7 +20,7 @@
           <div class="mb-3">
             <label class="form-label">API URL</label>
             <input type="text" id="apiUrl" class="form-control rounded-pill" value="{{ config.api_url or '' }}" placeholder="例如: https://api.openai.com/v1">
-            <small class="text-muted" id="apiUrlHint">OpenAI兼容的API地址，如：https://api.openai.com/v1、https://api.deepseek.com/v1</small>
+            <small class="text-muted" id="apiUrlHint">OpenAI 兼容 API 根地址（不含 /chat/completions）：<code>https://api.openai.com/v1</code>、<code>https://api.deepseek.com</code>、<code>https://dashscope.aliyuncs.com/compatible-mode/v1</code>（通义Qwen）、<code>https://api.moonshot.cn/v1</code>（Kimi）、<code>https://open.bigmodel.cn/api/paas/v4</code>（智谱GLM）、<code>https://api.minimax.cn/v1</code>、<code>https://api.stepfun.com/v1</code>（阶跃）、<code>https://generativelanguage.googleapis.com/v1beta/openai</code>（Gemini）、<code>https://apihub.agnes-ai.com/v1</code>（Agnes，国内站 api.agnes-ai.cn/v1）。也可直接选下方预设自动填入。</small>
             <small class="text-muted d-block mt-1">DeepSeek 官方地址（api.deepseek.com）+ deepseek-flash 时，AI 助手自动启用联网搜索、阅读链接、文件输入与内容安全，并在对话面板提供语音输入与朗读入口。</small>
           </div>
           <div class="mb-3">
@@ -72,7 +72,7 @@
         <div class="card-header"><strong><i class="fas fa-image me-1"></i>图片理解（视觉）</strong></div>
         <div class="card-body">
           <div class="mb-3">
-            <label class="form-label" for="visionPresetSelect">国内视觉模型快速预设</label>
+            <label class="form-label" for="visionPresetSelect">主流服务商对话/视觉模型预设（2026-12 文档核对）</label>
             <select id="visionPresetSelect" class="form-select rounded-pill" onchange="applyVisionPreset()">
               <option value="">自定义 / 保持当前配置</option>
               {% for p in vision_presets %}
@@ -82,14 +82,14 @@
               {% endfor %}
             </select>
             <small class="text-muted" id="visionPresetHint">
-              选择预设会自动填入上方 API 地址、模型并开启图片理解；API Key 仍需按对应平台填写。
-              国内模型均使用 OpenAI 兼容协议，型号与地址以官方文档为准。
+              选择预设会自动填入上方协议、API 地址、模型并开启图片理解；API Key 仍需按对应平台填写。
+              以上各家均使用 OpenAI 兼容协议（Anthropic 原生协议仍可在上方单独选择）；型号、地址与停用计划以各国官方文档为准（2026-12 已核对：DeepSeek、通义千问、Kimi、智谱 GLM、MiniMax、阶跃星辰、Gemini、GPT、Agnes）。
             </small>
           </div>
           <div class="form-check form-switch">
             <input class="form-check-input" type="checkbox" id="visionEnabledSwitch" {% if config.vision_enabled %}checked{% endif %}>
             <label class="form-check-label" for="visionEnabledSwitch"><strong>当前对话模型支持图片理解</strong></label>
-            <br><small class="text-muted">开启后 AI 助手会把当前页面中的图片自动压缩后随消息发送给模型解读；仅对支持视觉输入的模型开启（如 DeepSeek Flash、GLM-5.3-Flash、MiniMax M3.1-Flash、GPT-4o、Claude 3/4 等）。不支持视觉的模型请保持关闭，界面会提示图片不会发送。</small>
+            <br><small class="text-muted">开启后 AI 助手会把当前页面中的图片自动压缩后随消息发送给模型解读；仅对支持视觉输入的模型开启（2026-12：DeepSeek Flash、Qwen3.6-Plus / Qwen3-VL、Kimi K3.1-Pro、GLM-5.3-Flash / GLM-4V-Flash、MiniMax M3.1-Flash、Step-3.7-Flash、Gemini 3 Flash、GPT-5.2、Agnes 3.0 Pro、Claude 等）。不支持视觉的模型请保持关闭，界面会提示图片不会发送。</small>
           </div>
         </div>
       </div>
@@ -112,6 +112,34 @@
             <label class="form-check-label" for="studentPageOnlySwitch"><strong>学生 AI 仅限当前页面内容</strong></label>
             <br><small class="text-muted">即时生效，无需保存。开启后学生不能切回自由对话，AI 只围绕学生设备上当前页面的内容作答，与本页无关的问题会被婉拒；教师也可在 AI 助手面板的「学生限本页」按钮随时切换</small>
             <span id="pageOnlyMsg" class="ms-2 small"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card shadow-sm mb-3">
+        <div class="card-header bg-warning"><strong><i class="fas fa-user-shield me-1"></i>内容审核与未成年人模式（可选，默认关闭）</strong></div>
+        <div class="card-body">
+          <div class="small text-muted mb-3">
+            多数部署已在上游 AI 服务完成内容审核 / 未成年人保护配置；以下选项<strong>按需开启、默认全部关闭</strong>，不开启时完全沿用上游审核能力，不影响现有使用。
+          </div>
+          <div class="form-check form-switch mb-3">
+            <input class="form-check-input" type="checkbox" id="moderationEnabledSwitch" {% if moderation_enabled %}checked{% endif %}>
+            <label class="form-check-label" for="moderationEnabledSwitch"><strong>启用本地内容审核（可选）</strong></label>
+            <br><small class="text-muted">开启后：提问命中下方关键词将直接拒绝（不发送给 AI、不落库）；AI 回答命中关键词将被屏蔽（流式输出会短暂缓冲后判定，命中即停止并提示）</small>
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="moderationWords">敏感词列表（每行或逗号分隔一个词，仅在开启本地内容审核时生效）</label>
+            <textarea class="form-control" id="moderationWords" rows="4" maxlength="2000" placeholder="每行一个关键词">{{ moderation_words }}</textarea>
+          </div>
+          <div class="form-check form-switch mb-3">
+            <input class="form-check-input" type="checkbox" id="minorModeSwitch" {% if minor_mode_enabled %}checked{% endif %}>
+            <label class="form-check-label" for="minorModeSwitch"><strong>未成年人保护模式（可选）</strong></label>
+            <br><small class="text-muted">开启后在 AI 系统提示中附加未成年人友善约束（不讨论不适宜话题、不索取隐私、回答简洁聚焦学习）；若上游已做同等处理可保持关闭</small>
+          </div>
+          <div class="mb-1">
+            <label class="form-label" for="studentDailyLimit">学生每日 AI 提问上限（0 = 不限）</label>
+            <input type="number" class="form-control rounded-pill" id="studentDailyLimit" min="0" max="10000" value="{{ student_daily_limit }}">
+            <div class="form-text">可选防沉迷/限流：仅统计学生当日发送的提问条数，达到上限后返回提示并暂停使用；默认 0 不限制。</div>
           </div>
         </div>
       </div>
@@ -143,6 +171,17 @@
             <label class="form-check-label" for="imageEnabledSwitch"><strong>启用生图功能</strong></label>
             <br><small class="text-muted">开启后 AI 助手工具栏显示「生图」按钮；对话模型可先优化描述再生图</small>
           </div>
+          <div class="mb-3">
+            <label class="form-label" for="imagePresetSelect">生图服务商快速预设（可选）</label>
+            <select id="imagePresetSelect" class="form-select rounded-pill" onchange="applyImagePreset()">
+              <option value="">自定义 / 保持当前配置</option>
+              {% for p in image_presets or [] %}
+              <option value="{{ p.key }}" data-api-url="{{ p.api_url }}" data-model="{{ p.model }}"
+                      data-size="{{ p.size }}" data-quality="{{ p.quality }}" data-hint="{{ p.hint }}">{{ p.label }}（{{ p.model }}）</option>
+              {% endfor %}
+            </select>
+            <small class="text-muted" id="imagePresetHint">选择预设会自动填入 API 地址、模型、尺寸与质量；API Key 仍需按对应平台填写。注：阶跃星辰（StepFun）文生图接口已于 2026-10-10 下线、Kimi 暂无公开文生图接口，故不提供这两家的生图预设。</small>
+          </div>
           <div class="row g-3">
             <div class="col-md-6">
               <label class="form-label">生图服务协议</label>
@@ -167,12 +206,13 @@
               <label class="form-label">生图模型</label>
               <input type="text" id="imageModel" class="form-control rounded-pill"
                      value="{{ (image_config.model or '') if image_config else '' }}"
-                     placeholder="例如: gpt-image-1 / dall-e-3">
+                     placeholder="例如: gpt-image-2.5-flare / qwen-image-3.0-pro / glm-image / MiniMax-H3-Image / gemini-3.1-flash-image">
             </div>
             <div class="col-md-3">
               <label class="form-label">默认尺寸</label>
               <input type="text" id="imageSize" class="form-control rounded-pill"
-                     value="{{ (image_config.size or '1024x1024') if image_config else '1024x1024' }}">
+                     value="{{ (image_config.size or '1024x1024') if image_config else '1024x1024' }}"
+                     placeholder="如 1024x1024 / auto / 1K">
             </div>
             <div class="col-md-3">
               <label class="form-label">质量</label>
@@ -288,6 +328,20 @@ function onProviderChange(){
   }
 }
 
+function applyImagePreset(){
+  var sel=document.getElementById('imagePresetSelect');
+  var opt=sel.options[sel.selectedIndex];
+  if(!opt || !opt.value) return;
+  document.getElementById('imageApiUrl').value=opt.dataset.apiUrl || '';
+  document.getElementById('imageModel').value=opt.dataset.model || '';
+  var sizeEl=document.getElementById('imageSize');
+  if(sizeEl) sizeEl.value=opt.dataset.size || '1024x1024';
+  var qEl=document.getElementById('imageQuality');
+  if(qEl) qEl.value=opt.dataset.quality || '';
+  var hint=document.getElementById('imagePresetHint');
+  if(hint && opt.dataset.hint) hint.textContent=opt.dataset.hint;
+}
+
 function applyVisionPreset(){
   var sel=document.getElementById('visionPresetSelect');
   var opt=sel.options[sel.selectedIndex];
@@ -381,6 +435,10 @@ function saveConfig(){
       teacher_enabled:document.getElementById('teacherEnabledSwitch').checked,
       teacher_page_context_default:document.getElementById('teacherPageContextSwitch').checked,
       vision_enabled:document.getElementById('visionEnabledSwitch').checked,
+      moderation_enabled:document.getElementById('moderationEnabledSwitch').checked,
+      moderation_words:document.getElementById('moderationWords').value,
+      minor_mode_enabled:document.getElementById('minorModeSwitch').checked,
+      student_daily_limit:parseInt(document.getElementById('studentDailyLimit').value)||0,
       image_enabled:document.getElementById('imageEnabledSwitch').checked,
       image_provider:document.getElementById('imageProvider').value,
       image_api_url:document.getElementById('imageApiUrl').value.trim(),

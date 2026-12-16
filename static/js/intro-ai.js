@@ -106,7 +106,7 @@
     doFetch('/api/ai/status', { credentials: 'same-origin' })
       .then(function (r) { return r.json(); })
       .then(function (d) {
-        if (!d || !d.enabled || !d.logged_in) return;
+        if (!d || !d.enabled || !d.logged_in || d.exam_in_progress) return;
         createLauncher();
       })
       .catch(function () {});

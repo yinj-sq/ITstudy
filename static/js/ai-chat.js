@@ -54,7 +54,8 @@
   var SKILL_FALLBACK=[
     {id:'feynman',name:'费曼式简化解释',short:'费曼简化',description:'先讲本质，再用类比和分步解释；默认开启',default:true},
     {id:'socratic',name:'苏格拉底式提问',short:'苏格拉底提问',description:'不直接给答案，用问题引导使用者自己发现',default:false},
-    {id:'antivibe',name:'代码审计式学习',short:'代码审计',description:'按结构、取舍和验证方式读懂一段代码',default:false}
+    {id:'antivibe',name:'代码审计式学习',short:'代码审计',description:'按结构、取舍和验证方式读懂一段代码',default:false},
+    {id:'metacog',name:'元认知复盘引导',short:'元认知复盘',description:'作答前预测、作答中监控、错后归因与下一步策略',default:false}
   ];
 
   /* ──── 初始化 ──── */
@@ -65,6 +66,7 @@
 
     aiFetch('/api/ai/status').then(function(r){return r.json();}).then(function(data){
       if(!data.enabled||!data.logged_in) return;
+      if(data.exam_in_progress) return;
       chatState.pageContextDefault=data.page_context_default!==false;
       chatState.usePageContext=chatState.pageContextDefault;
       chatState.configMode=data.config_mode||'admin';

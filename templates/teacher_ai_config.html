@@ -23,12 +23,12 @@
       <div class="mb-3">
         <label for="providerSelect" class="form-label">服务商类型</label>
         <select id="providerSelect" class="form-select" onchange="onProviderChange()">
-          <option value="openai" {% if not teacher_config.provider or teacher_config.provider == 'openai' %}selected{% endif %}>OpenAI 兼容（OpenAI/DeepSeek/通义/智谱/月之暗面等）</option>
+          <option value="openai" {% if not teacher_config.provider or teacher_config.provider == 'openai' %}selected{% endif %}>OpenAI 兼容（GPT / DeepSeek / 通义千问 / Kimi / 智谱 GLM / MiniMax / 阶跃 Step / Gemini / Agnes 等）</option>
           <option value="anthropic" {% if teacher_config.provider == 'anthropic' %}selected{% endif %}>Anthropic（Claude 原生）</option>
         </select>
       </div>
       <div class="mb-3">
-        <label for="visionPresetSelect" class="form-label">国内视觉模型快速预设</label>
+        <label for="visionPresetSelect" class="form-label">主流服务商对话/视觉模型预设（2026-12）</label>
         <select id="visionPresetSelect" class="form-select" onchange="applyVisionPreset()">
           <option value="">自定义 / 保持当前配置</option>
           {% for p in vision_presets %}

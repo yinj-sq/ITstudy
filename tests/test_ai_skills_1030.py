@@ -22,16 +22,17 @@ def app():
 
 def test_skill_registry_and_defaults():
     meta = skill_metadata()
-    assert [m['id'] for m in meta] == ['feynman', 'socratic', 'antivibe']
+    assert [m['id'] for m in meta] == ['feynman', 'socratic', 'antivibe', 'metacog']
     assert [m['id'] for m in meta if m['default']] == list(DEFAULT_SKILL_IDS) == ['feynman']
     for m in meta:
         assert m['name'] and m['short'] and m['description']
-    for sid in ('feynman', 'socratic', 'antivibe'):
+    for sid in ('feynman', 'socratic', 'antivibe', 'metacog'):
         text = (ROOT / 'app' / 'skills' / f'{sid}.md').read_text(encoding='utf-8')
         assert len(text) > 200
     assert '费曼' in build_skill_prompt(['feynman'])
     assert '苏格拉底' in build_skill_prompt(['socratic'])
     assert '代码审计' in build_skill_prompt(['antivibe'])
+    assert '元认知复盘引导' in build_skill_prompt(['metacog'])
     assert build_skill_prompt([]) == ''
     # 组合规则必须说明优先级，避免多选时技能互相打架
     combo = build_skill_prompt(['feynman', 'socratic', 'antivibe'])
@@ -164,7 +165,7 @@ def test_status_exposes_skill_metadata(app):
     with client.session_transaction() as s:
         s.update(is_admin=True, admin_name='管理员', csrf_token=CSRF)
     data = client.get('/api/ai/status').get_json()
-    assert [m['id'] for m in data['skills']] == ['feynman', 'socratic', 'antivibe']
+    assert [m['id'] for m in data['skills']] == ['feynman', 'socratic', 'antivibe', 'metacog']
     assert data['default_skills'] == ['feynman']
     assert data['skills'][0]['default'] is True
 
