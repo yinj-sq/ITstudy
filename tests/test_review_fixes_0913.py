@@ -46,6 +46,7 @@ def test_template_blocks_cover_every_documented_key():
         'waitress_threads',
         'quiz_analysis_cache_seconds', 'large_download_pool_size',
         'large_download_threshold_mb', 'chunk_upload_quota_bytes',
+        'csp_allow_cdn',
     }
 
 

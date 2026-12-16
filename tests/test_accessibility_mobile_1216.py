@@ -39,3 +39,17 @@ def test_key_data_tables_have_captions():
         html = (ROOT / 'templates' / name).read_text(encoding='utf-8')
         assert '<caption class="visually-hidden">' in html, name
         assert caption in html, name
+
+
+def test_spa_login_labels_and_mobile_focus_styles():
+    student = (ROOT / 'frontend' / 'views' / 'StudentLogin.js').read_text(encoding='utf-8')
+    assert 'for="spaStudentAccount"' in student and 'id="spaStudentAccount"' in student
+    assert 'for="spaStudentPassword"' in student and 'id="spaStudentPassword"' in student
+    admin = (ROOT / 'frontend' / 'views' / 'AdminLogin.js').read_text(encoding='utf-8')
+    assert 'for="spaAdminUsername"' in admin and 'id="spaAdminUsername"' in admin
+    assert 'for="spaAdminPassword"' in admin and 'id="spaAdminPassword"' in admin
+    spa = (ROOT / 'frontend' / 'index.html').read_text(encoding='utf-8')
+    assert '@media (max-width: 640px)' in spa
+    assert '*:focus-visible' in spa
+    base = (ROOT / 'templates' / 'base.html').read_text(encoding='utf-8')
+    assert "setAttribute('aria-current', 'page')" in base

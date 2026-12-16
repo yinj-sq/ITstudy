@@ -526,5 +526,12 @@ window.addEventListener('error', function(e) {
   </div>
 </footer>
 {% endif %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  document.querySelectorAll('.navbar .nav-link.active').forEach(function (el) {
+    el.setAttribute('aria-current', 'page');
+  });
+});
+</script>
 </body>
 </html>

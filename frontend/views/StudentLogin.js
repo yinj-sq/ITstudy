@@ -9,14 +9,14 @@ const StudentLogin = {
         </div>
         <form @submit.prevent="handleLogin" class="space-y-4">
           <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">学号 / 姓名</label>
-            <input v-model="form.account" type="text" required
+            <label for="spaStudentAccount" class="block text-sm font-medium text-gray-700 mb-1">学号 / 姓名</label>
+            <input id="spaStudentAccount" aria-label="学号或姓名" v-model="form.account" type="text" required
               class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
               placeholder="请输入学号或姓名" />
           </div>
           <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">密码</label>
-            <input v-model="form.password" type="password" required
+            <label for="spaStudentPassword" class="block text-sm font-medium text-gray-700 mb-1">密码</label>
+            <input id="spaStudentPassword" aria-label="密码" v-model="form.password" type="password" required
               class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
               placeholder="请输入密码" />
           </div>

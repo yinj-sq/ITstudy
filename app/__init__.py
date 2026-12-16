@@ -803,18 +803,20 @@ def create_app():
                             'fullscreen=(self)')
         response.headers.setdefault('Permissions-Policy', _permissions)
         # 内容安全策略（纵深防御）：限制脚本/对象/基址/连接来源，防注入数据外泄。
-        # 静态依赖以本地为首选，国内/官方 CDN 回退仍需对应 CSP 来源。
+        # 静态依赖以本地为首选；默认 CSP 仅放行本地 'self'（离线/局域网加固），
+        # 如确需公共 CDN 回退可在 deploy.conf 设 csp_allow_cdn=1 恢复来源白名单。
         _cdn_sources = (
             'https://cdn.bootcdn.net https://cdn.staticfile.org '
             'https://lib.baomitu.com https://npm.elemecdn.com '
             'https://cdn.jsdelivr.net https://unpkg.com '
             'https://cdn.tailwindcss.com'
-        )
+        ) if app.config.get('CSP_ALLOW_CDN') else ''
+        _cdn_suffix = (' ' + _cdn_sources) if _cdn_sources else ''
         _csp = ("default-src 'self'; "
-                f"script-src 'self' 'unsafe-inline' {_cdn_sources}; "
-                f"style-src 'self' 'unsafe-inline' {_cdn_sources}; "
+                f"script-src 'self' 'unsafe-inline'{_cdn_suffix}; "
+                f"style-src 'self' 'unsafe-inline'{_cdn_suffix}; "
                 "img-src 'self' data: blob:; "
-                f"font-src 'self' data: {_cdn_sources}; "
+                f"font-src 'self' data:{_cdn_suffix}; "
                 "connect-src 'self'; "
                 # worker-src：JitViewer 等文档渲染器以 blob: Worker 解析
                 # office 文件；未声明时回退 script-src（无 blob:）→ 预览静默失败

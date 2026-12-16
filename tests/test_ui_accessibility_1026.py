@@ -128,9 +128,28 @@ def test_csp_allows_domestic_and_official_cdn_fallback():
     }
     for kind in ('script-src', 'style-src', 'font-src'):
         assert "'self'" in directives[kind]
+        assert '*' not in directives[kind]
+        # 默认离线加固：不放行公共 CDN，仅本地 'self'
         for domain in ('https://cdn.bootcdn.net', 'https://cdn.staticfile.org',
                        'https://lib.baomitu.com', 'https://npm.elemecdn.com',
                        'https://cdn.jsdelivr.net', 'https://unpkg.com'):
-            assert domain in directives[kind]
-        assert '*' not in directives[kind]
+            assert domain not in directives[kind]
+    # deploy.conf 显式开启 csp_allow_cdn=1 时恢复 CDN 回退来源
+    app.config['CSP_ALLOW_CDN'] = True
+    try:
+        policy_on = app.test_client().get('/admin/login').headers[
+            'Content-Security-Policy']
+        directives_on = {
+            part.strip().split()[0]: part.strip().split()[1:]
+            for part in policy_on.split(';') if part.strip()
+        }
+        for kind in ('script-src', 'style-src', 'font-src'):
+            for domain in ('https://cdn.bootcdn.net',
+                           'https://cdn.staticfile.org',
+                           'https://lib.baomitu.com',
+                           'https://npm.elemecdn.com',
+                           'https://cdn.jsdelivr.net', 'https://unpkg.com'):
+                assert domain in directives_on[kind]
+    finally:
+        app.config['CSP_ALLOW_CDN'] = False
 

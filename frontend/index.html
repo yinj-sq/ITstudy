@@ -61,6 +61,12 @@
       border-radius: 50%; animation: spin 0.6s linear infinite;
     }
     @keyframes spin { to { transform: rotate(360deg); } }
+    *:focus-visible { outline: 2px solid #0d6efd; outline-offset: 2px; }
+    @media (max-width: 640px) {
+      body { font-size: 15px; }
+      .max-w-md, .max-w-lg, .max-w-xl { max-width: 100% !important; }
+      footer { padding-left: 8px; padding-right: 8px; }
+    }
   </style>
 </head>
 <body class="antialiased">

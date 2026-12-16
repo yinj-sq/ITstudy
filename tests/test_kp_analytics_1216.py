@@ -382,3 +382,28 @@ def test_collect_kp_stats_ewma_recency_weighted(app):
             assert 'EWMA' in page.get_data(as_text=True)
     finally:
         _cleanup(app, ids)
+
+
+def test_collect_kp_stats_bkt_mastery_and_heatmap(app):
+    from app.services import kp_analytics
+    sfx = uuid.uuid4().hex[:8]
+    ids = _setup(app, sfx)
+    try:
+        with app.app_context():
+            stats = kp_analytics.collect_kp_stats(ids['stu'])
+            by_name = {s['name']: s for s in stats}
+            # 一次答错：BKT 初始 0.15 → 观测后验 → 加入学习迁移，仍为低掌握概率
+            func = by_name['函数']
+            assert 0.0 < func['bkt_mastery'] < 1.0
+            expected_wrong = (
+                (0.15 * 0.1) / (0.15 * 0.1 + 0.85 * 0.75) * (1 - 0.2) + 0.2)
+            assert abs(func['bkt_mastery'] - expected_wrong) < 1e-6
+            # 一次答对的知识点掌握概率显著高于答错
+            assert by_name['集合']['bkt_mastery'] > func['bkt_mastery']
+            assert by_name['集合']['bkt_mastery'] > 0.5
+        page = _client(app, ids['stu']).get('/student/knowledge')
+        assert page.status_code == 200
+        html = page.get_data(as_text=True)
+        assert '知识点热力图' in html and 'BKT 掌握概率' in html
+    finally:
+        _cleanup(app, ids)

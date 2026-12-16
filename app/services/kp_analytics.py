@@ -16,6 +16,12 @@ from app.models import (Exam, GaokaoKp, GaokaoQuestionKp, Result,
 
 _WEAK_THRESHOLD = 0.6
 _EWMA_ALPHA = 0.35
+# BKT（贝叶斯知识追踪）基础参数：初始掌握概率、学习迁移率、失误率、猜测率
+_BKT_P_INIT = 0.15
+_BKT_P_LEARN = 0.2
+_BKT_P_SLIP = 0.1
+_BKT_P_GUESS = 0.25
+_BKT_SUCCESS_RATIO = 0.6
 
 
 def _load_dict(text):
@@ -143,6 +149,7 @@ def collect_kp_stats(student_id, limit_results=100):
                         'kp_id': kp_id, 'name': '', 'path': '', 'level': 0,
                         'attempted': 0, 'score_sum': 0.0, 'max_sum': 0.0,
                         'wrong_count': 0, 'last_time': None, 'ewma': None,
+                        'bkt': None,
                     }
                 st['attempted'] += 1
                 st['score_sum'] += score
@@ -152,6 +159,16 @@ def collect_kp_stats(student_id, limit_results=100):
                 else:
                     st['ewma'] = (_EWMA_ALPHA * ratio
                                   + (1 - _EWMA_ALPHA) * st['ewma'])
+                # BKT 掌握概率：按正确/错误观测更新后验并加入学习迁移
+                p = st['bkt'] if st['bkt'] is not None else _BKT_P_INIT
+                if ratio >= _BKT_SUCCESS_RATIO:
+                    denom = (p * (1 - _BKT_P_SLIP)
+                             + (1 - p) * _BKT_P_GUESS)
+                    p_obs = (p * (1 - _BKT_P_SLIP) / denom) if denom else p
+                else:
+                    denom = p * _BKT_P_SLIP + (1 - p) * (1 - _BKT_P_GUESS)
+                    p_obs = (p * _BKT_P_SLIP / denom) if denom else p
+                st['bkt'] = p_obs + (1 - p_obs) * _BKT_P_LEARN
                 if score < max_score:
                     st['wrong_count'] += 1
                 if r.submit_time and (st['last_time'] is None
@@ -172,6 +189,7 @@ def collect_kp_stats(student_id, limit_results=100):
         st['level'] = kp.level
         st['score_rate'] = (st['score_sum'] / st['max_sum']) if st['max_sum'] else 0.0
         st['ewma_rate'] = st.pop('ewma', None) or 0.0
+        st['bkt_mastery'] = st.pop('bkt', None) or 0.0
         out.append(st)
     out.sort(key=lambda s: (s['score_rate'], -s['attempted'], s['kp_id']))
     return out

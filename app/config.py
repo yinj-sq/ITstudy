@@ -145,6 +145,10 @@ cache_type=SimpleCache
 # 请确保目标主机仅运行可信的模型服务
 # student_ai_private_hosts=192.168.1.10
 
+# 是否允许页面从公共 CDN 加载脚本/样式/字体（默认 0：CSP 仅放行本地 'self'，
+# 适合校园离线/局域网部署；确有旧课件依赖 CDN 回退时设 1 恢复 CDN 来源）
+# csp_allow_cdn=0
+
 # 登录失败单出口 IP 全局上限（学生/教师横向枚举防护）。
 # 校园 NAT 出口共享 IP 属正常形态，默认 50 适用于普通场景；
 # 若全校经校级代理/大 NAT 上网（登录失败计数被多个班级共享），
@@ -533,6 +537,10 @@ class Config:
     # 代理密钥（可选）：设置后仅对携带 X-Proxy-Secret 头且值匹配的请求应用
     # ProxyFix/采信 XFF，防内网直连应用端口伪造转发头（见 DEPLOY_CONF_TEMPLATE 注释）
     PROXY_SECRET = _deploy_pick(_deploy, 'PROXY_SECRET', 'proxy_secret', '')
+    # 是否允许页面从公共 CDN 加载脚本/样式/字体（默认 0：仅 'self' 本地资源，
+    # 适合校园离线/局域网部署；个别旧课件依赖 CDN 回退时可设为 1）
+    CSP_ALLOW_CDN = _deploy_pick(
+        _deploy, 'CSP_ALLOW_CDN', 'csp_allow_cdn', '0') == '1'
     # 学生自定义 AI 地址默认禁止访问 RFC1918 私网；校内模型需显式列入白名单。
     _ai_hosts_raw = _deploy_pick(
         _deploy, 'STUDENT_AI_PRIVATE_HOSTS', 'student_ai_private_hosts', '')

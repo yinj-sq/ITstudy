@@ -9,13 +9,13 @@ const AdminLogin = {
         </div>
         <form @submit.prevent="handleLogin" class="space-y-4">
           <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">用户名</label>
-            <input v-model="form.username" type="text" required
+            <label for="spaAdminUsername" class="block text-sm font-medium text-gray-700 mb-1">用户名</label>
+            <input id="spaAdminUsername" aria-label="管理员用户名" v-model="form.username" type="text" required
               class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500" />
           </div>
           <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">密码</label>
-            <input v-model="form.password" type="password" required
+            <label for="spaAdminPassword" class="block text-sm font-medium text-gray-700 mb-1">密码</label>
+            <input id="spaAdminPassword" aria-label="管理员密码" v-model="form.password" type="password" required
               class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500" />
           </div>
           <div v-if="error" class="text-red-600 text-sm bg-red-50 p-2 rounded">{{ error }}</div>

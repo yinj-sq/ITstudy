@@ -35,6 +35,22 @@
   </div>
   {% endif %}
 
+  <div class="card shadow-sm mb-3">
+    <div class="card-header">
+      <strong><i class="fas fa-fire me-1"></i>知识点热力图</strong>
+      <span class="small text-muted ms-2">按 EWMA 掌握度着色：绿色≥85%，黄色 60%–84%，红色&lt;60%</span>
+    </div>
+    <div class="card-body d-flex flex-wrap gap-2">
+      {% for s in stats %}
+      {% set hpct = (s.ewma_rate * 100)|round(0)|int %}
+      <span class="badge {% if hpct >= 85 %}bg-success{% elif hpct >= 60 %}bg-warning text-dark{% else %}bg-danger{% endif %}"
+            title="{{ s.path or s.name }} · EWMA {{ hpct }}% · BKT {{ (s.bkt_mastery * 100)|round(0)|int }}%">
+        {{ s.name }} {{ hpct }}%
+      </span>
+      {% endfor %}
+    </div>
+  </div>
+
   <div class="card shadow-sm">
     <div class="table-responsive">
       <table class="table table-hover align-middle mb-0">
@@ -45,6 +61,7 @@
             <th>作答次数</th>
             <th style="min-width:220px;">得分率</th>
             <th style="min-width:180px;">掌握度（EWMA）</th>
+            <th>BKT 掌握概率</th>
             <th>错题次数</th>
             <th>最近作答</th>
           </tr>
@@ -67,6 +84,10 @@
             <td>
               {% set ew = (s.ewma_rate * 100)|round(0)|int %}
               <span class="badge {% if ew >= 85 %}bg-success{% elif ew >= 60 %}bg-warning text-dark{% else %}bg-danger{% endif %}">{{ ew }}%</span>
+            </td>
+            <td>
+              {% set bk = (s.bkt_mastery * 100)|round(0)|int %}
+              <span class="badge bg-light text-dark border">{{ bk }}%</span>
             </td>
             <td>{{ s.wrong_count }}</td>
             <td class="small text-muted">{{ s.last_time.strftime('%Y-%m-%d %H:%M') if s.last_time else '-' }}</td>
