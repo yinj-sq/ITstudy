@@ -199,7 +199,9 @@
             <ul class="dropdown-menu">
               <li><a class="dropdown-item" href="/teacher/resource-library"><i class="fas fa-folder-open me-2"></i>资源管理</a></li>
               <li><a class="dropdown-item" href="/teacher/resources"><i class="fas fa-tasks me-2"></i>活动管理</a></li>
+              {% if can_use_builtin_bank %}
               <li><a class="dropdown-item" href="/teacher/builtin-bank"><i class="fas fa-graduation-cap me-2"></i>高考数学</a></li>
+              {% endif %}
               <li><a class="dropdown-item" href="/teacher/it-bank"><i class="fas fa-microchip me-2"></i>信息科技题库</a></li>
               <li><a class="dropdown-item" href="/teacher/questions"><i class="fas fa-book-open me-2"></i>个人题库</a></li>
               <li><a class="dropdown-item" href="/teacher/analysis_review"><i class="fas fa-clipboard-check me-2"></i>解析复核</a></li>

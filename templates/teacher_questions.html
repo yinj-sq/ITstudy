@@ -39,7 +39,7 @@
           <label class="form-label small mb-1" for="tqType">题型</label>
           <select class="form-select form-select-sm" id="tqType" name="question_type" >
             <option value="">全部题型</option>
-            {% for key, label in [('single','单选题'),('multiple','多选题'),('judge','判断题'),('fill','填空题'),('short_answer','简答题')] %}
+            {% for key, label in [('single','单选题'),('multiple','多选题'),('judge','判断题'),('fill','填空题'),('short_answer','简答题'),('python_fill','Python填空题'),('comprehensive','综合题'),('link','外链试卷')] %}
             <option value="{{ key }}" {% if qtype == key %}selected{% endif %}>{{ label }}</option>
             {% endfor %}
           </select>
@@ -78,9 +78,18 @@
       <div class="fw-bold small mb-2"><i class="fas fa-hand-pointer me-1"></i>手动组卷（自己挑选试题、移除与排序）</div>
       <div class="d-flex flex-wrap gap-2">
         {% for e in exams %}
-        <a href="{{ url_for('exam_management.teacher_exam_compose', exam_id=e.id) }}" class="btn btn-sm btn-outline-primary rounded-pill">
-          <i class="fas fa-layer-group me-1"></i>组卷：{{ e.name }}
-        </a>
+        <div class="d-inline-flex align-items-center gap-1">
+          <a href="{{ url_for('exam_management.teacher_exam_compose', exam_id=e.id) }}" class="btn btn-sm btn-outline-primary rounded-pill">
+            <i class="fas fa-layer-group me-1"></i>组卷：{{ e.name }}
+          </a>
+          <a href="{{ url_for('exam_management.teacher_exam_edit', exam_id=e.id) }}"
+             class="btn btn-sm btn-outline-secondary rounded-pill" title="编辑试卷名称/用途/时长"><i class="fas fa-edit"></i></a>
+          <form method="post" action="{{ url_for('exam_management.teacher_exam_delete', exam_id=e.id) }}"
+                class="d-inline" onsubmit="return confirm('确定删除试卷「{{ e.name }}」？');">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button class="btn btn-sm btn-outline-danger rounded-pill" title="删除试卷"><i class="fas fa-trash"></i></button>
+          </form>
+        </div>
         {% endfor %}
       </div>
       <div class="small text-muted mt-2">手动组卷可从「我的个人题库」与「管理员公共题库」中逐题挑选加入、移除与调整顺序；没有合适试卷时请点右上角「新建试卷（手动组卷）」。</div>

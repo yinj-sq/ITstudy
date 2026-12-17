@@ -249,6 +249,7 @@ window.addEventListener('message', function(e) {
   })();
 </script>
 {% if ggb_bridge_root %}
+<link rel="stylesheet" href="{{ versioned_static('css/ggb-courseware.css') }}">
 <script src="{{ versioned_static('js/ggb-courseware-bridge.js') }}"></script>
 <script>
 GGBCoursewareBridge.mount({

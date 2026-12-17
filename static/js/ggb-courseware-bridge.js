@@ -20,16 +20,9 @@
     options.container.appendChild(overlay);
     var engine = overlay.querySelector('iframe');
     var heading = overlay.querySelector('strong');
-    var style = document.createElement('style');
-    style.textContent = '.ggb-course-overlay{position:absolute;inset:0;z-index:30;display:flex;flex-direction:column;background:#fff}' +
-      '.ggb-course-overlay[hidden]{display:none!important}' +
-      '.ggb-course-bar{display:flex;align-items:center;gap:12px;padding:6px 10px;background:#1f2937;color:#fff;font:13px system-ui}' +
-      '.ggb-course-bar strong{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
-      '.ggb-course-bar button{border:1px solid #64748b;border-radius:6px;padding:5px 10px;background:#334155;color:#fff;cursor:pointer}' +
-      '.ggb-course-overlay iframe{flex:1;min-height:0;width:100%;border:0}' +
-      '.ggb-course-error{position:absolute;inset:0;z-index:31;display:flex;align-items:center;justify-content:center;padding:24px;background:#fff;color:#b91c1c;font:14px system-ui;text-align:center}' +
-      '.ggb-course-error[hidden]{display:none!important}';
-    document.head.appendChild(style);
+    // 浮层样式见 static/css/ggb-courseware.css（模板 <link> 引入）。
+    // 不能在此动态注入 <style>：严格 CSP 的 style-src nonce 会拦截无 nonce
+    // 的动态样式标签，导致浮层样式丢失。
 
     function close() {
       if (!overlay.hidden) {

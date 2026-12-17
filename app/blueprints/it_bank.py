@@ -12,6 +12,7 @@
 from flask import (Blueprint, abort, current_app, flash, jsonify, redirect,
                    render_template, request, session, url_for)
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 
 from app.extensions import db
 from app.decorators import admin_login_required, teacher_edit_required
@@ -138,12 +139,24 @@ def teacher_it_bank_create_exam():
         duration = 60
     from app.services.resource_access import teacher_subject_ids
     subject_id = min(it_bank_import.granted_subject_ids() & teacher_subject_ids(teacher_id))
-    exam = Exam(name=title[:100], subject_id=subject_id, teacher_id=teacher_id,
+    # 试卷名称全局唯一：重名时自动追加序号，避免 IntegrityError 500
+    # （管理员创建同口径校验；此前重名直接 500）
+    base, n = title[:100], 2
+    while Exam.query.filter_by(name=base).first():
+        base = f'{title[:100]}-{n}'
+        n += 1
+    exam = Exam(name=base, subject_id=subject_id, teacher_id=teacher_id,
                 is_active=True, is_visible=True, is_enabled=False,
                 exam_mode=exam_mode, duration=duration,
                 allow_view_results=False)
     db.session.add(exam)
-    db.session.commit()
+    try:
+        db.session.commit()
+    except IntegrityError:
+        # 并发窗口内撞名兜底
+        db.session.rollback()
+        flash('试卷名称已存在，请使用其他名称', 'danger')
+        return redirect(url_for('it_bank.teacher_it_bank'))
     flash(f'试卷「{exam.name}」已创建，请选题组卷', 'success')
     return redirect(url_for('it_bank.teacher_it_bank'))
 
@@ -295,6 +308,8 @@ def teacher_it_bank_delete_exam(exam_id):
             {'e': exam_id})
         db.session.delete(exam)
         db.session.commit()
+        flash('试卷已删除', 'success')
+        return redirect(url_for('it_bank.teacher_it_bank'))
     except Exception:
         db.session.rollback()
         current_app.logger.error('删除教师试卷失败: exam_id=%s', exam_id, exc_info=True)

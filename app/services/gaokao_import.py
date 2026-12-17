@@ -50,6 +50,25 @@ _ANSWER_LETTER_RE = re.compile(r'([A-D])')
 _CHOICE_TYPES = ('single_choice', 'multi_choice')
 # 源数据缺少图形时的占位提示（不再把 [图] 原样漏到页面）
 _MISSING_FIG_HTML = '<span class="fig-missing text-muted">（图略）</span>'
+
+
+def _default_score(qtype, score):
+    """源数据分值缺失（None/0/非正数）时按高考数学题型给默认分。
+
+    内置包实测约 45% 题目缺分值（直接组卷会出现大量 0 分题，试卷满分
+    失真）。默认：单选/多选/填空 5 分，解答 12 分。
+    """
+    try:
+        v = float(score or 0)
+    except (TypeError, ValueError):
+        v = 0.0
+    if v > 0:
+        return v
+    if qtype in ('single_choice', 'multi_choice', 'fill_blank'):
+        return 5.0
+    if qtype in ('free_response', 'proof'):
+        return 12.0
+    return 0.0
 # site 成品里残留的排版声明：[图$]{宽}{偏移} [$图] / [$图$]{...}
 _LAYOUT_FIG_RE = re.compile(
     r'\[\$?图\$?\](?:\{[^{}]*\}\s*){1,4}(?:\[\$?图\$?\])?')
@@ -570,7 +589,8 @@ def _run_import():
                 questions.append(dict(
                     id=gid, paper_id=paper_id, seq=seq, section=section,
                     qtype=qtype, stem_text=stem_text, stem_html=stem_html,
-                    option_count=option_count or 0, score=score or 0,
+                    option_count=option_count or 0,
+                    score=_default_score(qtype, score),
                     difficulty=difficulty, source_no=source_no,
                     source_label=source_label,
                     answer_text=answer_text, solution_text=solution_text))

@@ -11,6 +11,50 @@ from app.utils import (versioned_static, add_cache_headers, parse_int,
 from app.models import Exam
 
 
+def _setup_logging(app):
+    """配置根 logger：滚动文件（logs/app.log）+ 控制台。
+
+    注意：Alembic 迁移运行时会执行 migrations/env.py 顶层的
+    logging.config.fileConfig——它会把根 logger 的 handlers/级别整体替换为
+    alembic 配置（移除文件 handler、级别改 WARNING），disable_existing_loggers
+    只保护非 root logger，root 仍被重置。实测后果：启动后所有日志不再落盘、
+    INFO 被过滤（"缓存预热完成/服务启动中/慢请求"等全丢）。因此本函数在
+    ensure_schema 之后必须再次调用，恢复应用日志配置。
+    """
+    import logging
+    from logging.handlers import RotatingFileHandler
+    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    log_dir = os.path.join(base_dir, 'logs')
+    os.makedirs(log_dir, exist_ok=True)
+    # 设置 Waitress 日志级别为 WARNING，避免记录客户端断开连接等 INFO 级别信息
+    logging.getLogger('waitress').setLevel(logging.WARNING)
+
+    # 先重置根 logger 已有的 handlers，避免重复添加；关闭旧 handler 释放文件句柄
+    root_logger = logging.getLogger()
+    for h in list(root_logger.handlers):
+        root_logger.removeHandler(h)
+        try:
+            h.close()
+        except Exception:
+            pass
+
+    formatter = logging.Formatter('%(asctime)s [%(levelname)s] %(message)s')
+    # 滚动日志：单文件最大 10MB，保留 10 个备份（app.log.1 ~ app.log.10）
+    rotating_handler = RotatingFileHandler(
+        os.path.join(log_dir, 'app.log'),
+        maxBytes=10 * 1024 * 1024,
+        backupCount=10,
+        encoding='utf-8'
+    )
+    rotating_handler.setFormatter(formatter)
+    stream_handler = logging.StreamHandler()
+    stream_handler.setFormatter(formatter)
+
+    root_logger.setLevel(logging.INFO)
+    root_logger.addHandler(rotating_handler)
+    root_logger.addHandler(stream_handler)
+
+
 def create_app():
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     app = Flask(__name__,
@@ -63,6 +107,9 @@ def create_app():
             app.wsgi_app = _MarkTrusted(app.wsgi_app, _inner_fix)
     app.config.from_object(Config)
 
+    # 日志配置（先于任何日志输出；Alembic 迁移后需再次调用恢复，见函数说明）
+    _setup_logging(app)
+
     if app.config.get('TRUST_PROXY_HEADERS') and not app.config.get('PROXY_SECRET'):
         app.logger.warning(
             '安全告警：TRUST_PROXY_HEADERS=1 但未设置 PROXY_SECRET。应用会采信'
@@ -75,39 +122,6 @@ def create_app():
     os.makedirs(os.path.join(base_dir, 'static', 'question_img'), exist_ok=True)
     cache_dir = app.config.get('CACHE_DIR', os.path.join('data', 'cache'))
     os.makedirs(cache_dir, exist_ok=True)
-
-    # 日志目录（使用绝对路径，避免以 Windows 服务运行时 CWD 不确定导致日志写到别处）
-    log_dir = os.path.join(base_dir, 'logs')
-    if not os.path.exists(log_dir):
-        os.makedirs(log_dir, exist_ok=True)
-
-    # 日志配置
-    import logging
-    from logging.handlers import RotatingFileHandler
-    # 设置 Waitress 日志级别为 WARNING，避免记录客户端断开连接等 INFO 级别信息
-    waitress_logger = logging.getLogger('waitress')
-    waitress_logger.setLevel(logging.WARNING)
-
-    # 先重置根 logger 已有的 handlers，避免 basicConfig 重复添加
-    root_logger = logging.getLogger()
-    for h in list(root_logger.handlers):
-        root_logger.removeHandler(h)
-
-    formatter = logging.Formatter('%(asctime)s [%(levelname)s] %(message)s')
-    # 滚动日志：单文件最大 10MB，保留 10 个备份（app.log.1 ~ app.log.10）
-    rotating_handler = RotatingFileHandler(
-        os.path.join(log_dir, 'app.log'),
-        maxBytes=10 * 1024 * 1024,
-        backupCount=10,
-        encoding='utf-8'
-    )
-    rotating_handler.setFormatter(formatter)
-    stream_handler = logging.StreamHandler()
-    stream_handler.setFormatter(formatter)
-
-    root_logger.setLevel(logging.INFO)
-    root_logger.addHandler(rotating_handler)
-    root_logger.addHandler(stream_handler)
 
     # 初始化扩展
     db.init_app(app)
@@ -696,6 +710,9 @@ def create_app():
     with app.app_context():
         from app.services.schema_migrations import ensure_schema
         ensure_schema(app)
+        # Alembic env.py 的 fileConfig 会重置根 logger（见 _setup_logging 注释），
+        # 恢复应用日志配置，保证此后所有日志正常落盘
+        _setup_logging(app)
         # 内置资源种子（幂等）：化学仿真工作台，按课堂授权范围展示
         try:
             from app.blueprints.chem_lab import ensure_chem_lab_resource
@@ -757,8 +774,19 @@ def create_app():
         # 后续点击/切换页面不再重复提示
         show_welcome = session.pop('show_welcome', False)
         classroom = request.args.get('mode') == 'classroom'
+        # 教师端导航：内置高考题库按学科授权过滤（未授权不显示入口，
+        # 避免点击后 403）
+        can_use_builtin_bank = False
+        if session.get('teacher_id'):
+            try:
+                from app.services import gaokao_import
+                can_use_builtin_bank = bool(
+                    gaokao_import.teacher_can_use_bank(session['teacher_id']))
+            except Exception:
+                pass
         return dict(student_name=student_name, show_welcome=show_welcome,
                     classroom_mode=classroom,
+                    can_use_builtin_bank=can_use_builtin_bank,
                     app_version=app.config.get('APP_VERSION', ''),
                     app_copyright=app.config.get('APP_COPYRIGHT', ''),
                     app_license=app.config.get('APP_LICENSE', ''),
@@ -804,8 +832,15 @@ def create_app():
         # frame-ancestors 'self' 会把 opaque 祖先当成非 self 而拒绝加载。
         _is_courseware_frame = (_p.startswith('/study/courseware-view/')
                                 or _p.startswith('/study/courseware/'))
-        # clickjacking 防护：禁止被 iframe 嵌入（课件镜像帧由令牌约束）
-        if not _is_courseware_frame:
+        # GeoGebra 播放器页（/study/geogebra/<id>）：引擎（web3d.nocache.js）
+        # 运行时动态执行内联脚本，nonce 覆盖不到，同样需要兼容策略
+        _is_geogebra_page = _p.startswith('/study/geogebra/')
+        # clickjacking 防护：禁止被 iframe 嵌入（课件镜像帧由令牌约束）。
+        # 插件页（_is_chem_intro）也不能设 XFO：外壳页被 CSP sandbox 变为
+        # opaque origin，其 iframe 内的插件子页面同样 opaque——两个 opaque
+        # origin 互不相等，XFO SAMEORIGIN 会拒绝嵌入（二级页面空白）。
+        # 插件页的嵌入由 sandbox 隔离保证，无需 XFO。
+        if not _is_courseware_frame and not _is_chem_intro:
             response.headers.setdefault('X-Frame-Options', 'SAMEORIGIN')
         # 禁止 MIME 嗅探
         response.headers.setdefault('X-Content-Type-Options', 'nosniff')
@@ -834,9 +869,21 @@ def create_app():
         _nonce = None
         _handler_hashes = []
         _style_hashes = []
+        # 学习资源插件页（PhET 等第三方内容）、课件帧、GeoGebra 播放器页
+        # 跳过严格 CSP：
+        # - 3MB+ 的第三方 HTML 全页提取属性哈希会让 CSP 头膨胀到 20KB+，
+        #   超过 Nginx proxy_buffer_size 导致 502（upstream sent too big header）；
+        # - CSP 规范：源列表同时含 nonce 与 'unsafe-inline' 时后者被忽略，
+        #   动态 <script>/<style>（无 nonce）仍会被拦；
+        # - 插件页由 sandbox 隔离；课件帧安全边界是 access token/鉴权 +
+        #   宿主 iframe sandbox；GeoGebra 播放器页为平台受信页。
+        # 这些页面走下方兼容策略（'unsafe-inline'）。
         if (not _is_static_asset and response.mimetype == 'text/html'
                 and not response.direct_passthrough
-                and response.status_code not in (204, 304)):
+                and response.status_code not in (204, 304)
+                and not _is_chem_intro
+                and not _is_courseware_frame
+                and not _is_geogebra_page):
             try:
                 from app.services.csp import prepare_html
                 _html_text = response.get_data(as_text=True)
@@ -919,46 +966,70 @@ def create_app():
             # 上传课件常将 three.js 等内联为 data: 模块；令牌/opaque sandbox 已隔离
             _script_src.append('data:')
 
-        _directives = [
-            "default-src 'self'",
-            'script-src ' + ' '.join(_script_src),
-        ]
-        if _strict_csp:
-            if _handler_hashes:
-                _directives.append(
-                    "script-src-attr 'unsafe-hashes' " + ' '.join(_handler_hashes))
-            else:
-                _directives.append("script-src-attr 'none'")
-        _directives.append('style-src ' + ' '.join(_style_src))
-        if _strict_csp:
-            if _style_hashes:
-                _directives.append(
-                    "style-src-attr 'unsafe-hashes' " + ' '.join(_style_hashes))
-            else:
-                _directives.append("style-src-attr 'none'")
-        _directives.append('img-src ' + ' '.join(_img_src))
-        if _media_src:
-            _directives.append('media-src ' + ' '.join(_media_src))
-        _directives.extend([
-            'font-src ' + ' '.join(_font_src),
-            'connect-src ' + ' '.join(_connect_src),
-            'worker-src ' + ' '.join(_worker_src),
-            "object-src 'none'",
-            "base-uri 'self'",
-            'frame-src ' + ' '.join(_frame_src),
-        ])
-        if not _is_courseware_frame:
-            _directives.append("frame-ancestors 'self'")
-        _directives.append("form-action 'self'")
         if _is_chem_intro:
-            # 插件页面与平台同源，必须用 CSP sandbox 隔离为 opaque origin：
-            # 阻止插件内脚本读取平台登录态/调用同源 API；同时放行脚本、表单、
-            # 弹窗（target=_blank 链接）与用户触发的顶层导航，保证页面链接可用。
+            # 插件页面（第三方内容）与平台同源，必须用 CSP sandbox 隔离为
+            # opaque origin：阻止插件内脚本读取平台登录态/调用同源 API；同时
+            # 放行脚本、表单、弹窗（target=_blank 链接）与用户触发的顶层导航。
+            #
+            # 关键：opaque origin 下 CSP 的 'self' 不匹配任何 URL——
+            #   - style-src/img-src/font-src 'self' 会阻止同源 <link> 样式表、
+            #     图片、字体 → 外壳样式全部丢失、版式混乱；
+            #   - frame-ancestors 'self' 会阻止 opaque 外壳 iframe 嵌入子页面
+            #     （两个 opaque origin 互不相等）→ 二级页面空白。
+            # 第三方内容的安全边界是 sandbox 本身（opaque origin + 无登录态），
+            # CSP 退化为 scheme 级源，保证页面资源正常加载。
             response.headers.setdefault('Access-Control-Allow-Origin', '*')
-            _directives.append(
+            _directives = [
+                "default-src http: https: data: blob:",
+                "script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' "
+                "http: https: data: blob:",
+                "style-src 'unsafe-inline' http: https: data: blob:",
+                "img-src http: https: data: blob:",
+                "media-src http: https: data: blob:",
+                "font-src http: https: data:",
+                "connect-src http: https: wss: data: blob:",
+                "worker-src http: https: blob:",
+                "object-src 'none'",
+                "base-uri http: https:",
+                "frame-src http: https:",
+                "form-action http: https:",
                 'sandbox allow-scripts allow-forms allow-modals allow-popups '
                 'allow-popups-to-escape-sandbox allow-downloads '
-                'allow-top-navigation-by-user-activation')
+                'allow-top-navigation-by-user-activation',
+            ]
+        else:
+            _directives = [
+                "default-src 'self'",
+                'script-src ' + ' '.join(_script_src),
+            ]
+            if _strict_csp:
+                if _is_courseware_frame:
+                    # 课件内脚本运行时动态设置事件处理器，静态 hash 无法覆盖
+                    _directives.append("script-src-attr 'unsafe-inline'")
+                elif _handler_hashes:
+                    _directives.append(
+                        "script-src-attr 'unsafe-hashes' " + ' '.join(_handler_hashes))
+                else:
+                    _directives.append("script-src-attr 'none'")
+            _directives.append('style-src ' + ' '.join(_style_src))
+            # style 属性注入仅影响外观（危害低），而平台 JS（ai-chat 面板、
+            # 课件 bridge）大量在 innerHTML 中携带动态 style 属性，静态 hash
+            # 白名单无法覆盖 → 统一放行内联样式属性。style 标签仍受 nonce 保护。
+            _directives.append("style-src-attr 'unsafe-inline'")
+            _directives.append('img-src ' + ' '.join(_img_src))
+            if _media_src:
+                _directives.append('media-src ' + ' '.join(_media_src))
+            _directives.extend([
+                'font-src ' + ' '.join(_font_src),
+                'connect-src ' + ' '.join(_connect_src),
+                'worker-src ' + ' '.join(_worker_src),
+                "object-src 'none'",
+                "base-uri 'self'",
+                'frame-src ' + ' '.join(_frame_src),
+            ])
+            if not _is_courseware_frame:
+                _directives.append("frame-ancestors 'self'")
+            _directives.append("form-action 'self'")
         _csp = '; '.join(_directives)
         response.headers.setdefault('Content-Security-Policy', _csp)
         return response

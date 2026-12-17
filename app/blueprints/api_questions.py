@@ -99,7 +99,23 @@ def get_questions():
                             ExamQuestion.question_id == Question.id)
                  .filter(ExamQuestion.exam_id == exam_id))
     if question_type:
-        query = query.filter_by(question_type=question_type)
+        # 同 admin_questions：join 后 filter_by 作用于最后 join 的实体，会 500
+        query = query.filter(Question.question_type == question_type)
+    # 难度筛选（easy/medium/hard，阈值与自动组卷 difficulty_band 一致）
+    band = request.args.get('band')
+    if band in ('easy', 'medium', 'hard'):
+        if band == 'easy':
+            query = query.filter(Question.difficulty >= 0.6)
+        elif band == 'medium':
+            query = query.filter(Question.difficulty >= 0.4,
+                                 Question.difficulty < 0.6)
+        else:
+            query = query.filter(Question.difficulty < 0.4)
+    # 知识点关键字筛选（knowledge_point 包含关键字，可逗号/顿号多标签）
+    kp = (request.args.get('kp') or '').strip()
+    if kp:
+        query = query.filter(Question.knowledge_point.contains(
+            kp, autoescape=True))
     page = request.args.get('page', type=int)
     if page is not None:
         # SQL 层分页（offset/limit），避免全量加载
@@ -140,6 +156,8 @@ def get_questions():
         'options': q.options,
         'answer': q.answer,
         'score': q.score,
+        'difficulty': q.difficulty,
+        'knowledge_point': q.knowledge_point,
         'image_url': q.image_url,
         'background': q.background,
         'created_at': q.created_at.strftime('%Y-%m-%d %H:%M:%S') if q.created_at else None,

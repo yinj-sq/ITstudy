@@ -45,10 +45,25 @@ const StudentLogin = {
       const auth = window._appAuth || null
       try {
         const isNumeric = /^\d+$/.test(form.account)
-        const payload = isNumeric
-          ? { student_number: form.account, password: form.password }
-          : { name: form.account, password: form.password }
-        const data = auth ? await auth.login(payload) : (await authAPI.login(payload)).data
+        const callLogin = async (payload) => {
+          return auth ? await auth.login(payload) : (await authAPI.login(payload)).data
+        }
+        let data
+        try {
+          data = await callLogin(isNumeric
+            ? { student_number: form.account, password: form.password }
+            : { name: form.account, password: form.password })
+        } catch (e) {
+          // 非纯数字账号（字母学号）：按姓名登录失败时回退按学号登录，
+          // 与网页端登录口径一致（网页端支持学号或姓名）。
+          // 回退仅限"姓名或密码错误"，不消耗登录限流倒计时。
+          const msg = (auth && auth.error && auth.error.value) || (e.response && e.response.data && e.response.data.message) || ''
+          if (!isNumeric && msg === '姓名或密码错误') {
+            data = await callLogin({ student_number: form.account, password: form.password })
+          } else {
+            throw e
+          }
+        }
         if (data && data.success) {
           countdown.reset()
           // 强制首登改密（共享初始密码）：跳转 HTML 改密页完成改密

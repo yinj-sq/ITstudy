@@ -745,7 +745,9 @@ def admin_homework_submissions(hw_id):
         else:
             query = query.filter(Student.class_id == cf)
     if status_filter:
-        query = query.filter_by(status=status_filter)
+        # join Student 后 filter_by 作用于最后 join 的实体（Student 无 status），
+        # 用显式实体列过滤
+        query = query.filter(HomeworkSubmission.status == status_filter)
 
     from app.utils import paginate_query
     pagination = paginate_query(

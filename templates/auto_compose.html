@@ -51,16 +51,33 @@
         <div class="col-12">
           <div class="row g-2">
             <div class="col-md-4">
-              <label class="form-label" for="acEasy">容易题数量（难度 ≥0.7）</label>
+              <label class="form-label" for="acEasy">容易题数量（难度 ≥0.6）</label>
               <input type="number" class="form-control" id="acEasy" name="easy_count" min="0" max="200" value="{{ request.form.get('easy_count', 2) }}" >
             </div>
             <div class="col-md-4">
-              <label class="form-label" for="acMedium">中等题数量（0.4–0.7）</label>
+              <label class="form-label" for="acMedium">中等题数量（0.4–0.6）</label>
               <input type="number" class="form-control" id="acMedium" name="medium_count" min="0" max="200" value="{{ request.form.get('medium_count', 2) }}" >
             </div>
             <div class="col-md-4">
               <label class="form-label" for="acHard">较难题数量（&lt;0.4）</label>
               <input type="number" class="form-control" id="acHard" name="hard_count" min="0" max="200" value="{{ request.form.get('hard_count', 1) }}" >
+            </div>
+          </div>
+          <div class="small text-muted mt-1">仅按难度配比组卷；若下方填写题型配额，则总题量以题型配额之和为准，难度配比用于各题型内部的难度分布（全部留 0 表示不限难度）。</div>
+        </div>
+
+        <div class="col-12">
+          <div class="card border-light bg-light">
+            <div class="card-body py-2">
+              <div class="fw-bold small mb-1"><i class="fas fa-layer-group me-1"></i>题型配额（可选，0 或留空 = 不选该题型）</div>
+              <div class="row g-2">
+                {% for key, label in [('single','单选题'),('multiple','多选题'),('judge','判断题'),('fill','填空题'),('short_answer','简答题'),('python_fill','Python填空题')] %}
+                <div class="col-6 col-md-2">
+                  <label class="form-label small mb-0" for="acQt{{ key }}">{{ label }}</label>
+                  <input type="number" class="form-control form-control-sm" id="acQt{{ key }}" name="qt_{{ key }}" min="0" max="200" value="{{ request.form.get('qt_' ~ key, 0) }}">
+                </div>
+                {% endfor %}
+              </div>
             </div>
           </div>
         </div>

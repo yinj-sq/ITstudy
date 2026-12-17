@@ -1,0 +1,11 @@
+/* ggb-courseware-bridge 播放器浮层样式。
+   原为 bridge.js 运行时动态注入的 <style>，但严格 CSP（style-src nonce）
+   会拦截无 nonce 的动态样式标签 → 抽为静态文件由模板 <link> 引入。 */
+.ggb-course-overlay{position:absolute;inset:0;z-index:30;display:flex;flex-direction:column;background:#fff}
+.ggb-course-overlay[hidden]{display:none!important}
+.ggb-course-bar{display:flex;align-items:center;gap:12px;padding:6px 10px;background:#1f2937;color:#fff;font:13px system-ui}
+.ggb-course-bar strong{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ggb-course-bar button{border:1px solid #64748b;border-radius:6px;padding:5px 10px;background:#334155;color:#fff;cursor:pointer}
+.ggb-course-overlay iframe{flex:1;min-height:0;width:100%;border:0}
+.ggb-course-error{position:absolute;inset:0;z-index:31;display:flex;align-items:center;justify-content:center;padding:24px;background:#fff;color:#b91c1c;font:14px system-ui;text-align:center}
+.ggb-course-error[hidden]{display:none!important}

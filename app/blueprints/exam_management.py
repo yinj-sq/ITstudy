@@ -305,12 +305,77 @@ def edit_exam(exam_id):
     return render_template('edit_exam.html', exam=exam)
 
 
-@exam_mgmt_bp.route('/admin/exams/delete/<int:exam_id>', methods=['POST'])
-@admin_login_required
-def delete_exam(exam_id):
-    """删除试卷"""
-    exam = db.get_or_404(Exam, exam_id)
-    from app.models import Result, ExamAttempt
+@exam_mgmt_bp.route('/teacher/exams/<int:exam_id>/edit', methods=['GET', 'POST'])
+@teacher_edit_required
+def teacher_exam_edit(exam_id):
+    """教师编辑本人创建的试卷信息（名称/用途/时长，口径与管理员一致）。"""
+    teacher_id = session.get('teacher_id')
+    exam = _teacher_compose_exam_or_403(exam_id, teacher_id)
+    if request.method == 'POST':
+        name = request.form.get('name', '').strip()
+        if not name:
+            flash('试卷名称不能为空')
+            return redirect(url_for('exam_management.teacher_exam_edit',
+                                    exam_id=exam_id))
+        # 改名重名校验（排除自身）
+        dup = Exam.query.filter(Exam.name == name, Exam.id != exam_id).first()
+        if dup:
+            flash('试卷名称已存在，请使用其他名称')
+            return redirect(url_for('exam_management.teacher_exam_edit',
+                                    exam_id=exam_id))
+        try:
+            exam_mode = request.form.get('exam_mode', exam.exam_mode or 'exam')
+            if exam_mode not in ('exam', 'practice'):
+                exam_mode = exam.exam_mode or 'exam'
+            duration = request.form.get('duration', '').strip()
+            if duration:
+                try:
+                    duration_int = int(duration)
+                except (TypeError, ValueError):
+                    flash('考试时长必须是整数分钟')
+                    return redirect(url_for('exam_management.teacher_exam_edit',
+                                            exam_id=exam_id))
+                if duration_int < 1:
+                    flash('考试时长必须大于0分钟')
+                    return redirect(url_for('exam_management.teacher_exam_edit',
+                                            exam_id=exam_id))
+            elif exam_mode == 'practice':
+                duration_int = None
+            else:
+                # 考试模式留空 = 保持原值
+                duration_int = exam.duration
+                if duration_int is None:
+                    flash('考试时长必填（分钟）')
+                    return redirect(url_for('exam_management.teacher_exam_edit',
+                                            exam_id=exam_id))
+            # 在考保护：考试进行中改时长会立即改变所有在考学生的截止时间
+            if duration_int != exam.duration and has_active_attempt(exam):
+                flash('考试进行中，不能修改考试时长；请等待交卷或先清理在考记录')
+                return redirect(url_for('exam_management.teacher_exam_edit',
+                                        exam_id=exam_id))
+            exam.name = name
+            exam.duration = duration_int
+            exam.exam_mode = exam_mode
+            db.session.commit()
+            _invalidate_exam_list_cache()
+            flash('试卷修改成功')
+            current_app.logger.info(
+                f"教师修改试卷成功: {exam_id} -> {name}, 时长={exam.duration}")
+        except IntegrityError:
+            db.session.rollback()
+            flash('试卷名称已存在，请使用其他名称')
+        except Exception as e:
+            flash('修改试卷失败')
+            current_app.logger.error(f"修改试卷失败: {str(e)}", exc_info=True)
+        return redirect(url_for('questions.teacher_questions'))
+    return render_template('edit_exam.html', exam=exam,
+                           back_url=url_for('questions.teacher_questions'))
+
+
+def _delete_exam_checked(exam):
+    """删除试卷的公共实现（在考拦截 / 成绩检查 / 级联清理）。
+    返回 (ok, msg)；失败路径自行回滚，不抛出。"""
+    exam_id = exam.id
     try:
         # 前置检查先于任何破坏性语句：此前先执行关联清理 SQL 再检查成绩数，
         # 失败路径依赖 teardown 隐式回滚（易在改动中埋雷）
@@ -320,18 +385,16 @@ def delete_exam(exam_id):
         # 服务端时长校验关闭，下方清理语句会一并删除
         from app.services.scoring_service import has_active_attempt
         if has_active_attempt(exam):
-            flash('无法删除：该试卷有学生正在考试，请先收卷或等待交卷'
-                  '（超时未交卷的弃考记录可用"清除超时开考记录"清理）')
-            return redirect(url_for('exam_management.admin_exams'))
+            return False, ('无法删除：该试卷有学生正在考试，请先收卷或等待交卷'
+                           '（超时未交卷的弃考记录可用"清除超时开考记录"清理）')
         # 有成绩记录的试卷直接删除会触发外键 IntegrityError，
         # 提前检查并给出明确提示（需先清空成绩）
         result_count = Result.query.filter_by(exam_id=exam_id).count()
         if result_count > 0:
-            flash(f'无法删除：该试卷已有 {result_count} 条成绩记录，请先删除成绩')
-            return redirect(url_for('exam_management.admin_exams'))
+            return False, f'无法删除：该试卷已有 {result_count} 条成绩记录，请先删除成绩'
         # 题库/试卷解耦：删卷不再被题目阻碍（题目本体留在题库；
         # 关联行随删卷清理；来源卷引用置空——question.exam_id 仅溯源）
-        from app.models import ExamQuestion, ExamClassAccess
+        from app.models import ExamAttempt, ExamQuestion, ExamClassAccess
         from sqlalchemy import text as _sql_text
         ExamClassAccess.query.filter_by(exam_id=exam_id).delete(
             synchronize_session=False)
@@ -350,12 +413,22 @@ def delete_exam(exam_id):
         db.session.delete(exam)
         db.session.commit()
         _invalidate_exam_list_cache()
-        flash('试卷删除成功')
-        current_app.logger.info(f"试卷删除成功: {exam_id} {exam.name}")
+        return True, '试卷删除成功'
     except Exception as e:
         db.session.rollback()
-        flash('删除试卷失败')
         current_app.logger.error(f"删除试卷失败: {str(e)}", exc_info=True)
+        return False, '删除试卷失败'
+
+
+@exam_mgmt_bp.route('/admin/exams/delete/<int:exam_id>', methods=['POST'])
+@admin_login_required
+def delete_exam(exam_id):
+    """删除试卷"""
+    exam = db.get_or_404(Exam, exam_id)
+    ok, msg = _delete_exam_checked(exam)
+    flash(msg, 'success' if ok else 'danger')
+    if ok:
+        current_app.logger.info(f"试卷删除成功: {exam.id} {exam.name}")
     return redirect(url_for('exam_management.admin_exams'))
 
 
@@ -526,7 +599,11 @@ def exam_compose_page(exam_id):
     # 还须包含「有学生正在考试」。此前只判「有成绩 or 已收卷」，在考时页面显示
     # 未锁定、可编辑，保存却一律 409，UI 与后端分叉。
     locked = bool(exam_compose_lock_message(exam_id))
-    return render_template('admin_exam_compose.html', exam=exam, locked=locked)
+    return render_template('admin_exam_compose.html', exam=exam, locked=locked,
+                           edit_url=url_for('exam_management.edit_exam',
+                                            exam_id=exam.id),
+                           delete_url=url_for('exam_management.delete_exam',
+                                              exam_id=exam.id))
 
 
 @exam_mgmt_bp.route('/admin/exams/<int:exam_id>/compose/data', methods=['GET'])
@@ -778,6 +855,10 @@ def teacher_exam_compose(exam_id):
         bank_url=url_for('exam_management.teacher_compose_questions'),
         back_url=url_for('questions.teacher_questions'),
         back_label='返回我的题库',
+        edit_url=url_for('exam_management.teacher_exam_edit',
+                         exam_id=exam.id),
+        delete_url=url_for('exam_management.teacher_exam_delete',
+                           exam_id=exam.id),
         bank_source_filter=True,
         bank_scope_note='可选来源：我的个人题库 + 管理员公共题库。「管理员公共题库」指管理员在「题库管理」中创建、未归属任何教师且非内置的公共题目，所有教师均可选用；下方题库列表会标明每道题的来源。')
 
@@ -806,6 +887,21 @@ def teacher_compose_questions():
     qtype = request.args.get('question_type')
     if qtype:
         query = query.filter_by(question_type=qtype)
+    # 难度筛选（easy/medium/hard，阈值与自动组卷 difficulty_band 一致）
+    band = (request.args.get('band') or '').strip()
+    if band in ('easy', 'medium', 'hard'):
+        if band == 'easy':
+            query = query.filter(Question.difficulty >= 0.6)
+        elif band == 'medium':
+            query = query.filter(Question.difficulty >= 0.4,
+                                 Question.difficulty < 0.6)
+        else:
+            query = query.filter(Question.difficulty < 0.4)
+    # 知识点关键字筛选（knowledge_point 包含关键字，可逗号/顿号多标签）
+    kp = (request.args.get('kp') or '').strip()
+    if kp:
+        query = query.filter(Question.knowledge_point.contains(
+            kp, autoescape=True))
     source = (request.args.get('source') or '').strip()
     if source == 'personal':
         query = query.filter(Question.owner_teacher_id == teacher_id)
@@ -841,6 +937,8 @@ def teacher_compose_questions():
         'options': q.options,
         'answer': q.answer,
         'score': q.score,
+        'difficulty': q.difficulty,
+        'knowledge_point': q.knowledge_point,
         'image_url': q.image_url,
         'background': q.background,
         'created_at': q.created_at.strftime('%Y-%m-%d %H:%M:%S') if q.created_at else None,
@@ -972,6 +1070,17 @@ def teacher_exam_copy(exam_id):
                             exam_id=new_exam.id))
 
 
+@exam_mgmt_bp.route('/teacher/exams/<int:exam_id>/delete', methods=['POST'])
+@teacher_edit_required
+def teacher_exam_delete(exam_id):
+    """教师删除本人创建的试卷（口径与管理员一致：在考/有成绩拦截）。"""
+    teacher_id = session.get('teacher_id')
+    exam = _teacher_compose_exam_or_403(exam_id, teacher_id)
+    ok, msg = _delete_exam_checked(exam)
+    flash(msg, 'success' if ok else 'danger')
+    return redirect(url_for('questions.teacher_questions'))
+
+
 def _auto_compose_context(teacher_id=None):
     from app.models import GaokaoKp
     from app.services.auto_compose import (available_sources,
@@ -1013,6 +1122,12 @@ def _handle_auto_compose(teacher_id=None):
             'medium': request.form.get('medium_count', 0, type=int) or 0,
             'hard': request.form.get('hard_count', 0, type=int) or 0,
         }
+        # 题型配额（可选）：任一题型数量 >0 即启用，总题量以题型配额之和为准
+        type_quotas = {
+            key: request.form.get(f'qt_{key}', 0, type=int) or 0
+            for key in ('single', 'multiple', 'judge', 'fill',
+                        'short_answer', 'python_fill')
+        }
         target_kps = [f'k:{x}' for x in request.form.getlist('kp_ids')
                       if str(x).isdigit()]
         target_kps += [f'g:{x.strip()}' for x in
@@ -1028,7 +1143,7 @@ def _handle_auto_compose(teacher_id=None):
             cover_all=cover_all, teacher_id=teacher_id,
             exam_mode=request.form.get('exam_mode', 'exam'),
             duration=request.form.get('duration', 60),
-            subject_id=subject_id)
+            subject_id=subject_id, type_quotas=type_quotas)
         flash(msg, 'success' if ok else 'danger')
         if ok and exam:
             _invalidate_exam_list_cache()

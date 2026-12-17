@@ -8,9 +8,25 @@
       <span class="badge bg-success ms-2" id="totalScore">总分 0</span>
       <span class="badge bg-info text-dark ms-1" id="qCount">0 题</span>
     </h4>
-    <a href="{{ back_url|default('/admin/exams') }}" class="btn btn-outline-secondary btn-sm">
-      <i class="fas fa-arrow-left me-1"></i>{{ back_label|default('返回试卷管理') }}
-    </a>
+    <div class="d-flex align-items-center gap-1">
+      <a href="{{ back_url|default('/admin/exams') }}" class="btn btn-outline-secondary btn-sm">
+        <i class="fas fa-arrow-left me-1"></i>{{ back_label|default('返回试卷管理') }}
+      </a>
+      {% if edit_url %}
+      <a href="{{ edit_url }}" class="btn btn-outline-secondary btn-sm" title="编辑试卷名称/时长/可见性等">
+        <i class="fas fa-edit me-1"></i>编辑试卷
+      </a>
+      {% endif %}
+      {% if delete_url %}
+      <form method="post" action="{{ delete_url }}" class="d-inline"
+            onsubmit="return confirm('确定删除该试卷？');">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button class="btn btn-outline-danger btn-sm" title="删除试卷">
+          <i class="fas fa-trash me-1"></i>删除试卷
+        </button>
+      </form>
+      {% endif %}
+    </div>
   </div>
 
   {% if locked %}
@@ -26,34 +42,33 @@
           {% if bank_scope_note %}
           <div class="alert alert-info py-2 px-3 small mb-2" role="note"><i class="fas fa-circle-info me-1"></i>{{ bank_scope_note }}</div>
           {% endif %}
-          <div class="row g-2 mb-2">
-            <div class="{{ 'col-md-3' if bank_source_filter else 'col-md-4' }}">
-              <select id="fType" class="form-select form-select-sm" aria-label="题型筛选" onchange="bankPage=1;loadBank()">
-                <option value="">全部题型</option>
-                <option value="single">单选题</option>
-                <option value="multiple">多选题</option>
-                <option value="judge">判断题</option>
-                <option value="fill">填空题</option>
-                <option value="short_answer">简答题</option>
-                <option value="python_fill">Python填空</option>
-                <option value="comprehensive">综合题</option>
-              </select>
-            </div>
+          <div class="d-flex flex-wrap gap-2 mb-2">
+            <select id="fType" class="form-select form-select-sm" style="width:130px" aria-label="题型筛选" onchange="bankPage=1;loadBank()">
+              <option value="">全部题型</option>
+              <option value="single">单选题</option>
+              <option value="multiple">多选题</option>
+              <option value="judge">判断题</option>
+              <option value="fill">填空题</option>
+              <option value="short_answer">简答题</option>
+              <option value="python_fill">Python填空</option>
+              <option value="comprehensive">综合题</option>
+            </select>
+            <select id="fDiff" class="form-select form-select-sm" style="width:150px" aria-label="难度筛选" onchange="bankPage=1;loadBank()">
+              <option value="">全部难度</option>
+              <option value="easy">容易（难度 ≥0.6）</option>
+              <option value="medium">中等（0.4–0.6）</option>
+              <option value="hard">较难（难度 &lt;0.4）</option>
+            </select>
             {% if bank_source_filter %}
-            <div class="col-md-3">
-              <select id="fSource" class="form-select form-select-sm" aria-label="题目来源筛选" onchange="bankPage=1;loadBank()">
-                <option value="">全部来源（个人 + 管理员公共）</option>
-                <option value="personal">我的个人题库</option>
-                <option value="admin_bank">管理员公共题库</option>
-              </select>
-            </div>
+            <select id="fSource" class="form-select form-select-sm" style="width:180px" aria-label="题目来源筛选" onchange="bankPage=1;loadBank()">
+              <option value="">全部来源（个人 + 管理员公共）</option>
+              <option value="personal">我的个人题库</option>
+              <option value="admin_bank">管理员公共题库</option>
+            </select>
             {% endif %}
-            <div class="{{ 'col-md-3' if bank_source_filter else 'col-md-5' }}">
-              <input id="fKw" class="form-control form-control-sm" placeholder="题干关键字（当前页内筛选）" aria-label="题干关键字（当前页内筛选）">
-            </div>
-            <div class="{{ 'col-md-2' if bank_source_filter else 'col-md-3' }}">
-              <button class="btn btn-sm btn-primary w-100" onclick="bankPage=1;loadBank()"><i class="fas fa-search me-1"></i>查询</button>
-            </div>
+            <input id="fKp" class="form-control form-control-sm" style="width:150px" placeholder="知识点关键字" aria-label="知识点关键字">
+            <input id="fKw" class="form-control form-control-sm" style="width:180px" placeholder="题干关键字（当前页内筛选）" aria-label="题干关键字（当前页内筛选）">
+            <button class="btn btn-sm btn-primary" onclick="bankPage=1;loadBank()"><i class="fas fa-search me-1"></i>查询</button>
           </div>
           <div class="table-responsive" style="max-height:56vh;overflow-y:auto;">
             <table class="table table-sm table-hover align-middle mb-0">
@@ -62,7 +77,7 @@
                 <th style="width:34px;"></th><th style="width:56px;">ID</th>
                 <th style="width:88px;">题型</th>
                 {% if bank_source_filter %}<th style="width:118px;">来源</th>{% endif %}
-                <th style="width:64px;">分值</th><th>题干</th>
+                <th style="width:64px;">分值</th><th style="width:86px;">难度</th><th>题干（知识点）</th>
               </tr></thead>
               <tbody id="bankBody"></tbody>
             </table>
@@ -104,15 +119,34 @@ var bankPage = 1, bankTotalPages = 1;
 
 function esc(s){var d=document.createElement('div');d.textContent=s==null?'':String(s);return d.innerHTML.replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
 function typeName(t){return TYPE_NAME[t]||t;}
+/* 难度显示：difficulty 为得分率语义（值越大越容易） */
+function diffLabel(v){
+  if (v == null) return '-';
+  if (v >= 0.6) return '容易 '+v.toFixed(2);
+  if (v < 0.4) return '较难 '+v.toFixed(2);
+  return '中等 '+v.toFixed(2);
+}
+function diffBadge(v){
+  if (v == null) return 'bg-light text-dark';
+  if (v >= 0.6) return 'bg-success-subtle text-success-emphasis border border-success-subtle';
+  if (v < 0.4) return 'bg-danger-subtle text-danger-emphasis border border-danger-subtle';
+  return 'bg-warning-subtle text-warning-emphasis border border-warning-subtle';
+}
 
 /* ── 题库列表 ── */
 function loadBank(){
   var type = document.getElementById('fType').value;
   var sourceEl = document.getElementById('fSource');
   var source = sourceEl ? sourceEl.value : '';
+  var diffEl = document.getElementById('fDiff');
+  var band = diffEl ? diffEl.value : '';
+  var kpEl = document.getElementById('fKp');
+  var kp = kpEl ? kpEl.value.trim() : '';
   var kw = document.getElementById('fKw').value.trim();
   var url = BANK_URL+'?page='+bankPage+'&page_size=20' +
             (type ? '&question_type='+type : '') +
+            (band ? '&band='+encodeURIComponent(band) : '') +
+            (kp ? '&kp='+encodeURIComponent(kp) : '') +
             (source ? '&source='+encodeURIComponent(source) : '');
   fetch(url, {headers:{'X-CSRFToken':CSRF}})
     .then(function(r){return r.json();})
@@ -148,10 +182,12 @@ function loadBank(){
           '<td><span class="badge bg-secondary">'+esc(typeName(q.question_type))+'</span></td>' +
           (HAS_SOURCE_COL ? '<td>'+(srcBadge || '<span class="text-muted">-</span>')+'</td>' : '') +
           '<td>'+(q.score != null ? q.score : '-')+'</td>' +
+          '<td>'+(q.difficulty != null ? '<span class="badge '+diffBadge(q.difficulty)+'">'+diffLabel(q.difficulty)+'</span>' : '<span class="text-muted">-</span>')+'</td>' +
           '<td><div style="max-height:44px;overflow:hidden;" title="'+esc(q.content||'')+'">'+esc((q.content||'').replace(/<[^>]+>/g,'').slice(0,60))+'</div>' +
+          (q.knowledge_point ? '<small class="text-muted d-block">'+esc(String(q.knowledge_point).slice(0,40))+'</small>' : '') +
           (multi ? '<small class="text-muted">已属 '+multi+' 卷</small>' : '') +
           (inPaper ? '<small class="text-success"> ✓本卷</small>' : '') + '</td></tr>';
-      }).join('') || '<tr><td colspan="'+(HAS_SOURCE_COL ? 6 : 5)+'" class="text-center text-muted py-3">无匹配题目</td></tr>';
+      }).join('') || '<tr><td colspan="'+(HAS_SOURCE_COL ? 7 : 6)+'" class="text-center text-muted py-3">无匹配题目</td></tr>';
       tb.querySelectorAll('.bk-sel').forEach(function(cb){
         cb.addEventListener('change', function(){ trackSel(cb); updateSelCount(); });
       });

@@ -182,6 +182,7 @@
       login: login,
       adminLogin: adminLogin,
       logout: logout,
+      resetUser: resetUser,
       isAuthenticated: isAuthenticated,
       getUserRole: getUserRole,
       isAuthCacheFresh: isAuthCacheFresh

@@ -221,8 +221,8 @@
   // 某些内核的 location.origin 仍返回 URL 来源，window.origin 才是沙箱来源。
   if ((window.origin === 'null' || location.origin === 'null') &&
       window.parent !== window && window.Worker) {
-    if (window.console && console.error) {
-      console.error('[ITSTUDY-WORKER-SHIM-ON]', location.href.slice(0, 120));
+    if (window.console && console.debug) {
+      console.debug('[ITSTUDY-WORKER-SHIM-ON]', location.href.slice(0, 120));
     }
     document.documentElement.setAttribute('data-itstudy-worker-shim', '1');
     window.__ITSTUDY_WORKER_RELAY__ = true;

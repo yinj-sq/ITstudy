@@ -391,6 +391,12 @@
 
     var input=panel.querySelector('#aiInput');
     var sendBtn=panel.querySelector('#aiSendBtn');
+    var headerClose=panel.querySelector('.ai-header-btn');
+    if(headerClose){
+      headerClose.addEventListener('click',function(){
+        document.getElementById('aiSessionOverlay').classList.remove('show');
+      });
+    }
     input.addEventListener('keydown',function(e){
       if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); sendMessage(); }
     });
@@ -524,7 +530,7 @@
       '<div id="aiSessionOverlay" class="ai-session-overlay">'+
         '<div class="ai-session-drawer">'+
           '<div class="ai-session-drawer-header"><span>历史会话</span>'+
-            '<button class="ai-header-btn" onclick="document.getElementById(\'aiSessionOverlay\').classList.remove(\'show\')"><span class="ai-symbol">×</span></button></div>'+
+            '<button type="button" class="ai-header-btn"><span class="ai-symbol">×</span></button></div>'+
           '<div id="aiSessionList" class="ai-session-list"></div>'+
         '</div></div>';
   }
@@ -573,10 +579,20 @@
         (skillNames().length?escapeHtml(skillNames().join('、')):'不使用技能')+
         '<span>可在上方「技能」中切换</span></div>':'')+
       '<div class="ai-welcome-hints">'+
-        '<button type="button" class="ai-hint" onclick="document.getElementById(\'aiInput\').value=\'帮我解释一下这个页面的内容\';document.getElementById(\'aiInput\').focus();">💡 解释页面内容</button>'+
-        '<button type="button" class="ai-hint" onclick="document.getElementById(\'aiInput\').value=\'这个知识点我不太理解，请详细说明\';document.getElementById(\'aiInput\').focus();">📖 详细说明知识点</button>'+
-        '<button type="button" class="ai-hint" onclick="document.getElementById(\'aiInput\').value=\'请给我出几道相关的练习题\';document.getElementById(\'aiInput\').focus();">✏️ 出练习题</button>'+
+        '<button type="button" class="ai-hint" data-text="帮我解释一下这个页面的内容">💡 解释页面内容</button>'+
+        '<button type="button" class="ai-hint" data-text="这个知识点我不太理解，请详细说明">📖 详细说明知识点</button>'+
+        '<button type="button" class="ai-hint" data-text="请给我出几道相关的练习题">✏️ 出练习题</button>'+
       '</div></div>';
+    var hints=msgDiv.querySelectorAll('.ai-hint');
+    for(var i=0;i<hints.length;i++){
+      (function(btn){
+        btn.addEventListener('click',function(){
+          var input=document.getElementById('aiInput');
+          input.value=btn.getAttribute('data-text');
+          input.focus();
+        });
+      })(hints[i]);
+    }
   }
 
   function toggleContext(){

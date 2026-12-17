@@ -529,7 +529,16 @@ def _anchor_resource(plugin):
 
 
 def require_plugin_access(plugin):
-    """管理员、被授权教师、被授权教师的班级学生放行；其余 403。"""
+    """管理员、被授权教师、被授权教师的班级学生放行；未登录匿名放行。
+
+    匿名放行原因：插件页由 CSP sandbox 隔离为 opaque origin，页内子资源请求
+    不带 SameSite=Lax 会话 cookie——若对未登录请求做 302/403，子资源全部
+    加载失败（排版混乱）。插件内容是公开的第三方教育内容，匿名可访问；
+    已登录用户仍按平台内授权规则校验（见下）。
+    """
+    if not (session.get('is_admin') or session.get('is_teacher')
+            or session.get('student_id')):
+        return  # 匿名访问公开插件内容
     if session.get('is_admin'):
         return
     res = _anchor_resource(plugin)

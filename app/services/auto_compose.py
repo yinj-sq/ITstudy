@@ -22,17 +22,29 @@ _GAOKAO_QTYPE_MAP = {
     'fill_blank': 'fill', 'free_response': 'short_answer',
     'proof': 'short_answer',
 }
+# 自动组卷可设定的题型配额键(与组卷页题库题型口径一致)
+_QTYPE_QUOTA_KEYS = ('single', 'multiple', 'judge', 'fill',
+                     'short_answer', 'python_fill')
 
 
 def difficulty_band(value):
-    """难度分层：easy ≥0.7 / medium 0.4–0.7 / hard <0.4（空按 medium）。"""
+    """难度分层（difficulty 语义为难度系数/得分率：值越大越容易）。
+
+    内置题库实测值域 0.1–0.7（0.1 为压轴难题，0.6–0.7 为基础送分题），
+    旧阈值 easy≥0.7 与数据值域错位，导致 easy 层几乎选不出题
+    （送分题全被分入 medium）。按数据分布重设：
+      easy   ≥0.6（约 8000 题）
+      medium 0.4–0.6（约 4000 题）
+      hard   <0.4（约 4000 题）
+    用 round(…, 2) 消除 0.6999… 浮点边界误差。
+    """
     if value is None:
         return 'medium'
     try:
-        v = float(value)
+        v = round(float(value), 2)
     except (TypeError, ValueError):
         return 'medium'
-    if v >= 0.7:
+    if v >= 0.6:
         return 'easy'
     if v < 0.4:
         return 'hard'
@@ -57,6 +69,7 @@ def _gaokao_candidates():
             'type': 'gaokao', 'id': src.id, 'obj': src,
             'difficulty': src.difficulty,
             'band': difficulty_band(src.difficulty),
+            'qtype': _GAOKAO_QTYPE_MAP.get(src.qtype, 'short_answer'),
             'kps': primary or all_kps,
             'all_kps': all_kps,
             'score': float(src.score or 0),
@@ -85,6 +98,7 @@ def _question_candidates(source, teacher_id=None):
             'type': 'question', 'id': q.id, 'obj': q,
             'difficulty': q.difficulty,
             'band': difficulty_band(q.difficulty),
+            'qtype': q.question_type,
             'kps': kps, 'all_kps': kps,
             'score': float(q.score or 0),
         })
@@ -169,10 +183,31 @@ def _kp_prereq_order(source, target_kps):
     return order
 
 
+def _distribute_by_difficulty(total, hard, medium, easy):
+    """把 total 按难度配比分配到 hard/medium/easy(向下取整，余数给 easy)；
+    配比全 0 时返回 any=total（不限难度）。"""
+    total = max(0, int(total or 0))
+    hard = max(0, int(hard or 0))
+    medium = max(0, int(medium or 0))
+    easy = max(0, int(easy or 0))
+    base = hard + medium + easy
+    if base <= 0:
+        return {'hard': 0, 'medium': 0, 'easy': 0, 'any': total}
+    h = total * hard // base
+    m = total * medium // base
+    return {'hard': h, 'medium': m, 'easy': total - h - m}
+
+
 def select_auto_questions(source, easy=0, medium=0, hard=0,
                           target_kps=None, cover_all=False,
-                          teacher_id=None):
-    """贪心选题：优先覆盖未覆盖知识点（先修上级优先），再补足难度配额。"""
+                          teacher_id=None, type_quotas=None):
+    """贪心选题：优先覆盖未覆盖知识点（先修上级优先），再补足难度配额。
+
+    type_quotas：可选，{qtype: count} 题型配额。非空时总题量以题型配额
+    之和为准，难度配比作为各题型内部的难度分布（难度配比全 0 时不限
+    难度）；配额之外的题型不选。配额题型缺题时记入 shortages（键为
+    "题型×难度"），不影响其他题型配额。
+    """
     candidates = load_candidates(source, teacher_id=teacher_id)
     target_kps = {str(k) for k in (target_kps or []) if str(k).strip()}
     if source == 'gaokao':
@@ -203,27 +238,50 @@ def select_auto_questions(source, easy=0, medium=0, hard=0,
         min_level = min(prereq.get(k, (99, ''))[0] for k in newly)
         return weight, -min_level
 
-    quotas = [('hard', max(0, int(hard or 0))),
-              ('medium', max(0, int(medium or 0))),
-              ('easy', max(0, int(easy or 0)))]
+    hard_n = max(0, int(hard or 0))
+    medium_n = max(0, int(medium or 0))
+    easy_n = max(0, int(easy or 0))
+
     selected = []
     covered = set()
     shortages = {}
     used_ids = set()
-    for band, count in quotas:
-        pool = [c for c in candidates if c['band'] == band]
-        for _ in range(count):
-            options = [c for c in pool
-                       if (c['type'], c['id']) not in used_ids]
-            if not options:
-                shortages[band] = shortages.get(band, 0) + 1
+
+    def pick(band_pool, label):
+        nonlocal covered
+        options = [c for c in band_pool
+                   if (c['type'], c['id']) not in used_ids]
+        if not options:
+            shortages[label] = shortages.get(label, 0) + 1
+            return
+        best = max(
+            options,
+            key=lambda c: (gain(c, covered), -int(c['id'] or 0)))
+        selected.append(best)
+        used_ids.add((best['type'], best['id']))
+        covered |= (best['kps'] | best['all_kps']) & target_kps
+
+    if type_quotas:
+        for qtype in sorted(type_quotas):
+            count = max(0, int(type_quotas.get(qtype) or 0))
+            if count <= 0:
                 continue
-            best = max(
-                options,
-                key=lambda c: (gain(c, covered), -int(c['id'] or 0)))
-            selected.append(best)
-            used_ids.add((best['type'], best['id']))
-            covered |= (best['kps'] | best['all_kps']) & target_kps
+            pool = [c for c in candidates if c['qtype'] == qtype]
+            alloc = _distribute_by_difficulty(count, hard_n, medium_n, easy_n)
+            for band, cnt in (('hard', alloc.get('hard', 0)),
+                              ('medium', alloc.get('medium', 0)),
+                              ('easy', alloc.get('easy', 0)),
+                              ('any', alloc.get('any', 0))):
+                band_pool = (pool if band == 'any'
+                             else [c for c in pool if c['band'] == band])
+                for _ in range(cnt):
+                    pick(band_pool, f'{qtype}×{band}')
+    else:
+        quotas = [('hard', hard_n), ('medium', medium_n), ('easy', easy_n)]
+        for band, count in quotas:
+            pool = [c for c in candidates if c['band'] == band]
+            for _ in range(count):
+                pick(pool, band)
     return {
         'selected': selected,
         'covered_kps': covered,
@@ -272,8 +330,12 @@ def _resolve_gaokao_questions(selected):
 
 def compose_exam(name, source, counts, target_kps=None, cover_all=False,
                  teacher_id=None, exam_mode='exam', duration=60,
-                 subject_id=None):
-    """执行自动组卷：创建试卷并挂题。返回 (ok, message, exam, report)。"""
+                 subject_id=None, type_quotas=None):
+    """执行自动组卷：创建试卷并挂题。返回 (ok, message, exam, report)。
+
+    type_quotas：可选，{qtype: count} 题型配额（键见 _QTYPE_QUOTA_KEYS）。
+    非空时总题量以题型配额之和为准；难度配比作为各题型内部的难度分布。
+    """
     name = (name or '').strip()
     if not name:
         return False, '试卷名称不能为空', None, None
@@ -283,9 +345,22 @@ def compose_exam(name, source, counts, target_kps=None, cover_all=False,
     easy = int(counts.get('easy', 0) or 0)
     medium = int(counts.get('medium', 0) or 0)
     hard = int(counts.get('hard', 0) or 0)
-    total = easy + medium + hard
-    if total < 1 or total > _MAX_TOTAL:
-        return False, f'总题量需在 1–{_MAX_TOTAL} 之间', None, None
+    # 题型配额解析：未知键忽略，非正整数按 0 处理
+    quotas = {}
+    for key in _QTYPE_QUOTA_KEYS:
+        val = int(type_quotas.get(key, 0) or 0) if isinstance(
+            type_quotas, dict) else 0
+        if val > 0:
+            quotas[key] = val
+    if quotas:
+        total = sum(quotas.values())
+        if total > _MAX_TOTAL:
+            return False, f'总题量需在 1–{_MAX_TOTAL} 之间', None, None
+    else:
+        quotas = None
+        total = easy + medium + hard
+        if total < 1 or total > _MAX_TOTAL:
+            return False, f'总题量需在 1–{_MAX_TOTAL} 之间', None, None
     allowed_sources = {key for key, _label in available_sources(teacher_id)}
     if source not in allowed_sources:
         return False, '无权使用所选组卷来源', None, None
@@ -303,7 +378,7 @@ def compose_exam(name, source, counts, target_kps=None, cover_all=False,
     report = select_auto_questions(
         source, easy=easy, medium=medium, hard=hard,
         target_kps=target_kps, cover_all=cover_all,
-        teacher_id=teacher_id)
+        teacher_id=teacher_id, type_quotas=quotas)
     selected = report['selected']
     if not selected:
         return False, '没有满足条件的题目（请检查来源/知识点/难度配额）', None, report
@@ -325,7 +400,7 @@ def compose_exam(name, source, counts, target_kps=None, cover_all=False,
     miss = sum(report['shortages'].values())
     msg = f'自动组卷完成：共 {len(selected)} 题'
     if report['shortages']:
-        msg += f'（难度配额不足 {miss} 题：{report["shortages"]}）'
+        msg += f'（题型/难度配额不足 {miss} 题：{report["shortages"]}）'
     if report['target_kps']:
         uncovered = report['target_kps'] - report['covered_kps']
         if uncovered:

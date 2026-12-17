@@ -189,7 +189,9 @@ def admin_questions():
                  .filter(ExamQuestion.exam_id == selected_exam_id))
 
     if selected_type:
-        query = query.filter_by(question_type=selected_type)
+        # 不能用 filter_by：join ExamQuestion 后它作用于最后 join 的实体
+        # （ExamQuestion 无 question_type 字段，报 InvalidRequestError → 500）
+        query = query.filter(Question.question_type == selected_type)
 
     # 获取题目列表（eager load exam/sub_questions，消除模板逐行 lazy 查询的 N+1；
     # 分页渲染，避免题库增长后单页全量加载）

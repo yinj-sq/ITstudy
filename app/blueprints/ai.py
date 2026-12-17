@@ -556,7 +556,7 @@ def _prepare_chat_context():
         images = []
     skill_ids = normalize_skill_ids(raw_skills)
     message = raw_message.strip()
-    session_id = raw_session_id.strip()
+    session_id = (raw_session_id or '').strip()
     page_content = raw_page_content[:3000]
     use_page_context = bool(data.get('use_page_context', True))
     # 教师开启「仅限当前页面内容」：学生请求一律强制页面上下文，客户端传
