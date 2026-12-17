@@ -11,6 +11,17 @@
 (function () {
   var _waitMs = 0;
 
+  // apiClient 就绪信号：axios 由 resource-loader 异步加载，apiClient 只能
+  // 在轮询中就绪后才挂载；路由守卫的首次 checkAuth 可能早于该时刻
+  // （实测 apiClient 挂载晚于 checkAuth 调用 20ms+）→ window.apiClient
+  // undefined → TypeError 被 checkAuth 静默吞掉 → 误判未登录且缓存 60 秒，
+  // SPA 永远停在登录页（管理员点「极简界面」无反应）。消费方
+  // （useAuth.checkAuth）先 await 此 Promise 再发请求，消除竞态。
+  var _resolveApiClientReady;
+  window.apiClientReady = new Promise(function (resolve) {
+    _resolveApiClientReady = resolve;
+  });
+
   function initApiClient() {
     if (typeof window.axios === 'undefined') {
       _waitMs += 50;
@@ -139,6 +150,7 @@
 
   // 暴露到全局
   window.apiClient = apiClient;
+  _resolveApiClientReady();
   }
 
   initApiClient();

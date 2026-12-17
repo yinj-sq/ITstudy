@@ -578,7 +578,9 @@ def _compose_payload(exam):
         'seq': seq,
         'question_type': q.question_type,
         'score': q.score,
-        'content': (q.content or '')[:120],
+        # 完整题干：组卷页右侧「试卷结构」需渲染 KaTeX 公式，
+        # 截断 120 字符会切断 $...$ 公式（数学题无法阅读）
+        'content': q.content or '',
     } for q, seq in pairs]
     total = round(sum(q.score or 0 for q, _ in pairs), 2)   # 就地汇总，省一次全量查询
     return {

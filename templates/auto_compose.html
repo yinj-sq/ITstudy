@@ -120,3 +120,25 @@
   </div>
 </div>
 {% endblock %}
+{% block scripts %}
+<script>
+/* 用途选「练习」时禁用时长并清空——练习不需要时长，
+   填 0/负数会被 min=1 的 HTML5 校验静默拦截（点生成无反应） */
+(function () {
+  var mode = document.getElementById('acMode');
+  var dur = document.getElementById('acDuration');
+  if (!mode || !dur) return;
+  function syncDuration() {
+    if (mode.value === 'practice') {
+      dur.disabled = true;
+      dur.value = '';
+    } else {
+      dur.disabled = false;
+      if (!dur.value) dur.value = '60';
+    }
+  }
+  mode.addEventListener('change', syncDuration);
+  syncDuration();
+})();
+</script>
+{% endblock %}

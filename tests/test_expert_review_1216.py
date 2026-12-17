@@ -54,7 +54,14 @@ def test_spa_root_uses_strict_csp_without_unsafe_inline(app):
     resp = c.get('/app/', follow_redirects=True)
     assert resp.status_code == 200
     policy = resp.headers.get('Content-Security-Policy', '')
-    assert "'unsafe-inline'" not in policy
+    # script-src/style-src 保持严格（nonce，无 unsafe-inline）；全策略内
+    # 的 style-src-attr 'unsafe-inline' 为有意放宽：平台 JS（ai-chat 面板、
+    # 课件 bridge）在 innerHTML 中携带动态 style 属性，静态哈希白名单无法
+    # 覆盖，且仅影响外观（见 app/__init__.py CSP 构造）。
+    script_src = policy.split('script-src ', 1)[1].split(';', 1)[0]
+    style_src = policy.split('style-src ', 1)[1].split(';', 1)[0]
+    assert "'unsafe-inline'" not in script_src
+    assert "'unsafe-inline'" not in style_src
     assert "'nonce-" in policy and "'unsafe-eval'" in policy
 
 

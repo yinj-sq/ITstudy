@@ -8,7 +8,7 @@ from urllib.parse import quote_plus
 
 
 # ── 产品版本 ──
-APP_VERSION = '6.3.0'
+APP_VERSION = '6.3.1'
 APP_COPYRIGHT = 'Copyright (C) 2025-2026 YINJUN'
 APP_LICENSE = '基于 GNU GPL v3.0 开源许可 · 可自由使用、修改与分发（完整协议见 LICENSE）'
 

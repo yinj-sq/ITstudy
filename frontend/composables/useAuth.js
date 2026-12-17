@@ -44,6 +44,17 @@
       error.value = null;
 
       try {
+        // apiClient 由 client.js 在 axios 异步加载完成后才挂载；启动期
+        // 首次 checkAuth（路由守卫）可能早于就绪 → window.apiClient.get
+        // TypeError 被吞 → 误判未登录且被 60s 缓存（SPA 停在登录页）。
+        // 先等待就绪信号；10 秒超时兜底，避免 axios 完全加载失败时
+        // 永久挂起（超时后走下方异常分支，行为与旧版一致）。
+        if (window.apiClientReady) {
+          await Promise.race([
+            window.apiClientReady,
+            new Promise(function (resolve) { setTimeout(resolve, 10000); })
+          ]);
+        }
         var response = await window.authAPI.status();
         var data = response.data;
 
@@ -51,15 +62,19 @@
           user.studentId = data.data ? data.data.student_id || null : null;
           user.isAdmin = data.data ? !!data.data.is_admin : false;
           user.name = data.data ? data.data.name || '' : '';
+          // 服务器明确响应：结果可信，可进缓存
+          _touchAuthCache();
         } else {
           resetUser();
+          _touchAuthCache();
         }
       } catch (e) {
         // 未登录或网络异常
         resetUser();
+        // 客户端异常（apiClient 未就绪/网络中断）不刷新缓存：
+        // 让路由守卫在下次导航时重试，避免错误状态被缓存 60 秒
       } finally {
         loading.value = false;
-        _touchAuthCache();
       }
     }
 

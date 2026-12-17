@@ -327,10 +327,17 @@ def test_geography_map_prefix_rewrite_spa_and_tiles(app):
     assert not placeholder.data.endswith(b'CACHED-TILE')
 
 
-def test_plugin_routes_require_login_and_resist_traversal(app):
+def test_plugin_routes_anonymous_open_and_resist_traversal(app):
+    # 匿名放行为有意设计（require_plugin_access）：插件页由 CSP sandbox
+    # 隔离为 opaque origin，页内子资源不带会话 cookie——若对未登录请求
+    # 302/403，子资源全部加载失败。插件内容是公开第三方教育内容；
+    # 已登录用户仍按平台内授权规则校验（未授权 403）。
     anon = app.test_client()
     resp = anon.get('/physics-intro/')
-    assert resp.status_code == 302
+    assert resp.status_code == 200
+    policy = resp.headers.get('Content-Security-Policy', '')
+    assert 'sandbox allow-scripts' in policy
+    assert 'allow-top-navigation-by-user-activation' in policy
     admin = _client(app, is_admin=True)
     assert admin.get('/physics-intro/..%2Fplugin.json').status_code == 404
     assert admin.get('/physics-intro/%2e%2e%2fplugin.json').status_code == 404

@@ -1,5 +1,8 @@
 {% extends 'base.html' %}
 {% block title %}组卷 - {{ exam.name }}{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ versioned_static('katex/katex.min.css') }}">
+{% endblock %}
 {% block content %}
 <div class="container-fluid" style="max-width:1400px;margin-top:60px;">
   <div class="d-flex justify-content-between align-items-center mb-3">
@@ -103,6 +106,8 @@
 </div>
 {% endblock %}
 {% block scripts %}
+<script src="{{ versioned_static('katex/katex.min.js') }}"></script>
+<script src="{{ versioned_static('katex/contrib/auto-render.min.js') }}"></script>
 <script>
 var EXAM_ID = {{ exam.id }};
 var COMPOSE_BASE = "{{ compose_base_url|default('/admin/exams/' ~ exam.id ~ '/compose') }}";
@@ -118,6 +123,19 @@ var CSRF = (window.getCsrfToken && window.getCsrfToken()) ||
 var bankPage = 1, bankTotalPages = 1;
 
 function esc(s){var d=document.createElement('div');d.textContent=s==null?'':String(s);return d.innerHTML.replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
+function stripHtml(s){return (s==null?'':String(s)).replace(/<[^>]+>/g,'');}
+/* KaTeX 渲染：数学题题干含 $...$/$$...$$ 公式，此前剥标签直出原始 LaTeX，
+   数学教师无法阅读；对容器内所有 [data-katex] 渲染为 MathML（与卷面/
+   考试页同口径，$$ 置于 $ 之前保证 display 优先匹配） */
+function renderKatex(root){
+  if (typeof renderMathInElement !== 'function' || !root) return;
+  root.querySelectorAll('[data-katex]').forEach(function (el) {
+    try { renderMathInElement(el, {output: 'mathml', delimiters: [
+      {left: '$$', right: '$$', display: true},
+      {left: '$', right: '$', display: false},
+    ], throwOnError: false}); } catch (e) {}
+  });
+}
 function typeName(t){return TYPE_NAME[t]||t;}
 /* 难度显示：difficulty 为得分率语义（值越大越容易） */
 function diffLabel(v){
@@ -183,11 +201,12 @@ function loadBank(){
           (HAS_SOURCE_COL ? '<td>'+(srcBadge || '<span class="text-muted">-</span>')+'</td>' : '') +
           '<td>'+(q.score != null ? q.score : '-')+'</td>' +
           '<td>'+(q.difficulty != null ? '<span class="badge '+diffBadge(q.difficulty)+'">'+diffLabel(q.difficulty)+'</span>' : '<span class="text-muted">-</span>')+'</td>' +
-          '<td><div style="max-height:44px;overflow:hidden;" title="'+esc(q.content||'')+'">'+esc((q.content||'').replace(/<[^>]+>/g,'').slice(0,60))+'</div>' +
+          '<td><div class="stem-preview" data-katex style="max-height:60px;overflow:hidden;" title="'+esc(stripHtml(q.content||''))+'">'+esc(stripHtml(q.content||''))+'</div>' +
           (q.knowledge_point ? '<small class="text-muted d-block">'+esc(String(q.knowledge_point).slice(0,40))+'</small>' : '') +
           (multi ? '<small class="text-muted">已属 '+multi+' 卷</small>' : '') +
           (inPaper ? '<small class="text-success"> ✓本卷</small>' : '') + '</td></tr>';
       }).join('') || '<tr><td colspan="'+(HAS_SOURCE_COL ? 7 : 6)+'" class="text-center text-muted py-3">无匹配题目</td></tr>';
+      renderKatex(tb);
       tb.querySelectorAll('.bk-sel').forEach(function(cb){
         cb.addEventListener('change', function(){ trackSel(cb); updateSelCount(); });
       });
@@ -247,10 +266,10 @@ function renderPaper(data){
       lastType = q.question_type;
     }
     seq = q.seq;
-    html += '<div class="pq-row d-flex justify-content-between align-items-center border-bottom py-1"' +
+    html += '<div class="pq-row d-flex justify-content-between align-items-start border-bottom py-1"' +
       ' data-qid="' + q.id + '" data-qtype="' + q.question_type + '" data-seq="' + seq + '">' +
-      '<span><span class="badge bg-light text-dark me-1">' + seq + '</span>' +
-      esc((q.content||'').replace(/<[^>]+>/g,'').slice(0,42)) + '</span>' +
+      '<span class="me-2"><span class="badge bg-light text-dark me-1">' + seq + '</span>' +
+      '<span class="pq-stem" data-katex>' + esc(stripHtml(q.content||'')) + '</span></span>' +
       '<span class="d-flex gap-1 align-items-center">' +
       '<span class="badge bg-info text-dark">' + q.score + ' 分</span>';
     if(!LOCKED){
@@ -271,6 +290,7 @@ function renderPaper(data){
   });
   html += '</div>';
   body.innerHTML = html;
+  renderKatex(body);
 }
 function move(qid, targetIdx){
   if(targetIdx < 0 || targetIdx >= paperIds.length) return;

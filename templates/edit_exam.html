@@ -12,14 +12,14 @@
         </div>
         <div class="mb-3">
           <label class="form-label">用途</label>
-          <select name="exam_mode" class="form-select rounded-pill" aria-label="用途">
+          <select name="exam_mode" id="editExamMode" class="form-select rounded-pill" aria-label="用途">
             <option value="exam" {% if exam.exam_mode != 'practice' %}selected{% endif %}>考试（一次作答，需发卷/收卷）</option>
             <option value="practice" {% if exam.exam_mode == 'practice' %}selected{% endif %}>练习（可多次作答，按班发练习/收练习）</option>
           </select>
         </div>
         <div class="mb-3">
           <label class="form-label">测试时长（分钟）</label>
-          <input type="number" name="duration" class="form-control rounded-pill" value="{{ exam.duration if exam.duration else '' }}" placeholder="考试必填；练习可留空" min="1" {% if exam.duration %}title="当前 {{ exam.duration }} 分钟，留空保持原值"{% endif %}>
+          <input type="number" name="duration" id="editExamDuration" class="form-control rounded-pill" value="{{ exam.duration if exam.duration else '' }}" placeholder="考试必填；练习可留空" min="1" {% if exam.duration %}title="当前 {{ exam.duration }} 分钟，留空保持原值"{% endif %}>
           <div class="form-text">考试模式必须设置时长；练习模式可留空（无倒计时）</div>
         </div>
         <button type="submit" class="btn btn-primary w-100 rounded-pill">保存修改</button>
@@ -28,4 +28,25 @@
     </div>
   </div>
 </div>
-{% endblock %} 
+{% endblock %}
+{% block scripts %}
+<script>
+/* 用途选「练习」时禁用时长并清空——练习不需要时长，
+   填 0/负数会被 min=1 的 HTML5 校验静默拦截（点保存无反应） */
+(function () {
+  var mode = document.getElementById('editExamMode');
+  var dur = document.getElementById('editExamDuration');
+  if (!mode || !dur) return;
+  function syncDuration() {
+    if (mode.value === 'practice') {
+      dur.disabled = true;
+      dur.value = '';
+    } else {
+      dur.disabled = false;
+    }
+  }
+  mode.addEventListener('change', syncDuration);
+  syncDuration();
+})();
+</script>
+{% endblock %}

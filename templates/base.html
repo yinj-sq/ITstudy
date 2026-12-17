@@ -98,6 +98,7 @@
           {% set _p = request.path %}
           <li class="nav-item"><a class="nav-link {% if _p == '/admin/dashboard' %}active{% endif %}" href="/admin/dashboard"><i class="fas fa-gauge-high"></i> 管理总览</a></li>
           <li class="nav-item"><a class="nav-link" href="/notifications"><i class="fas fa-bell"></i> 消息<span id="notifUnreadBadge" class="badge bg-danger ms-1" style="display:none;"></span></a></li>
+          <li class="nav-item"><a class="nav-link" href="/app" title="极简界面（高频管理移动端）"><i class="fas fa-mobile-screen"></i> 极简界面</a></li>
           <!-- 考试与练习 -->
           <li class="nav-item dropdown">
             <a class="nav-link dropdown-toggle {% if _p.startswith(("/admin/exams", "/admin/questions", "/admin/grading", "/admin/trend", "/admin/tools/import-python-fill")) %}active{% endif %}" href="#" role="button" data-bs-toggle="dropdown"><i class="fas fa-edit"></i> 考试与练习</a>

@@ -186,7 +186,10 @@ function initApp() {
   // ============================================================
   // 应用启动后检查当前登录状态
   auth.checkAuth().then(function () {
-    console.log('[App] 认证状态检查完成，用户:', auth.user.name || '未登录');
+    // 管理员会话的 name 为空串，直接用 name||'未登录' 会把已登录的
+    // 管理员误报为未登录；按角色显示
+    var who = auth.user.isAdmin ? '管理员' : (auth.user.name || '未登录');
+    console.log('[App] 认证状态检查完成，用户:', who);
   }).catch(function () {
     console.log('[App] 认证状态检查完成（未登录）');
   });

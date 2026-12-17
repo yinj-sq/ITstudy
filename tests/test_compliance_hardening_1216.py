@@ -451,7 +451,7 @@ def test_gpl_license_files_pages_and_footer(app):
     readme = (ROOT / 'README.md').read_text(encoding='utf-8')
     assert 'GNU GPL v3.0' in readme
     spa = (ROOT / 'frontend' / 'index.html').read_text(encoding='utf-8')
-    assert 'V6.3.0' in spa and 'GNU GPL v3.0' in spa and 'href="/license"' in spa
+    assert 'V6.3.1' in spa and 'GNU GPL v3.0' in spa and 'href="/license"' in spa
 
     client = app.test_client()
     resp = client.get('/license')

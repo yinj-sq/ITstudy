@@ -27,14 +27,14 @@
         </div>
         <div class="col-md-2">
           <label class="form-label">用途</label>
-          <select class="form-select rounded-pill" name="exam_mode" aria-label="用途">
+          <select class="form-select rounded-pill" name="exam_mode" id="adminExamMode" aria-label="用途">
             <option value="exam">考试（一次作答）</option>
             <option value="practice">练习（可多次）</option>
           </select>
         </div>
         <div class="col-md-2">
           <label class="form-label">时长(分)</label>
-          <input type="number" name="duration" class="form-control rounded-pill" placeholder="考试必填" min="1" aria-label="时长(分)">
+          <input type="number" name="duration" id="adminExamDuration" class="form-control rounded-pill" placeholder="考试必填" min="1" aria-label="时长(分)">
         </div>
         <div class="col-md-2">
           <button type="submit" class="btn btn-success w-100 rounded-pill"><i class="fas fa-plus"></i> 添加试卷</button>
@@ -148,6 +148,24 @@
 </div>
 
 <script>
+/* 添加试卷：用途选「练习」时禁用时长并清空——练习不需要时长，
+   填 0/负数会被 min=1 的 HTML5 校验静默拦截（点添加无反应） */
+(function () {
+  var mode = document.getElementById('adminExamMode');
+  var dur = document.getElementById('adminExamDuration');
+  if (!mode || !dur) return;
+  function syncDuration() {
+    if (mode.value === 'practice') {
+      dur.disabled = true;
+      dur.value = '';
+    } else {
+      dur.disabled = false;
+    }
+  }
+  mode.addEventListener('change', syncDuration);
+  syncDuration();
+})();
+
 document.querySelectorAll('.exam-toggle').forEach(function(btn){
   btn.addEventListener('click',function(){
     var examId=this.dataset.exam, flag=this.dataset.flag;

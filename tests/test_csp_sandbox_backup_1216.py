@@ -79,7 +79,12 @@ def test_dynamic_pages_use_nonce_csp_without_unsafe_inline(app):
     client = app.test_client()
     resp = client.get('/admin/login')
     policy = resp.headers['Content-Security-Policy']
-    assert "'unsafe-inline'" not in policy
+    # script-src/style-src 保持严格；style-src-attr 'unsafe-inline' 为有意
+    # 放宽（JS innerHTML 动态样式，仅影响外观，见 app/__init__.py）
+    script_src = policy.split('script-src ', 1)[1].split(';', 1)[0]
+    style_src = policy.split('style-src ', 1)[1].split(';', 1)[0]
+    assert "'unsafe-inline'" not in script_src
+    assert "'unsafe-inline'" not in style_src
     assert "script-src 'self' 'nonce-" in policy
     assert "style-src 'self' 'nonce-" in policy
     assert 'script-src-attr' in policy and 'style-src-attr' in policy
@@ -90,9 +95,11 @@ def test_dynamic_pages_use_nonce_csp_without_unsafe_inline(app):
     policy2 = client.get('/admin/login').headers['Content-Security-Policy']
     token2 = policy2.split("'nonce-", 1)[1].split("'", 1)[0]
     assert token != token2
-    # SPA 仍需 unsafe-eval（Vue 运行时编译），但不再有 unsafe-inline
+    # SPA 仍需 unsafe-eval（Vue 运行时编译），script-src/style-src 无 unsafe-inline
     spa = client.get('/app').headers['Content-Security-Policy']
-    assert "'unsafe-eval'" in spa and "'unsafe-inline'" not in spa
+    assert "'unsafe-eval'" in spa
+    assert "'unsafe-inline'" not in spa.split('script-src ', 1)[1].split(';', 1)[0]
+    assert "'unsafe-inline'" not in spa.split('style-src ', 1)[1].split(';', 1)[0]
     assert "'nonce-" in spa
 
 
@@ -103,11 +110,14 @@ def test_plugin_pages_sandboxed_with_cors_and_storage_shim(app):
     policy = resp.headers['Content-Security-Policy']
     assert 'sandbox allow-scripts' in policy
     assert 'allow-top-navigation-by-user-activation' in policy
-    assert "'unsafe-inline'" not in policy
+    # 插件页（第三方内容）必须走 CSP sandbox 隔离为 opaque origin：
+    # opaque origin 下 CSP 的 'self' 不匹配任何 URL，故退化为 scheme 级
+    # 源（含 'unsafe-inline'），安全边界是 sandbox 本身（opaque origin +
+    # 无登录态），见 app/__init__.py 插件页 CSP 注释。
+    assert 'default-src http: https: data: blob:' in policy
     assert resp.headers.get('Access-Control-Allow-Origin') == '*'
     html = resp.get_data(as_text=True)
     assert '__ITSTUDY_SANDBOX_SHIM__' in html
-    assert 'nonce=' in html
 
 
 def test_backup_encryption_roundtrip_wrong_password_and_route(app, tmp_path, monkeypatch):

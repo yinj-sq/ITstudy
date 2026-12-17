@@ -94,14 +94,21 @@ const AppHeader = {
                 <i class="fas fa-user-cog mr-1"></i>管理员
               </span>
               <a href="/admin/dashboard" class="px-3 py-2 text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors">管理总览</a>
+              <a href="/notifications" class="px-3 py-2 text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors" title="消息通知">
+                <i class="fas fa-bell"></i><span class="sr-only">消息</span>
+              </a>
               <details class="relative">
                 <summary class="px-3 py-2 text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors cursor-pointer list-none">考试与练习</summary>
                 <div class="absolute right-0 mt-1 w-44 bg-white text-gray-800 rounded-lg shadow-lg py-1 z-50">
                   <router-link to="/admin/exams" class="block px-3 py-2 text-sm hover:bg-gray-100">试卷管理</router-link>
+                  <a href="/admin/exams/auto_compose" class="block px-3 py-2 text-sm hover:bg-gray-100">自动组卷</a>
                   <router-link to="/admin/questions" class="block px-3 py-2 text-sm hover:bg-gray-100">题库管理</router-link>
+                  <a href="/admin/builtin-bank" class="block px-3 py-2 text-sm hover:bg-gray-100">高考数学</a>
+                  <a href="/admin/it-bank" class="block px-3 py-2 text-sm hover:bg-gray-100">信息科技题库</a>
+                  <a href="/admin/tools/import-python-fill" class="block px-3 py-2 text-sm hover:bg-gray-100">导入 Python 填空题</a>
                   <a href="/admin/grading" class="block px-3 py-2 text-sm hover:bg-gray-100">批改中心</a>
                   <a href="/teacher/analysis_review" class="block px-3 py-2 text-sm hover:bg-gray-100">解析复核</a>
-                  <a href="/admin/tools/import-python-fill" class="block px-3 py-2 text-sm hover:bg-gray-100">导入 Python 填空题</a>
+                  <a href="/admin/trends" class="block px-3 py-2 text-sm hover:bg-gray-100">成绩趋势</a>
                 </div>
               </details>
               <details class="relative">
@@ -152,7 +159,6 @@ const AppHeader = {
                   <a href="/admin/announcements" class="block px-3 py-2 text-sm hover:bg-gray-100">系统公告</a>
                   <a href="/admin/health" class="block px-3 py-2 text-sm hover:bg-gray-100">系统健康</a>
                   <a href="/admin/plugins" class="block px-3 py-2 text-sm hover:bg-gray-100">插件管理</a>
-                  <a href="/admin/exams/auto_compose" class="block px-3 py-2 text-sm hover:bg-gray-100">自动组卷</a>
                 </div>
               </details>
               <button @click="handleLogout"
@@ -217,14 +223,19 @@ const AppHeader = {
                 <i class="fas fa-user-cog mr-1"></i>管理员
               </div>
               <a href="/admin/dashboard" class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors">管理总览</a>
+              <a href="/notifications" class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors"><i class="fas fa-bell mr-1"></i>消息通知</a>
               <div class="px-3 pt-2 pb-1 text-xs text-blue-200">考试与练习</div>
               <router-link to="/admin/exams" @click="mobileMenuOpen = false"
                 class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors">试卷管理</router-link>
+              <a href="/admin/exams/auto_compose" class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors">自动组卷</a>
               <router-link to="/admin/questions" @click="mobileMenuOpen = false"
                 class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors">题库管理</router-link>
+              <a href="/admin/builtin-bank" class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors">高考数学</a>
+              <a href="/admin/it-bank" class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors">信息科技题库</a>
+              <a href="/admin/tools/import-python-fill" class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors">导入 Python 填空题</a>
               <a href="/admin/grading" class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors">批改中心</a>
               <a href="/teacher/analysis_review" class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors">解析复核</a>
-              <a href="/admin/tools/import-python-fill" class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors">导入 Python 填空题</a>
+              <a href="/admin/trends" class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors">成绩趋势</a>
               <div class="px-3 pt-2 pb-1 text-xs text-blue-200">班级与考勤</div>
               <a href="/admin/classes" class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors">班级信息</a>
               <a href="/admin/groups" class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors">学习小组</a>
@@ -259,7 +270,6 @@ const AppHeader = {
               <a href="/admin/announcements" class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors">系统公告</a>
               <a href="/admin/health" class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors">系统健康</a>
               <a href="/admin/plugins" class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors">插件管理</a>
-              <a href="/admin/exams/auto_compose" class="block px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors">自动组卷</a>
               <button @click="handleLogout"
                 class="block w-full text-left px-3 py-2 text-sm rounded-lg hover:bg-blue-700 transition-colors mt-1">
                 <i class="fas fa-sign-out-alt mr-2"></i>退出

@@ -259,7 +259,9 @@ def test_admin_can_open_site_and_lab3d_html_is_prefixed(app):
     assert 'ITSTUDY_COPYRIGHT' in resp.get_data(as_text=True)
     assert 'YINJUN' in resp.get_data(as_text=True)
     csp = resp.headers.get('Content-Security-Policy', '')
-    assert "connect-src 'self' data: blob:;" in csp
+    # 插件页走 CSP sandbox 兼容策略（opaque origin 下 'self' 失效，
+    # 退化为 scheme 级源），connect-src 为 scheme 级放行
+    assert "connect-src http: https: wss: data: blob:" in csp
     html = admin.get('/chem-intro/content/lab3d/index-offline.html')
     assert html.status_code == 200
     body = html.get_data(as_text=True)

@@ -498,13 +498,18 @@ def test_courseware_frame_allows_data_script_modules(app, courseware_package):
     assert resp.status_code == 200
     csp = resp.headers.get('Content-Security-Policy', '')
     script_part = csp.split('script-src ', 1)[1].split(';', 1)[0]
-    assert "'self'" in script_part and "'nonce-" in script_part
+    assert "'self'" in script_part
+    # 课件帧走兼容策略（'self' 'unsafe-inline' data:，无 nonce）：
+    # 该帧为无 Cookie 凭证的受控帧，安全边界是 access token/鉴权 +
+    # 宿主 iframe sandbox，见 app/__init__.py 课件帧 CSP 注释
     assert 'data:' in script_part
-    assert "'unsafe-inline'" not in csp, 'CSP 应使用 nonce 而非 unsafe-inline'
     assert 'frame-ancestors' not in csp
     normal = client.get('/study').headers.get('Content-Security-Policy', '')
     assert 'data:' not in normal.split('script-src', 1)[1].split(';', 1)[0]
-    assert "'unsafe-inline'" not in normal
+    # 普通页面 script-src/style-src 无 unsafe-inline（style-src-attr 的
+    # 'unsafe-inline' 为全局有意放宽，仅影响样式属性）
+    assert "'unsafe-inline'" not in normal.split('script-src ', 1)[1].split(';', 1)[0]
+    assert "'unsafe-inline'" not in normal.split('style-src ', 1)[1].split(';', 1)[0]
 
 
 def test_study_link_back_avoids_iframe_joint_history():

@@ -48,11 +48,11 @@
           <form method="post" action="{{ url_for('builtin_bank.teacher_builtin_bank_create_exam') }}" class="d-flex gap-1 mb-3 flex-wrap">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <input type="text" name="title" class="form-control form-control-sm" style="min-width:120px;flex:1" placeholder="试卷名（可留空）" aria-label="试卷名（可留空）">
-            <select name="exam_mode" class="form-select form-select-sm" style="width:86px" title="用途">
+            <select name="exam_mode" class="form-select form-select-sm" style="width:86px" title="用途" id="gbExamMode">
               <option value="exam">考试</option>
               <option value="practice">练习</option>
             </select>
-            <input type="number" name="duration" class="form-control form-control-sm" style="width:72px" min="1" value="60" title="考试时长（分钟）；练习忽略">
+            <input type="number" name="duration" id="gbDuration" class="form-control form-control-sm" style="width:72px" min="1" value="60" title="考试时长（分钟）；练习不需要时长">
             <button class="btn btn-primary btn-sm text-nowrap"><i class="fas fa-plus me-1"></i>新建</button>
           </form>
           {% for exam in my_exams %}
@@ -61,7 +61,8 @@
               <div class="small">
                 <strong>{{ exam.name }}</strong><br>
                 <span class="text-muted">{{ exam_question_counts.get(exam.id, 0) }} 题</span>
-                {% if exam.is_enabled %}<span class="badge bg-success ms-1">已启用</span>{% else %}<span class="badge bg-secondary ms-1">已停用</span>{% endif %}
+                {% if exam.exam_mode == 'practice' %}<span class="badge bg-info text-dark ms-1">练习 · 按班发</span>
+                {% elif exam.is_enabled %}<span class="badge bg-success ms-1">已启用</span>{% else %}<span class="badge bg-secondary ms-1">已停用</span>{% endif %}
               </div>
               <div class="d-flex flex-column gap-1">
                 <button class="btn btn-sm btn-outline-primary bank-compose" data-exam="{{ exam.id }}" data-name="{{ exam.name }}">加入所选</button>
@@ -289,6 +290,29 @@ document.querySelectorAll('.bank-compose').forEach(function (btn) {
       }).catch(function () { alert('组卷请求失败，请重试'); });
   });
 });
+/* 新建试卷：用途选「练习」时禁用时长输入并清空——
+   练习不需要时长，用户在时长框填 0/负数会被 min=1 的 HTML5 校验
+   静默拦截提交（点「新建」无任何反应），禁用后该输入不参与校验 */
+(function () {
+  var f = document.querySelector('form:has(select[name="exam_mode"])');
+  if (!f) return;
+  var mode = f.querySelector('select[name="exam_mode"]');
+  var dur = f.querySelector('input[name="duration"]');
+  if (!mode || !dur) return;
+  function syncDuration() {
+    if (mode.value === 'practice') {
+      dur.disabled = true;
+      dur.value = '';
+      dur.title = '练习不需要时长（无倒计时）';
+    } else {
+      dur.disabled = false;
+      if (!dur.value) dur.value = '60';
+      dur.title = '考试时长（分钟）';
+    }
+  }
+  mode.addEventListener('change', syncDuration);
+  syncDuration();
+})();
 
 document.querySelectorAll('.bank-style').forEach(function (btn) {
   btn.addEventListener('click', function () {

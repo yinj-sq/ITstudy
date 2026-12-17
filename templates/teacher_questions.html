@@ -1,5 +1,8 @@
 {% extends 'base.html' %}
 {% block title %}我的题库{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ versioned_static('katex/katex.min.css') }}">
+{% endblock %}
 {% block content %}
 <div class="container py-4">
   <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
@@ -120,7 +123,7 @@
             </td>
             <td><span class="badge bg-secondary">{{ q.question_type }}</span></td>
             <td>
-              <div style="max-height:90px;overflow:hidden;">{{ q.content|sanitize_rich_text }}</div>
+              <div class="stem-preview" data-katex style="max-height:90px;overflow:hidden;">{{ q.content|sanitize_rich_text }}</div>
               {% if selected_exam_id and q.id in linked_ids %}
               <span class="badge bg-success mt-1">已在该试卷</span>
               {% endif %}
@@ -205,4 +208,35 @@
     </div>
   </div>
 </div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ versioned_static('katex/katex.min.js') }}"></script>
+<script src="{{ versioned_static('katex/contrib/auto-render.min.js') }}"></script>
+<script>
+/* 题干渲染 KaTeX 公式（数学题 $...$/$$...$$ 原文不可读） */
+document.querySelectorAll('[data-katex]').forEach(function (el) {
+  try { renderMathInElement(el, {output: 'mathml', delimiters: [
+    {left: '$$', right: '$$', display: true},
+    {left: '$', right: '$', display: false},
+  ], throwOnError: false}); } catch (e) {}
+});
+/* 新建试卷弹窗：用途选「练习」时禁用时长并清空——练习不需要时长，
+   填 0/负数会被 min=1 的 HTML5 校验静默拦截（点创建无反应） */
+(function () {
+  var mode = document.getElementById('manualExamMode');
+  var dur = document.getElementById('manualExamDuration');
+  if (!mode || !dur) return;
+  function syncDuration() {
+    if (mode.value === 'practice') {
+      dur.disabled = true;
+      dur.value = '';
+    } else {
+      dur.disabled = false;
+      if (!dur.value) dur.value = '60';
+    }
+  }
+  mode.addEventListener('change', syncDuration);
+  syncDuration();
+})();
+</script>
 {% endblock %}

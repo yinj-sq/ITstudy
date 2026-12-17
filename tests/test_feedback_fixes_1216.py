@@ -239,7 +239,13 @@ def test_spa_uses_precompiled_tailwind_and_strict_csp():
     from app import create_app
     resp = create_app().test_client().get('/app/')
     policy = resp.headers.get('Content-Security-Policy', '')
-    assert "'unsafe-inline'" not in policy and "style-src 'self' 'nonce-" in policy
+    # script-src/style-src 严格无 unsafe-inline；style-src-attr 的
+    # 'unsafe-inline' 为有意放宽（JS innerHTML 动态 style 无法静态哈希）
+    script_src = policy.split('script-src ', 1)[1].split(';', 1)[0]
+    style_src = policy.split('style-src ', 1)[1].split(';', 1)[0]
+    assert "'unsafe-inline'" not in script_src
+    assert "'unsafe-inline'" not in style_src
+    assert "style-src 'self' 'nonce-" in policy
 
 
 def test_admin_public_bank_clarified_in_admin_and_teacher_ui():
