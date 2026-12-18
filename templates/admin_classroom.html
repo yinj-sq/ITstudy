@@ -55,6 +55,8 @@
     #settingsModal .modal-header,
     #settingsModal .modal-footer { border-color: #3a4452 !important; }
 </style>
+<!-- 横屏守卫：手机上竖屏打开大屏时提示旋转（触屏+竖屏才显示，投影仪/电脑不受影响） -->
+<script defer src="{{ versioned_static('js/landscape_guard.js') }}"></script>
 {% endblock %}
 {% block content %}
 <div class="big-screen">
