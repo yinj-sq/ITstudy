@@ -90,3 +90,9 @@ pack/build-log-*.txt
 # 硬件仿真 ESP32-S3 内置演示基准数据（应用运行所需，不能被 data/ 规则忽略）
 !static/hardware-sim/esp32-s3/data/
 !static/hardware-sim/esp32-s3/data/**
+
+# Ubuntu 安装包构建产物（build-installer-ubuntu.ps1 生成）
+pack/*-Setup-Ubuntu-x64.run
+pack/*-Setup-Ubuntu-x64.run.sha256
+pack/wheels-linux/
+pack/build/

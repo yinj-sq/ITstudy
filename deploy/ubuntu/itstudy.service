@@ -1,0 +1,43 @@
+# ITstudy systemd 服务单元（Ubuntu 裸机部署）
+# 默认安装目录 /opt/itstudy；自定义目录时由安装器/install.sh 用 sed 改写路径。
+# 环境变量来自 /etc/itstudy/itstudy.env（数据库连接、PORT、TZ 等，见 install.sh）。
+# 安装：cp 本文件到 /etc/systemd/system/ 后执行
+#   systemctl daemon-reload && systemctl enable --now itstudy
+# 手动部署完整说明见 docs/Ubuntu裸机部署.md
+
+[Unit]
+Description=ITstudy 智慧教学平台 Web 服务（Flask + Waitress）
+Wants=network-online.target
+# 数据库在本机（postgresql.service）或远程均可；远程数据库时 After= 依赖自动跳过
+After=network-online.target postgresql.service
+
+[Service]
+Type=simple
+User=itstudy
+Group=itstudy
+WorkingDirectory=/opt/itstudy
+# 系统管理器以 root 读取本文件后注入进程环境；条目见 install.sh 生成的模板
+EnvironmentFile=/etc/itstudy/itstudy.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/itstudy/venv/bin/python /opt/itstudy/entrypoint.py
+
+# entrypoint.py 已注册 SIGTERM 处理器：server.close() 等在途请求（交卷/分块合并）
+# 收尾后退出。给足 45s 收尾时间，超时 systemd 会 SIGKILL 兜底。
+KillSignal=SIGTERM
+TimeoutStopSec=45
+
+# 数据库未就绪时 entrypoint 等待 120s 后 exit 1，靠此处退避重试拉起
+Restart=on-failure
+RestartSec=5
+
+# 基础加固（应用仅写 /opt/itstudy 与私有 /tmp，与 Docker 镜像的非 root 策略一致）：
+# ProtectSystem=full 使 /usr /boot /etc 只读；ReadWritePaths 放行安装目录；
+# PrivateTmp 给进程独立的 /tmp（限流锁文件等临时文件不受影响）。
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ReadWritePaths=/opt/itstudy
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

@@ -148,6 +148,18 @@ ADMIN_INIT_PASSWORD='初始管理员口令' \
 
 > 容器方式默认走 **8000** 端口（不是 5000）。详见 [容器部署指南](docs/容器部署.md)。
 
+### 方式 D：Ubuntu 裸机部署（.run 安装包 / systemd）
+
+```bash
+# 上传安装包到 Ubuntu 22.04/24.04 服务器后：
+sudo bash ITstudy-v6.3.1-Setup-Ubuntu-x64.run
+# 交互向导：数据库（已有/本机新装/跳过）→ 管理员密码 → nginx → 定时备份
+# 卸载：sudo bash ITstudy-v6.3.1-Setup-Ubuntu-x64.run --uninstall
+```
+
+> 离线机房可用（包内自带钉版本的 Linux wheels）；重复运行即升级。
+> 详见 [Ubuntu 裸机部署指南](docs/Ubuntu裸机部署.md)。
+
 ---
 
 ## 四、第一次登录与初始化（管理员必看）
@@ -423,9 +435,10 @@ psql -U postgres -d itstudy -f backup.sql
 | 数据库安装、备份、忘记密码 | [docs/postgresql-guide.md](docs/postgresql-guide.md) |
 | 从部署决策到验收、升级回滚、巡检 | [docs/系统部署手册.md](docs/系统部署手册.md) |
 | Docker / Linux 部署 | [docs/容器部署.md](docs/容器部署.md) |
+| Ubuntu 裸机部署（.run 安装包 / systemd） | [docs/Ubuntu裸机部署.md](docs/Ubuntu裸机部署.md) |
 | Nginx、HTTPS、技术栈、调优参数 | [docs/技术参考.md](docs/技术参考.md) |
 | 版本变化、审查修复、功能升级历史 | [docs/审查与升级记录.md](docs/审查与升级记录.md) |
-| 自己重新打安装包 | [pack/封装说明.md](pack/封装说明.md) |
+| 自己重新打安装包 | [pack/封装说明.md](pack/封装说明.md)、[pack/Ubuntu封装说明.md](pack/Ubuntu封装说明.md) |
 | 第三方组件许可与 GPL 合规说明 | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) |
 
 - 当前 Windows 安装包：[ITstudy-v6.3.1-Setup.exe](pack/ITstudy-v6.3.1-Setup.exe)；

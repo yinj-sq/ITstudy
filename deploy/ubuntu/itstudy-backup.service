@@ -1,0 +1,24 @@
+# ITstudy 数据库定时备份（systemd timer 配套的 oneshot 服务）
+# 由 itstudy-backup.timer 每日触发；也可手动执行：
+#   systemctl start itstudy-backup
+# 加密备份：在 /etc/itstudy/itstudy.env 中追加 ITSTUDY_BACKUP_PASSWORD=口令
+# （scheduled_backup.py 会据此加密，避免口令出现在命令行历史）
+
+[Unit]
+Description=ITstudy 数据库定时备份（pg_dump）
+After=network-online.target postgresql.service
+
+[Service]
+Type=oneshot
+User=itstudy
+Group=itstudy
+WorkingDirectory=/opt/itstudy
+EnvironmentFile=/etc/itstudy/itstudy.env
+ExecStart=/opt/itstudy/venv/bin/python /opt/itstudy/tools/scheduled_backup.py --backup-dir /opt/itstudy/backups/scheduled --keep-days 30
+
+# 与主服务一致的加固策略
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ReadWritePaths=/opt/itstudy
+ProtectHome=true

@@ -1,0 +1,16 @@
+# ITstudy 每日定时备份 timer（可选安装）
+# 每日 02:30 触发，随机延迟最长 10 分钟（多台机器错峰，避免同时压数据库）
+# Persistent=true：错过触发时间（关机/维护）后开机补跑一次
+# 启用：systemctl enable --now itstudy-backup.timer
+# 查看下次触发：systemctl list-timers itstudy-backup.timer
+
+[Unit]
+Description=ITstudy 数据库每日定时备份
+
+[Timer]
+OnCalendar=*-*-* 02:30:00
+RandomizedDelaySec=600
+Persistent=true
+
+[Install]
+WantedBy=timers.target
